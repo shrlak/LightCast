@@ -15,10 +15,10 @@ import { changeCase, clearTextFormat, mixedState, stepElementFont, stepFontSize,
 import { sizeOf, textValue } from './ElementFormat';
 import type { TextFormatValue } from './TextFormatPanel';
 
-export type TaskPane = 'format' | 'animation' | 'selection' | 'comments' | 'designer' | 'spelling' | 'revisions' | 'smartart' | null;
+export type TaskPane = 'format' | 'animation' | 'selection' | 'comments' | 'designer' | 'spelling' | 'revisions' | 'smartart' | 'ai' | null;
 
 /** The dialog boxes (Font, Paragraph, Replace Fonts, Header & Footer, Set Up Show, …). */
-export type DialogKind = 'font' | 'paragraph' | 'replaceFonts' | 'headerFooter' | 'setupShow' | 'customShows' | 'smartArt' | 'photoAlbum' | 'action' | 'reuse' | 'outline' | 'guides' | 'thesaurus' | 'zoom' | 'audio' | 'master' | 'handoutMaster' | 'notesMaster' | 'inspect' | 'language' | 'compare' | 'albumEdit' | 'tabs' | 'autocorrect' | 'viewZoom' | 'sizePosition' | 'compress' | 'altText' | 'hyperlink' | 'dateTime' | 'equation' | 'insertTable' | 'themeColors' | 'themeFonts' | 'slideSize' | 'recordAudio' | 'screenCapture' | 'versionHistory' | 'clipboardFormats';
+export type DialogKind = 'font' | 'paragraph' | 'replaceFonts' | 'headerFooter' | 'setupShow' | 'customShows' | 'smartArt' | 'photoAlbum' | 'action' | 'reuse' | 'outline' | 'guides' | 'thesaurus' | 'zoom' | 'audio' | 'master' | 'handoutMaster' | 'notesMaster' | 'inspect' | 'language' | 'compare' | 'albumEdit' | 'tabs' | 'autocorrect' | 'viewZoom' | 'sizePosition' | 'compress' | 'altText' | 'hyperlink' | 'dateTime' | 'equation' | 'insertTable' | 'themeColors' | 'themeFonts' | 'slideSize' | 'recordAudio' | 'screenCapture' | 'versionHistory' | 'clipboardFormats' | 'onlinePictures';
 
 export interface Ed {
   state: AppState;

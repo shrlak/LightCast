@@ -532,6 +532,7 @@ export function InsertTab({ ed, onLink, onComment }: { ed: Ed; onLink: () => voi
       </Group>
       <Group label="이미지">
         <Big icon={RI.picture} label="그림" title="이 장치의 그림 삽입" onClick={() => { kind.current = 'image'; if (fileRef.current) { fileRef.current.accept = 'image/*,.wmf,.emf,.svgz'; fileRef.current.click(); } }} />
+        <Big icon="🌐" label="온라인 그림" title="저작자 표시 없이 쓸 수 있는 무료 사진(CC0 · 퍼블릭 도메인)을 찾아 넣습니다" disabled={!ed.slide} onClick={() => !blocked(ed) && ed.setDialog('onlinePictures')} />
         <DropButton big icon="🖼" label="사진 앨범" disabled={!ed.p} split onMain={() => ed.setDialog('photoAlbum')} render={(close) => (
           <>
             <MenuItem label="새 사진 앨범…" onClick={() => { ed.setDialog('photoAlbum'); close(); }} />

@@ -5,7 +5,7 @@
 // narration, it is recorded in real time with canvas.captureStream + MediaRecorder (MP4 where Chromium can write it, else WebM).
 import { useEffect, useRef, useState } from 'react';
 import { encodeGif } from '../../domain/gifEncoder';
-import { buildOutline, outlineToRtf, outlineToText } from '../../domain/outlineExport';
+import { buildOutline, outlineToMarkdown, outlineToRtf, outlineToText } from '../../domain/outlineExport';
 import { DEFAULT_SECONDS, GIF_SIZES, VIDEO_SIZES, clampSeconds, gifDelayCs, pickVideoType, slideDurations } from '../../domain/videoExport';
 import { printPages } from '../../domain/filePrint';
 import { hasNarrationAudio, type FastAudioCodec } from '../../domain/narrationMix';
@@ -207,11 +207,12 @@ export function ExportMorePanel({ ed }: { ed: Ed }) {
     }
   };
 
-  const makeOutline = (kind: 'rtf' | 'txt') => {
+  const makeOutline = (kind: 'rtf' | 'txt' | 'md') => {
     setMsg(null);
     try {
-      const outline = buildOutline(p, { notes: oNotes, includeHidden: oHidden });
+      const outline = buildOutline(p, { notes: oNotes || kind === 'md', includeHidden: oHidden });
       if (kind === 'rtf') save(`${baseName(p.title)}.rtf`, new Blob([outlineToRtf(outline)], { type: 'application/rtf' }));
+      else if (kind === 'md') save(`${baseName(p.title)}.md`, new Blob([outlineToMarkdown(outline, p.title)], { type: 'text/markdown;charset=utf-8' }));
       else save(`${baseName(p.title)}.txt`, new Blob(['﻿', outlineToText(outline)], { type: 'text/plain;charset=utf-8' }));
       setMsg(`개요를 저장했습니다 (슬라이드 ${outline.length}장).`);
     } catch (e) {
@@ -264,6 +265,7 @@ export function ExportMorePanel({ ed }: { ed: Ed }) {
         <Check label="숨겨진 슬라이드 포함" checked={oHidden} onChange={setOHidden} />
         <button type="button" className="bs-print-go primary" disabled={!!busy} onClick={() => makeOutline('rtf')}>서식 있는 텍스트 개요 (.rtf)</button>
         <button type="button" className="bs-print-go" disabled={!!busy} onClick={() => makeOutline('txt')}>일반 텍스트 개요 (.txt)</button>
+        <button type="button" className="bs-print-go" disabled={!!busy} title="슬라이드 글과 노트(대본)를 Markdown으로 저장합니다. 노트는 항상 포함됩니다." onClick={() => makeOutline('md')}>대본 · 개요 (.md)</button>
       </div>
       {busy && <p className="bs-note" role="status">{busy}</p>}
       {msg && <p className="bs-note" role="status">{msg}</p>}

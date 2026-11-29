@@ -2,7 +2,7 @@
 // editor, and the show settings in PowerPoint files.
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { END_OF_SHOW, addStroke, clearSlideInk, eraseAt, framePoint, hasInk, inkKey, keepShowInk, screenAction, showKey, typedSlide, zoomStep, type ShowStroke } from '../src/domain/showScreen';
+import { END_OF_SHOW, addStroke, clearSlideInk, eraseAt, framePoint, hasInk, inkKey, keepShowInk, screenAction, showKey, slideJumpKey, typedSlide, zoomStep, type ShowStroke } from '../src/domain/showScreen';
 import { createSeedLibrary } from '../src/domain/defaults';
 import { goLive } from '../src/domain/live';
 import { createInitialState, reducer } from '../src/domain/reducer';
@@ -176,5 +176,48 @@ describe('쇼 설정 in PowerPoint files (presProps.xml)', () => {
     const zip = await JSZip.loadAsync((await pptx.write({ outputType: 'nodebuffer' })) as Buffer);
     const props = await zip.file('ppt/presProps.xml')!.async('string');
     expect(readShowPr(props)).toEqual({ loop: true, showSetup: { noAnimation: true } });
+  });
+});
+
+describe('번호 + Enter outside the show (editing view, slide sorter, reading view)', () => {
+  /** The keys pressed in order, as the editor runs them. */
+  const press = (keys: string[], count: number) => {
+    let typed = '';
+    const out: ReturnType<typeof slideJumpKey>[] = [];
+    for (const k of keys) {
+      const j = slideJumpKey(k, typed, count);
+      typed = j.typed;
+      out.push(j);
+    }
+    return out;
+  };
+
+  it('goes to the typed slide on Enter', () => {
+    const r = press(['1', '2', 'Enter'], 20);
+    expect(r.map((x) => x.consumed)).toEqual([true, true, true]);
+    expect(r[1].typed).toBe('12');
+    expect(r[2]).toEqual({ typed: '', consumed: true, go: 11 });
+  });
+
+  it('leaves Enter alone when no number was typed (a new slide in the editor, the next slide when reading)', () => {
+    expect(slideJumpKey('Enter', '', 5)).toEqual({ typed: '', consumed: false });
+    expect(slideJumpKey('Backspace', '', 5)).toEqual({ typed: '', consumed: false });
+    expect(slideJumpKey('Escape', '', 5)).toEqual({ typed: '', consumed: false });
+  });
+
+  it('reports a number with no slide, without doing anything else with Enter', () => {
+    expect(press(['9', 'Enter'], 5)[1]).toEqual({ typed: '', consumed: true, missed: '9' });
+    expect(press(['0', 'Enter'], 5)[1]).toEqual({ typed: '', consumed: true, missed: '0' });
+  });
+
+  it('Backspace takes a digit back, Esc forgets the number, other keys forget it and keep their meaning', () => {
+    expect(press(['1', '5', 'Backspace', 'Enter'], 5)[3]).toEqual({ typed: '', consumed: true, go: 0 });
+    expect(press(['3', 'Escape'], 5)[1]).toEqual({ typed: '', consumed: true });
+    expect(press(['3', 'ArrowDown'], 5)[1]).toEqual({ typed: '', consumed: false });
+    expect(press(['3', 'Shift'], 5)[1]).toEqual({ typed: '3', consumed: false });
+  });
+
+  it('keeps the last four digits typed', () => {
+    expect(press(['1', '2', '3', '4', '5'], 99999).at(-1)!.typed).toBe('2345');
   });
 });

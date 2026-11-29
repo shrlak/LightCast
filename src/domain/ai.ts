@@ -1,5 +1,6 @@
 import type { PrayerTopic } from './sunday/prayer';
 import type { Announcement } from './sunday/announcements';
+import type { AiSlideRequest, AiSlideResult, NotesLength } from './aiSlide';
 
 export interface AiServiceInfo {
   date: string;
@@ -15,7 +16,25 @@ export interface AiNotice extends AiServiceInfo {
 }
 export interface AiSlides {
   title: string;
-  slides: { group: string; title: string; text: string; subtext: string }[];
+  slides: { group: string; title: string; text: string; subtext: string; notes?: string }[];
+}
+
+/** AI로 만들기 options (after GYEOL's generation options): 0 slides = as many as needed. */
+export interface AssistOptions {
+  count: number;
+  tone: '' | 'formal' | 'friendly' | 'concise';
+  density: 'light' | 'normal' | 'dense';
+  language: 'auto' | 'ko' | 'en' | 'ko_en';
+  notes: 'none' | 'short' | 'normal';
+}
+export const DEFAULT_ASSIST_OPTIONS: AssistOptions = { count: 0, tone: '', density: 'normal', language: 'auto', notes: 'none' };
+export interface AssistInput {
+  prompt: string;
+  options?: AssistOptions;
+  /** The words of the person's own files (sourceText.buildMaterial). */
+  material?: string;
+  /** Scanned pages and photos for the AI to read. */
+  images?: { name: string; mime: string; data: string }[];
 }
 
 async function post<T>(name: string, body: unknown): Promise<T> {
@@ -69,5 +88,10 @@ export const ai = {
   notice: (text: string) => post<AiNotice>('notice', { text }),
   translate: (title: string, slides: { id: string; text: string }[], target = 'English') =>
     post<{ lines: { id: string; text: string }[] }>('translate', { title, slides, target }),
-  assist: (prompt: string) => post<AiSlides>('assist', { prompt }),
+  assist: (input: string | AssistInput) => post<AiSlides>('assist', typeof input === 'string' ? { prompt: input } : input),
+  /** ✨ AI로 고치기: one slide rewritten as asked, or a new one to go after it. */
+  slide: (req: AiSlideRequest) => post<AiSlideResult>('slide', req),
+  /** ✨ 발표자 노트 채우기: notes for the slides sent, one per id in order. */
+  notes: (req: { deckTitle: string; length: NotesLength; slides: { id: string; title: string; text: string }[] }) =>
+    post<{ notes: { id: string; notes: string }[] }>('notes', req),
 };

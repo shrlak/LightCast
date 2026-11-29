@@ -248,6 +248,7 @@ export function ToolsTab({ ed }: { ed: Ed }) {
     <>
           <Group label="AI">
             <Big icon={RI.ai} label="AI로 만들기" onClick={() => cmd.open('ai')} />
+            <Big icon="🪄" label="AI로 고치기" title="이 슬라이드를 한 줄 요청으로 고치거나, 뒤에 새 슬라이드를 만듭니다. 발표자 노트도 채웁니다." disabled={!ed.p || !ed.slide} active={ed.pane === 'ai'} onClick={() => ed.setPane(ed.pane === 'ai' ? null : 'ai')} />
             <Big icon="📈" label="AI 사용량" title="오늘 AI를 얼마나 썼는지 (모델별 무료 한도)" onClick={() => cmd.open('aiUsage')} />
           </Group>
           <Group label="통계 · 보고">

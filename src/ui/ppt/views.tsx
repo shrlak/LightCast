@@ -8,6 +8,7 @@ import { playMedia } from './mediaControl';
 import { returnAfter, type ZoomReturn } from '../../domain/zoom';
 export { actionAt };
 import { sequence } from '../../domain/arrangement';
+import { slideJumpKey } from '../../domain/showScreen';
 import { resolveBackground } from '../../domain/autoBackground';
 import { findText } from '../../engine';
 import { findItems, parseFindKey, replaceMatches } from '../../domain/findReplace';
@@ -173,6 +174,8 @@ export function ReadingView({ ed, onClose, ids, rehearse }: { ed: Ed; onClose: (
   const zoomBack = useRef<ZoomReturn | null>(null);
   const shownAt = useRef(Date.now());
   const [now, setNow] = useState(Date.now());
+  /** 번호 + Enter: the slide number being typed, as in the slide show. */
+  const [typed, setTyped] = useState('');
   const slide = pages[i]?.slide ?? null;
   useBookmarkTriggers(slide ?? undefined, ed.p?.showSetup?.noAnimation ? false : true, setBuild);
   const ref = useRef<HTMLDivElement>(null);
@@ -289,6 +292,15 @@ export function ReadingView({ ed, onClose, ids, rehearse }: { ed: Ed; onClose: (
   return (
     <div className="reading-view" ref={ref} tabIndex={0} onKeyDown={(e) => {
       e.stopPropagation();
+      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+        const j = slideJumpKey(e.key, typed, pages.length);
+        if (j.typed !== typed) setTyped(j.typed);
+        if (j.consumed) {
+          e.preventDefault();
+          if (j.go !== undefined) goTo(j.go);
+          return;
+        }
+      }
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n'].includes(e.key)) { e.preventDefault(); void next(); }
       if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p'].includes(e.key)) { e.preventDefault(); prev(); }
       if (e.key === 'Home') goTo(0);
@@ -301,6 +313,7 @@ export function ReadingView({ ed, onClose, ids, rehearse }: { ed: Ed; onClose: (
         <span>{p.title}{ids || custom ? ' · 재구성한 쇼' : ''}</span><span className="grow" />
         {rehearse && <span className="rehearse-clock">⏱ {Math.floor(onSlide / 60)}:{String(Math.floor(onSlide % 60)).padStart(2, '0')}</span>}
         <ReadingLaserToggle />
+        {typed && <span className="reading-jump" role="status">이동할 슬라이드: <b>{typed}</b> ⏎</span>}
         <button type="button" onClick={prev}>◀</button><span>슬라이드 {i + 1} / {pages.length}</span><button type="button" onClick={() => void next()}>▶</button>
         <button type="button" onClick={finish}>{rehearse ? '예행 연습 마침 (Esc)' : '읽기용 보기 닫기 (Esc)'}</button>
       </div>

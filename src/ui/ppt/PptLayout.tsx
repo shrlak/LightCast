@@ -29,6 +29,8 @@ import { isPdfSlide } from '../../domain/importedSlides';
 import { animationBadges } from '../../domain/animations';
 import { canGroup, canUngroup, deleteSelection, groupSelection, orderSelection, pasteStyle, ungroupSelection } from '../../domain/editOps';
 import { selectedEls, type Ed, type TableRange, type TaskPane, type DialogKind } from './editor';
+import { AiSlidePane } from './AiSlidePane';
+import { JUMP_TYPED_MS, slideJumpKey } from '../../domain/showScreen';
 import { AnimationPane, CommentsPane, SelectionPane } from './panes';
 import { DesignerPane } from './designTab';
 import { SmartArtTextPane } from './tabSmartArt';
@@ -115,6 +117,13 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   const [find, setFind] = useState<null | 'find' | 'replace'>(null);
   const [preview, setPreview] = useState<null | 'transition' | 'animation'>(null);
   const [reading, setReading] = useState<false | { ids?: string[]; rehearse?: boolean }>(false);
+  /** 번호 + Enter: the slide number being typed (forgotten a few seconds after the last digit). */
+  const [jump, setJump] = useState('');
+  useEffect(() => {
+    if (!jump) return;
+    const t = setTimeout(() => setJump(''), JUMP_TYPED_MS);
+    return () => clearTimeout(t);
+  }, [jump]);
   /** Insert › Link: on the selected objects, or on the characters selected in the text being typed. */
   const [linking, setLinking] = useState<false | 'object' | 'text'>(false);
   const [commentDraft, setCommentDraft] = useState(false);
@@ -315,6 +324,27 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
       }
       if (e.key === 'Escape' && tool) { setTool(null); return; }
       if (typing || !paneSlides.length || backstage || reading) return;
+      // 번호 + Enter (as in PowerPoint's slide show): type the number beside a slide, then Enter, to go to it.
+      // The editing view counts as the slide pane does (the whole list), the slide sorter as it numbers its slides.
+      if (!sel.length && !mod && !e.altKey && !tool) {
+        const sorter = cmd.view === 'sorter';
+        const count = sorter ? p?.slides.length ?? 0 : paneSlides.length;
+        const j = slideJumpKey(e.key, jump, count);
+        if (j.typed !== jump) setJump(j.typed);
+        if (j.consumed) {
+          e.preventDefault();
+          if (j.missed) cmd.notify(`슬라이드 ${j.missed}이(가) 없습니다 (1–${count})`);
+          if (j.go !== undefined) {
+            setMulti([]);
+            if (sorter) { const s = p?.slides[j.go]; if (s) cmd.setSlideId(s.id); }
+            else {
+              const row = paneSlides.find((r) => r.number === j.go! + 1);
+              if (row) { pick(row); document.getElementById(paneSlideId(row))?.scrollIntoView({ block: 'nearest' }); }
+            }
+          }
+          return;
+        }
+      }
       if (cmd.view === 'sorter' && t.closest('.slides-panel')) return;
       const locked = cmd.locked && !!state.live.slide;
       if ((e.key === 'Backspace' || e.key === 'Delete') && !sel.length && selected) {
@@ -443,6 +473,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
         const off = sel?.noProof ?? slide?.noProof;
         return <button type="button" className="pp-status-btn pp-status-lang" title="언어 — 교정 언어 설정" disabled={!p} onClick={() => setDialog('language')}>{name}{off ? ' (검사 안 함)' : ''}</button>;
       })()}
+      {jump && <span className="ppt-jump" role="status" title="Enter: 이 번호의 슬라이드로 이동 · Esc: 취소">이동할 슬라이드: <b>{jump}</b> ⏎</span>}
       <span className="ppt-team" title="KCCP 빛주사랑 대학청년부 미디어팀"><img src="/media-team-logo.png" alt="" />KCCP 미디어팀</span>
       <span className="grow" />
       <button type="button" className={`ppt-lock ${cmd.locked ? 'on' : 'off'}`} onClick={() => cmd.setLocked(!cmd.locked)} aria-pressed={cmd.locked}
@@ -588,6 +619,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
             {pane === 'animation' && <AnimationPane ed={ed} onPlay={() => setPreview('animation')} />}
             {pane === 'selection' && <SelectionPane ed={ed} />}
             {pane === 'designer' && <DesignerPane ed={ed} />}
+            {pane === 'ai' && <AiSlidePane ed={ed} />}
             {pane === 'smartart' && <SmartArtTextPane ed={ed} />}
             {pane === 'spelling' && <SpellingPane ed={ed} />}
             {pane === 'revisions' && <RevisionsPane ed={ed} />}
@@ -607,6 +639,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
           <button type="button" onClick={() => slideMenu(menu.id, 'down')}>↓ 아래로 이동</button>
           <button type="button" onClick={() => slideMenu(menu.id, 'live')}>▶ 지금 화면에 표시</button>
           <button type="button" onClick={() => { cmd.setSlideId(menu.id, menu.seq); setMenu(null); cmd.open('edit'); }}>✎ 내용 편집</button>
+          <button type="button" onClick={() => { cmd.setSlideId(menu.id, menu.seq); setMenu(null); setPane('ai'); }}>✨ AI로 고치기…</button>
           {p && <button type="button" onClick={() => { setAddMenu({ id: p.id, x: menu.x, y: menu.y }); setMenu(null); }}>📋 “{p.title}” 재생목록에 넣기…</button>}
           <button type="button" className="danger" onClick={() => {
             const row = paneSlides.find((r) => r.presentation.id === p?.id && r.seq === menu.seq && r.itemIndex === selected?.itemIndex);

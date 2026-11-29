@@ -118,6 +118,38 @@ export function typedSlide(typed: string, count: number): number | null {
   return Number.isInteger(n) && n >= 1 && n <= count ? n - 1 : null;
 }
 
+/** A slide number being typed outside the show is forgotten this long after its last digit. */
+export const JUMP_TYPED_MS = 3000;
+
+export interface SlideJump {
+  /** The digits typed so far ('' when none). */
+  typed: string;
+  /** The key is the jump's: the caller does nothing else with it. */
+  consumed: boolean;
+  /** Go to this slide (0-based). */
+  go?: number;
+  /** The number typed, when there is no such slide. */
+  missed?: string;
+}
+
+/**
+ * 번호 + Enter outside the slide show (editing view, slide sorter, reading view): digits build the number,
+ * Backspace takes one back, Enter goes there, Esc forgets it. Any other key forgets it and keeps its own
+ * meaning; Enter with nothing typed keeps its own meaning too (a new slide in the editor, the next slide when reading).
+ */
+export function slideJumpKey(key: string, typed: string, count: number): SlideJump {
+  if (/^[0-9]$/.test(key)) return { typed: (typed + key).slice(-4), consumed: true };
+  if (!typed) return { typed: '', consumed: false };
+  if (key === 'Backspace') return { typed: typed.slice(0, -1), consumed: true };
+  if (key === 'Enter') {
+    const go = typedSlide(typed, count);
+    return go === null ? { typed: '', consumed: true, missed: typed } : { typed: '', consumed: true, go };
+  }
+  if (key === 'Escape') return { typed: '', consumed: true };
+  if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'NumLock'].includes(key)) return { typed, consumed: false };
+  return { typed: '', consumed: false };
+}
+
 /** PowerPoint's 슬라이드 쇼 도움말 (F1): the keys the show answers to. */
 export const SHOW_KEYS: [string, string][] = [
   ['N, 클릭, Space, →, ↓, Enter, Page Down', '다음 애니메이션 실행 또는 다음 슬라이드로 이동'],
