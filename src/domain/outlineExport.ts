@@ -1,5 +1,6 @@
 // File › Export › 개요 내보내기: slide titles and body text as a plain-text or RTF outline
 // (PowerPoint's Outline/RTF export): a numbered title per slide, body text indented by level, notes optional.
+// Also as Markdown with the notes as a speaker script (after GYEOL's script export, MIT).
 import type { Presentation, Slide } from './types';
 import { sequence } from './arrangement';
 
@@ -41,6 +42,36 @@ export function outlineToText(slides: OutlineSlide[]): string {
     for (const l of s.lines) out.push(`${INDENT.repeat(l.level)}${l.note ? '[메모] ' : ''}${l.text}`);
   }
   return out.join('\r\n') + (out.length ? '\r\n' : '');
+}
+
+/** Markdown: characters that would turn into formatting are escaped, and so is a line start that would read as a heading, list or quote. */
+export function mdEscape(text: string): string {
+  return text
+    .replace(/[\\`*_[\]<>|]/g, (c) => `\\${c}`)
+    .replace(/^(\s*)([#>+-])/, '$1\\$2')
+    .replace(/^(\s*\d+)([.)])/, '$1\\$2');
+}
+
+/**
+ * Script and outline as Markdown (GYEOL's "대본 · 개요 (.md)"): `# 발표 제목`, then `## n. 제목` per slide, its text as a
+ * bulleted list indented by level, and its notes as a quoted "대본" block a presenter can read from.
+ */
+export function outlineToMarkdown(slides: OutlineSlide[], deckTitle = ''): string {
+  const out: string[] = [];
+  if (deckTitle.trim()) out.push(`# ${mdEscape(deckTitle.trim())}`, '');
+  for (const s of slides) {
+    out.push(`## ${s.number}. ${mdEscape(s.title)}`.trimEnd(), '');
+    const body = s.lines.filter((l) => !l.note);
+    const notes = s.lines.filter((l) => l.note);
+    for (const l of body) out.push(`${'  '.repeat(Math.max(0, l.level - 1))}- ${mdEscape(l.text)}`);
+    if (body.length) out.push('');
+    if (notes.length) {
+      out.push('> **대본**', '>');
+      notes.forEach((l, i) => out.push(`> ${mdEscape(l.text)}${i < notes.length - 1 ? '  ' : ''}`));
+      out.push('');
+    }
+  }
+  return out.join('\n').replace(/\n+$/, '') + (out.length ? '\n' : '');
 }
 
 /** Text as RTF: `\`, `{`, `}` escaped; everything past ASCII as `\uN?` (signed 16-bit UTF-16 units), so Korean survives. */

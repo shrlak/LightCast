@@ -22,6 +22,8 @@ import { songPptMiddleware } from './server/songPpt.mjs';
 import { songLyricsMiddleware } from './server/songLyrics.mjs';
 // @ts-expect-error plain ESM server modules
 import { fontFinderMiddleware } from './server/fontFinder.mjs';
+// @ts-expect-error plain ESM server modules
+import { photosMiddleware } from './server/photos.mjs';
 
 /** Dev server gets the same AI endpoints and remote relay as `npm start`. */
 function freecastServer(): Plugin {
@@ -33,6 +35,7 @@ function freecastServer(): Plugin {
       server.middlewares.use(songPptMiddleware);
       server.middlewares.use(songLyricsMiddleware);
       server.middlewares.use(fontFinderMiddleware);
+      server.middlewares.use(photosMiddleware);
       server.middlewares.use(dmxMiddleware);
       server.middlewares.use(x32Middleware);
       server.middlewares.use(cloudMiddleware);

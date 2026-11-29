@@ -3,6 +3,8 @@
 // gives the rest of the app typed calls. Every call is synchronous once the module is loaded; before
 // that (or if it failed to load) calls return null and the caller draws a plain fallback.
 
+import { ENGINE_ICON_KO, EXTRA_ICONS } from './extraIcons';
+
 interface Exports {
   memory: WebAssembly.Memory;
   fc_reserve(len: number): number;
@@ -120,8 +122,28 @@ export function shapeGeometry(name: string, w: number, h: number, adj?: number[]
 export const shapeAdjust = (name: string, w: number, h: number, adj: number[] | undefined, index: number, x: number, y: number) =>
   engineCall<number[]>('shape.adjust', { name, w, h, adj: adj ?? [], index, x, y });
 
-export interface IconDef { name: string; label: string; category: string; stroke: number; d: string[] }
-export const iconCatalog = () => (once('icons', () => engineCall<IconDef[]>('icons.catalog')) as IconDef[] | null) ?? [];
+export interface IconDef {
+  name: string;
+  label: string;
+  category: string;
+  stroke: number;
+  d: string[];
+  /** Korean search words (extraIcons.ts). */
+  ko?: string;
+}
+/** The engine's icons (with their Korean words) and then the extra ones it does not have, by name. */
+export function mergeIconCatalog(base: IconDef[], extra: IconDef[], ko: Record<string, string>): IconDef[] {
+  const names = new Set(base.map((i) => i.name));
+  return [...base.map((i) => (ko[i.name] ? { ...i, ko: ko[i.name] } : i)), ...extra.filter((i) => !names.has(i.name))];
+}
+let mergedIcons: { base: IconDef[]; all: IconDef[] } | null = null;
+/** Insert › Icons: the engine's Lucide icons plus EXTRA_ICONS. Before the engine loads, the extra icons alone. */
+export function iconCatalog(): IconDef[] {
+  const base = once('icons', () => engineCall<IconDef[]>('icons.catalog')) as IconDef[] | null;
+  if (!base) return EXTRA_ICONS;
+  if (mergedIcons?.base !== base) mergedIcons = { base, all: mergeIconCatalog(base, EXTRA_ICONS, ENGINE_ICON_KO) };
+  return mergedIcons.all;
+}
 
 // ── Arrange and pointer geometry ──────────────────────────────────────────────────────────────
 export interface EBox { id: string; x: number; y: number; w: number; h: number; rot?: number }

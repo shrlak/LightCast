@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encodeGif, lzwEncode } from '../src/domain/gifEncoder';
-import { buildOutline, outlineToRtf, outlineToText, rtfEscape } from '../src/domain/outlineExport';
+import { buildOutline, mdEscape, outlineToMarkdown, outlineToRtf, outlineToText, rtfEscape } from '../src/domain/outlineExport';
 import { gifDelayCs, pickVideoType, slideDurations } from '../src/domain/videoExport';
 import type { Presentation, Slide } from '../src/domain/types';
 
@@ -105,6 +105,24 @@ describe('RTF / text outline', () => {
     expect(rtf).toContain(rtfEscape('1. 환영'));
     expect(rtf).toContain('\\li720');
     expect(/[^\x00-\x7f]/.test(rtf)).toBe(false);
+  });
+
+  it('writes a Markdown script: headings per slide, bulleted text, notes as a quoted 대본', () => {
+    const o = buildOutline(p, { notes: true, includeHidden: false });
+    const md = outlineToMarkdown(o, '주일 광고');
+    expect(md.startsWith('# 주일 광고\n\n## 1. 환영\n\n- 첫째 줄\n- 둘째 줄\n')).toBe(true);
+    expect(md).toContain('> **대본**\n>\n> 메모입니다\n');
+    expect(md).toContain('## 3. 제목만\n\n  - 깊은 줄\n');
+    expect(md.endsWith('\n')).toBe(true);
+    expect(md).not.toContain('\n\n\n');
+  });
+
+  it('escapes Markdown syntax in slide text', () => {
+    expect(mdEscape('# 제목')).toBe('\\# 제목');
+    expect(mdEscape('- 목록')).toBe('\\- 목록');
+    expect(mdEscape('1. 첫째')).toBe('1\\. 첫째');
+    expect(mdEscape('a *b* _c_ [d] <e>')).toBe('a \\*b\\* \\_c\\_ \\[d\\] \\<e\\>');
+    expect(mdEscape('요한복음 3:16')).toBe('요한복음 3:16');
   });
 });
 

@@ -1,6 +1,7 @@
 // The Shapes and Icons menus: every preset shape (drawn by the engine) by category, Lucide icons.
 import { useMemo, useRef, useState } from 'react';
 import { iconCatalog, shapeCatalog, shapeGeometry, type ShapeCategory } from '../../engine';
+import { searchIcons } from '../../domain/iconSearch';
 import { SHAPE_CATEGORY, shapeLabel } from './ko';
 import { MenuHead } from './ribbonParts';
 
@@ -62,13 +63,14 @@ export const QUICK_SHAPES = ['textBox', 'line', 'straightConnector1', 'rect', 'e
 
 export function IconGallery({ onPick }: { onPick: (name: string) => void }) {
   const [q, setQ] = useState('');
-  const icons = iconCatalog().filter((i) => !q || i.label.toLowerCase().includes(q.toLowerCase()) || i.name.includes(q.toLowerCase()) || i.category.toLowerCase().includes(q.toLowerCase()));
+  const icons = searchIcons(iconCatalog(), q);
   return (
     <div className="icon-gallery">
-      <input className="icon-search" placeholder="아이콘 검색 (영문)" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      <input className="icon-search" placeholder="아이콘 검색 (한글 · 영문, 예: 교회, 찬양, 성장)" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      {!icons.length && <p className="icon-none">“{q}”에 맞는 아이콘이 없습니다.</p>}
       <div className="icon-grid">
         {icons.map((i) => (
-          <button key={i.name} type="button" className="icon-cell" title={i.label} onClick={() => onPick(i.name)}>
+          <button key={i.name} type="button" className="icon-cell" title={i.ko ? `${i.ko.split(' ').slice(0, 3).join(' · ')} (${i.label})` : i.label} onClick={() => onPick(i.name)}>
             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="#333" strokeWidth={i.stroke} strokeLinecap="round" strokeLinejoin="round">{i.d.map((d, k) => <path key={k} d={d} />)}</svg>
           </button>
         ))}

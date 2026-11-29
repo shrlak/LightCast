@@ -1,6 +1,7 @@
 // The dialog boxes behind Insert (Header & Footer, SmartArt, Photo Album, Action, Zoom, Audio
 // playback), Home › New Slide (Reuse Slides, Slides from Outline), Slide Show (Set Up Slide Show,
 // Custom Shows), View (Guides) and Review (Thesaurus).
+import { OnlinePictureDialog } from './OnlinePictureDialog';
 import { MonitorPicker } from './MonitorPicker';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ElementAction, MediaPlayback, Presentation, Slide } from '../../domain/types';
@@ -497,6 +498,7 @@ export function MoreDialogs({ ed, kind, onClose }: { ed: Ed; kind: DialogKind; o
     case 'albumEdit': return <PhotoAlbumDialog ed={ed} onClose={onClose} edit onInsert={(add) => insertSlides(ed, add)} />;
     case 'recordAudio': return <RecordAudioDialog ed={ed} onClose={onClose} />;
     case 'screenCapture': return <ScreenCaptureDialog ed={ed} onClose={onClose} />;
+    case 'onlinePictures': return <OnlinePictureDialog ed={ed} onClose={onClose} />;
     case 'action': return <ActionDialog ed={ed} onClose={onClose} />;
     case 'reuse': return <ReuseDialog ed={ed} onClose={onClose} />;
     case 'outline': return <OutlineDialog ed={ed} onClose={onClose} />;
