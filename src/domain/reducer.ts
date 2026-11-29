@@ -573,7 +573,7 @@ function core(s: AppState, a: Action): AppState {
     case 'live/clearAll':
       return {
         ...s, cursor: null, announce: null,
-        live: { ...s.live, slide: null, nextText: null, background: null, message: null, black: false, logo: false, copyright: null, announcement: null, white: false, ended: false, ink: undefined, inkKey: null, zoom: null },
+        live: { ...s.live, slide: null, nextText: null, background: null, message: null, black: false, logo: false, copyright: null, announcement: null, white: false, ended: false, ink: undefined, inkKey: null, showPlace: null, zoom: null },
       };
     case 'live/clearText':
       return { ...s, cursor: null, live: { ...s.live, slide: null, nextText: null, copyright: null } };

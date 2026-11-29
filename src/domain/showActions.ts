@@ -7,7 +7,9 @@ import { findPres } from './live';
 
 /** What an action's object is, so the console (which only receives the action) can play its own audio. */
 export interface ShowTarget { id: string; kind: string; mediaId?: string }
-export type ShowAction = (ElementAction & { target?: ShowTarget }) | { kind: 'zoom'; slideId: string };
+export type ShowAction = (ElementAction & { target?: ShowTarget }) | { kind: 'zoom'; slideId: string }
+  /** 모든 슬라이드 보기: show this slide of the playlist (any item's, not only the live presentation's). */
+  | { kind: 'page'; presentationId: string; seq: number; playlistIndex: number | null };
 
 /** The object with a click action (Action Settings, a link or a slide zoom) under a canvas point. */
 export function actionAt(slide: Slide | null | undefined, x: number, y: number): SlideElement | null {
@@ -60,6 +62,7 @@ export function noteVisit(list: number[], seq: number | null | undefined, max = 
 export function liveActionFor(s: Pick<AppState, 'cursor' | 'library'>, a: ShowAction, history: number[] = showHistory.list): Action | null {
   if (a.kind === 'next') return { type: 'live/next', now: Date.now() };
   if (a.kind === 'prev') return { type: 'live/prev' };
+  if (a.kind === 'page') return findPres(s.library, a.presentationId) ? { type: 'live/go', presentationId: a.presentationId, seq: a.seq, playlistIndex: a.playlistIndex ?? undefined, now: Date.now() } : null;
   // playMedia: an audio object plays through the console's audio player; a video plays in the window it is shown in.
   if (a.kind === 'playMedia') return 'target' in a && a.target?.kind === 'audio' && a.target.mediaId ? { type: 'audio/play', mediaId: a.target.mediaId } : null;
   if (a.kind === 'url' || a.kind === 'end' || !s.cursor) return null;

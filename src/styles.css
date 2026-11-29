@@ -2268,6 +2268,11 @@ body.gray-view .canvas-frame { filter: grayscale(1); }
 .show-all-thumb.on { border-color: #f0a30a !important; }
 .show-all-thumb.hidden-slide { opacity: .45; }
 .show-all-num { position: absolute; left: -2px; bottom: -22px; font-size: 12px; color: #ddd; }
+/* 모든 슬라이드 보기 of a playlist: its section headers and each item's title above the item's slides. */
+.show-all-section { grid-column: 1 / -1; margin: 18px 0 -8px; padding-bottom: 6px; border-bottom: 1px solid #555; font-size: 17px; font-weight: 600; }
+.show-all-title { grid-column: 1 / -1; margin: 10px 0 -12px; font-size: 14px; font-weight: 600; color: #f0a30a; overflow-wrap: anywhere; }
+.show-all-section + .show-all-title { margin-top: 8px; }
+.show-all-thumb > .lazy-thumb { aspect-ratio: 4 / 3; height: auto !important; background: #2a2a2a !important; }
 .show-help-back { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.35); display: grid; place-items: center; }
 .show-help { width: min(640px, 92vw); max-height: 86vh; overflow: auto; background: #fff; color: #222; border: 1px solid #888; box-shadow: 0 10px 40px rgba(0,0,0,.5); font: 13px 'Segoe UI', 'Malgun Gothic', sans-serif; }
 .show-help-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-bottom: 1px solid #ddd; }
