@@ -2,19 +2,21 @@
 // the faint toolbar at the bottom left (이전 · 다음 · 펜 및 레이저 포인터 도구 · 모든 슬라이드 보기 · 슬라이드 확대 ·
 // 기타 슬라이드 쇼 옵션), the right-click menu, writing on the slide (펜 · 형광펜 · 지우개 · 레이저 포인터),
 // 모든 슬라이드 보기, 슬라이드 확대 and 슬라이드 쇼 도움말 (F1).
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Presentation, Theme } from '../../domain/types';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
-import { sequence } from '../../domain/arrangement';
 import { resolveBackground } from '../../domain/autoBackground';
 import { HIGHLIGHTER_WIDTH, INK_COLORS, PEN_WIDTH, SHOW_KEYS, framePoint, strokePath, type ShowPointer, type ShowStroke, type ShowZoom } from '../../domain/showScreen';
+import type { Cursor, ShowPageGroup } from '../../domain/live';
 import { SlideCanvas } from '../SlideCanvas';
+import { LazyThumb } from './LazyThumb';
 
 /** What the show's controls ask of the show (whoever runs it: the console, or an audience window posting to it). */
 export interface ShowControl {
   next: () => void;
   prev: () => void;
-  go: (seq: number) => void;
+  /** 모든 슬라이드 보기: show this slide (of any item of the playlist the show plays from). */
+  go: (c: Cursor) => void;
   lastViewed?: () => void;
   black: () => void;
   white: () => void;
@@ -289,27 +291,50 @@ function zoomSvg(z: ShowZoom): string {
   return `translate(${CANVAS_W / 2} ${CANVAS_H / 2}) scale(${z.scale}) translate(${-cx} ${-cy})`;
 }
 
-/** 모든 슬라이드 보기: every slide of the presentation as a thumbnail; a click shows that slide. */
-export function AllSlidesGrid({ p, theme, current, onPick, onClose }: { p: Presentation; theme: Theme; current: number | null; onPick: (seq: number) => void; onClose: () => void }) {
+/**
+ * 모든 슬라이드 보기: every slide of the show as a thumbnail — the whole playlist when the show plays from one (each
+ * item under its title and the playlist's section headers, numbered through the playlist), else the presentation's
+ * own. It opens on the slide on screen; a click shows that slide.
+ */
+export function AllSlidesGrid({ groups, themeOf, current, onPick, onClose }: { groups: ShowPageGroup[]; themeOf: (p: Presentation) => Theme; current: Cursor | null; onPick: (c: Cursor) => void; onClose: () => void }) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); onClose(); } };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
-  const pages = sequence(p);
+  const grid = useRef<HTMLDivElement>(null);
+  const isOn = (g: ShowPageGroup, seq: number) => !!current && g.presentation.id === current.presentationId && seq === current.seq &&
+    (g.playlistIndex === null || current.playlistIndex == null || g.playlistIndex === current.playlistIndex);
+  const total = groups.reduce((n, g) => n + g.pages.length, 0);
+  const now = groups.flatMap((g) => g.pages.filter((pg) => isOn(g, pg.seq))).map((pg) => pg.number)[0];
+  // A long playlist opens scrolled to the slide on screen.
+  useEffect(() => {
+    const box = grid.current, on = box?.querySelector<HTMLElement>('.show-all-thumb.on');
+    if (!box || !on) return;
+    const b = box.getBoundingClientRect(), r = on.getBoundingClientRect();
+    box.scrollTop += r.top - b.top - (b.height - r.height) / 2;
+  }, []);
   return (
     <div className="show-all" role="dialog" aria-label="모든 슬라이드" onClick={(e) => e.stopPropagation()} onContextMenu={(e) => e.stopPropagation()}>
       <div className="show-all-head">
         <button type="button" className="show-back" aria-label="뒤로" title="뒤로 (Esc)" onClick={onClose}>←</button>
         <b>모든 슬라이드</b>
-        <span className="show-all-count">슬라이드 {current !== null ? current + 1 : '—'}/{pages.length}</span>
+        <span className="show-all-count">슬라이드 {now ?? '—'}/{total}</span>
       </div>
-      <div className="show-all-grid">
-        {pages.map(({ slide }, i) => (
-          <button key={`${slide.id}-${i}`} type="button" className={`show-all-thumb ${i === current ? 'on' : ''} ${slide.disabled ? 'hidden-slide' : ''}`} onClick={() => { onPick(i); onClose(); }}>
-            <SlideCanvas slide={slide} theme={theme} background={resolveBackground(slide, p)} bgEffect={p.bgEffect} />
-            <span className="show-all-num">{i + 1}</span>
-          </button>
+      <div className="show-all-grid" ref={grid}>
+        {groups.map((g) => (
+          <Fragment key={g.key}>
+            {g.sections.map((t, k) => <div key={`h${k}`} className="show-all-section">{t}</div>)}
+            {g.playlistIndex !== null && <div className="show-all-title">{g.presentation.title}</div>}
+            {g.pages.map(({ slide, seq, number }) => (
+              <button key={`${g.key}-${seq}`} type="button" className={`show-all-thumb ${isOn(g, seq) ? 'on' : ''} ${slide.disabled ? 'hidden-slide' : ''}`}
+                aria-label={`슬라이드 ${number}${g.playlistIndex !== null ? ` (${g.presentation.title})` : ''}`}
+                onClick={() => { onPick(g.playlistIndex === null ? { presentationId: g.presentation.id, seq } : { presentationId: g.presentation.id, seq, playlistIndex: g.playlistIndex }); onClose(); }}>
+                <LazyThumb margin={600}><SlideCanvas slide={slide} theme={themeOf(g.presentation)} background={resolveBackground(slide, g.presentation)} bgEffect={g.presentation.bgEffect} /></LazyThumb>
+                <span className="show-all-num">{number}</span>
+              </button>
+            ))}
+          </Fragment>
         ))}
       </div>
     </div>

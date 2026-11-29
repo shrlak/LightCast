@@ -1056,6 +1056,8 @@ export interface LiveState {
   ink?: import('./showScreen').ShowInk;
   /** The live slide's ink key (its presentation and place in the show). */
   inkKey?: string | null;
+  /** Where the live slide sits in the playlist the show plays from (모든 슬라이드 보기 on the audience screen lists that playlist); null for a presentation played on its own. */
+  showPlace?: import('./live').ShowPlace | null;
   /** 슬라이드 확대: the part of the slide shown larger. */
   zoom?: import('./showScreen').ShowZoom | null;
 }

@@ -111,6 +111,59 @@ export function prevCursor(s: NavState, c: Cursor): Cursor | null {
   return null;
 }
 
+/** Where a live slide sits in the playlist its show plays from. */
+export interface ShowPlace { playlistId: string; index: number }
+
+/** The playlist place of the slide at `c` when its show carries on through the playlist (as `nextCursor` does); null for a presentation played on its own. */
+export function showPlace(s: NavState, c: Cursor): ShowPlace | null {
+  const pl = activePlaylist(s);
+  const pi = positionOf(s, c);
+  return pl && pi != null && itemPresentation(s, pi)?.id === c.presentationId ? { playlistId: pl.id, index: pi } : null;
+}
+
+/** One slide of 모든 슬라이드 보기: its place in its presentation's play order, and its number counted through the whole show. */
+export interface ShowPage { slide: Slide; seq: number; number: number }
+
+/** The slides of one playlist item in 모든 슬라이드 보기 (or of the presentation, when it plays on its own). */
+export interface ShowPageGroup {
+  key: string;
+  presentation: Presentation;
+  /** The playlist item; null for a presentation played on its own. */
+  playlistIndex: number | null;
+  /** The playlist's section headers just above this item. */
+  sections: string[];
+  pages: ShowPage[];
+}
+
+/**
+ * 모든 슬라이드 보기: every slide of the show the live slide is in. Played from a playlist, that is the whole playlist —
+ * each item's slides in play order under its title and the playlist's section headers, numbered through the playlist;
+ * otherwise the presentation's own slides.
+ */
+export function showPages(lib: Library, presentationId: string, place: ShowPlace | null | undefined): ShowPageGroup[] {
+  let number = 0;
+  const group = (p: Presentation, playlistIndex: number | null, sections: string[]): ShowPageGroup => ({
+    key: playlistIndex === null ? p.id : `${playlistIndex}`, presentation: p, playlistIndex, sections,
+    pages: sequence(p).map(({ slide }, seq) => ({ slide, seq, number: ++number })),
+  });
+  const playlist = place ? lib.playlists.find((x) => x.id === place.playlistId) : undefined;
+  const item = place ? playlist?.items[place.index] : undefined;
+  if (!playlist || !item || item.kind === 'header' || item.presentationId !== presentationId) {
+    const p = findPres(lib, presentationId);
+    return p ? [group(p, null, [])] : [];
+  }
+  const out: ShowPageGroup[] = [];
+  let sections: string[] = [];
+  playlist.items.forEach((it, i) => {
+    if (it.kind === 'header') { sections.push(it.title); return; }
+    const p = findPres(lib, it.presentationId);
+    if (!p || !sequence(p).length) return;
+    out.push(group(p, i, sections));
+    sections = [];
+  });
+  return out;
+}
+
 export function slideAt(lib: Library, c: Cursor): Slide | undefined {
   const p = findPres(lib, c.presentationId);
   return p ? sequence(p)[c.seq]?.slide : undefined;
@@ -164,6 +217,7 @@ export function goLive<S extends NavState>(s: S, c: Cursor, now: number = Date.n
       number: c.seq + 1,
       mediaControls: !p.showSetup?.noMediaControls,
       inkKey: inkKey(p.id, c.seq),
+      showPlace: showPlace(s, cursor),
       white: false,
       ended: false,
       zoom: null,
