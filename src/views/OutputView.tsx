@@ -12,7 +12,7 @@ import { LaserDot, useLaserDot } from '../ui/ppt/showTools';
 import { CaptionBand } from '../ui/ppt/captionTools';
 import { AllSlidesGrid, PointerSurface, ShowContextMenu, ShowHelp, ShowToolbar, pointerKey, useAwake, usePointerState, type ShowControl } from '../ui/ppt/showScreen';
 import { loadLibrary } from '../domain/persistence';
-import { sequence } from '../domain/arrangement';
+import { showPages } from '../domain/live';
 import type { ScreenAction } from '../domain/showScreen';
 
 /**
@@ -164,7 +164,7 @@ export function OutputView() {
   }
   const post = (a: ScreenAction) => chRef.current?.post({ type: 'screen', action: a });
   const show = (kind: 'next' | 'prev' | 'end' | 'lastViewed') => chRef.current?.post({ type: 'show', action: { kind } });
-  // The presentation on screen (this computer's library), for 모든 슬라이드 보기 and 사용자 지정 쇼.
+  // The presentation on screen (this computer's library), for 모든 슬라이드 보기 (with the playlist it plays from) and 사용자 지정 쇼.
   const presId = live.inkKey ? live.inkKey.slice(0, live.inkKey.lastIndexOf('#')) : null;
   const seqNow = live.inkKey ? Number(live.inkKey.slice(live.inkKey.lastIndexOf('#') + 1)) : null;
   const lib = all || menu ? loadLibrary() : null;
@@ -172,7 +172,7 @@ export function OutputView() {
   const c: ShowControl = {
     next: () => show(live.ended ? 'end' : 'next'),
     prev: () => show('prev'),
-    go: (seq) => { const s = pres ? sequence(pres)[seq]?.slide : null; if (s) chRef.current?.post({ type: 'show', action: { kind: 'slide', slideId: s.id } }); },
+    go: (to) => chRef.current?.post({ type: 'show', action: { kind: 'page', presentationId: to.presentationId, seq: to.seq, playlistIndex: to.playlistIndex ?? null } }),
     lastViewed: () => show('lastViewed'),
     black: () => post({ kind: 'black' }),
     white: () => post({ kind: 'white' }),
@@ -208,7 +208,8 @@ export function OutputView() {
       {tip && <div className="output-tip" style={{ left: tip.x + 14, top: tip.y + 18 }}>{tip.text}</div>}
       {live.slide && <ShowToolbar c={c} ps={ps} visible={awake} black={live.black} white={!!live.white} zoomed={!!live.zoom} onAll={() => setAll(true)} onHelp={() => setHelp(true)} />}
       {menu && <ShowContextMenu at={menu} c={c} ps={ps} black={live.black} white={!!live.white} zoomed={!!live.zoom} onAll={() => setAll(true)} onHelp={() => setHelp(true)} onClose={() => setMenu(null)} />}
-      {all && pres && <AllSlidesGrid p={pres} theme={lib!.themes.find((t) => t.id === pres.themeId) ?? live.theme} current={seqNow} onPick={c.go} onClose={() => setAll(false)} />}
+      {all && pres && <AllSlidesGrid groups={showPages(lib!, pres.id, live.showPlace)} themeOf={(x) => lib!.themes.find((t) => t.id === x.themeId) ?? live.theme}
+        current={seqNow !== null ? { presentationId: pres.id, seq: seqNow, playlistIndex: live.showPlace?.index ?? null } : null} onPick={c.go} onClose={() => setAll(false)} />}
       {help && <ShowHelp onClose={() => setHelp(false)} />}
     </div>
   );

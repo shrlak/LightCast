@@ -7,7 +7,7 @@ import { openOutput } from '../outputWindows';
 import { toggleCaptions, useCaptionSettings } from './captionTools';
 import type { Action, AppState } from '../../domain/reducer';
 import { sequence } from '../../domain/arrangement';
-import { slideAt, nextCursor } from '../../domain/live';
+import { slideAt, nextCursor, showPages, showPlace } from '../../domain/live';
 import { SlideCanvas } from '../SlideCanvas';
 import { liveCanvasProps } from '../liveProps';
 import { SlideDesigner } from '../SlideDesigner';
@@ -80,7 +80,7 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
   const c: ShowControl = {
     next: () => (live.ended ? cmd.endShow() : dispatch({ type: 'live/next' })),
     prev: () => dispatch({ type: 'live/prev' }),
-    go: (seq) => p && dispatch({ type: 'live/go', presentationId: p.id, seq }),
+    go: (to) => dispatch({ type: 'live/go', presentationId: to.presentationId, seq: to.seq, playlistIndex: to.playlistIndex }),
     lastViewed: () => run({ kind: 'lastViewed' }),
     black: () => dispatch({ type: 'live/toggleBlack' }),
     white: () => dispatch({ type: 'live/white' }),
@@ -101,7 +101,6 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
   const editDispatch: Dispatch<Action> = (a) => dispatch(a.type === 'slide/update' && a.presentationId === editPres?.id && a.slideId === editSlide?.id ? { ...a, seq: target?.seq, sequenceLength: editPres ? sequence(editPres).length : 0 } : a);
   const editTheme = (editPres && lib.themes.find((t) => t.id === editPres.themeId)) || lib.themes[0];
   const editingLive = !!editSlide && editSlide.id === live.slide?.id;
-  const theme = (p && lib.themes.find((t) => t.id === p.themeId)) || live.theme;
 
   return (
     <div className="presenter pv">
@@ -134,7 +133,8 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
       <div className={`pv-body ${editing ? 'editing' : ''}`}>
         {mode === 'all' && p ? (
           <section className="pv-left pv-all">
-            <AllSlidesGrid p={p} theme={theme} current={cursor?.seq ?? null} onPick={c.go} onClose={() => setMode('slides')} />
+            <AllSlidesGrid groups={showPages(lib, p.id, cursor ? showPlace(state, cursor) : null)} themeOf={(x) => lib.themes.find((t) => t.id === x.themeId) || live.theme}
+              current={cursor} onPick={c.go} onClose={() => setMode('slides')} />
           </section>
         ) : (
           <section className="pv-left">
