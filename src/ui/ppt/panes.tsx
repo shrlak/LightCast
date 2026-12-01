@@ -1,7 +1,7 @@
 // Task panes on the right of the window: 애니메이션 창, 선택 창, 메모.
 import { useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Slide, SlideAnimation, SlideComment, SlideElement } from '../../domain/types';
-import { commentCount, initialsOf, neighbourComment, type CommentRef } from '../../domain/comments';
+import { commentCount, editComment, initialsOf, neighbourComment, type CommentEdit, type CommentRef } from '../../domain/comments';
 import { uid } from '../../domain/lyrics';
 import { getDevice } from '../../domain/device';
 import { loadSession } from '../../domain/cloud';
@@ -235,7 +235,8 @@ export function CommentsPane({ ed, draftOpen, onDraftDone }: { ed: Ed; draftOpen
     setWriting(false);
     onDraftDone();
   };
-  const setOn = (s: Slide, comments: SlideComment[]) => ed.updatePres({ slides: slides.map((x) => (x.id === s.id ? { ...x, comments: comments.length ? comments : undefined } : x)) });
+  // Each card's controls act on that card's comment, whichever slide is shown (DeckCraft a40f5f1e).
+  const editOn = (s: Slide, c: SlideComment, edit: CommentEdit) => { if (ed.canEdit) ed.updatePres({ slides: editComment(slides, s.id, c.id, edit) }); };
   const go = (si: number, ci: number) => {
     const s = slides[si];
     setCommentFocus({ slide: si, index: ci });
@@ -266,7 +267,6 @@ export function CommentsPane({ ed, draftOpen, onDraftDone }: { ed: Ed; draftOpen
           <div className={`comment-slide ${si === here ? 'on' : ''}`}>슬라이드 {si + 1}{s.title ? ` · ${s.title.slice(0, 24)}` : ''}</div>
           <ul className="comment-list">
             {s.comments!.map((c, ci) => {
-              const list = s.comments!;
               const on = focus?.slide === si && focus.index === ci;
               const el = c.elementId ? s.elements?.find((e) => e.id === c.elementId) : undefined;
               return (
@@ -276,13 +276,13 @@ export function CommentsPane({ ed, draftOpen, onDraftDone }: { ed: Ed; draftOpen
                   <p>{c.text}</p>
                   {c.replies?.map((r, i) => <div key={i} className="comment-reply"><span className="comment-avatar sm">{initialsOf(r.author)}</span><b>{r.author}</b> {r.text}</div>)}
                   <div className="row gap-xs" onClick={(e) => e.stopPropagation()}>
-                    <input placeholder="회신" value={reply[c.id] ?? ''} onChange={(e) => setReply({ ...reply, [c.id]: e.target.value })} onKeyDown={(e) => {
+                    <input placeholder="회신" aria-label="회신" disabled={!ed.canEdit} value={reply[c.id] ?? ''} onChange={(e) => setReply({ ...reply, [c.id]: e.target.value })} onKeyDown={(e) => {
                       if (e.key !== 'Enter' || !reply[c.id]?.trim()) return;
-                      setOn(s, list.map((x) => (x.id === c.id ? { ...x, replies: [...(x.replies ?? []), { author, text: reply[c.id].trim(), at: Date.now() }] } : x)));
+                      editOn(s, c, { reply: { author, text: reply[c.id], at: Date.now() } });
                       setReply({ ...reply, [c.id]: '' });
                     }} />
-                    <button type="button" className="mini-btn" disabled={!ed.canEdit} onClick={() => setOn(s, list.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved || undefined } : x)))}>{c.resolved ? '다시 열기' : '해결'}</button>
-                    <button type="button" className="mini-btn danger" disabled={!ed.canEdit} onClick={() => { setOn(s, list.filter((x) => x.id !== c.id)); if (on) setCommentFocus(null); }}>삭제</button>
+                    <button type="button" className="mini-btn" disabled={!ed.canEdit} onClick={() => editOn(s, c, { resolved: !c.resolved })}>{c.resolved ? '다시 열기' : '해결'}</button>
+                    <button type="button" className="mini-btn danger" disabled={!ed.canEdit} onClick={() => { editOn(s, c, 'delete'); if (on) setCommentFocus(null); }}>삭제</button>
                   </div>
                 </li>
               );

@@ -372,11 +372,21 @@ export function lineBox(x0: number, y0: number, x1: number, y1: number): Pick<Sl
 export function routeConnectors(els: Elements): Elements {
   if (!els.some((e) => e.connect)) return els;
   const byId = new Map(els.map((e) => [e.id, e]));
-  return els.map((e) => {
+  // What did not move is kept as it was, the list too (DeckCraft 4f338e03: rerouting copies only what it changes).
+  let changed = false;
+  const out = els.map((e) => {
+    const next = route(e);
+    if (next !== e) changed = true;
+    return next;
+  });
+  return changed ? out : els;
+
+  function route(e: SlideElement): SlideElement {
     if (!e.connect) return e;
     const a = e.connect.from && byId.get(e.connect.from.id), b = e.connect.to && byId.get(e.connect.to.id);
     // An end whose object is gone stays where it is, unglued.
     if (!a || !b) {
+      if ((!e.connect.from || a) && (!e.connect.to || b)) return e;
       const connect = { from: a ? e.connect.from : undefined, to: b ? e.connect.to : undefined };
       return connect.from || connect.to ? { ...e, connect } : { ...e, connect: undefined };
     }
@@ -385,5 +395,5 @@ export function routeConnectors(els: Elements): Elements {
     const box = lineBox(r.x0, r.y0, r.x1, r.y1);
     const same = box.x === e.x && box.y === e.y && box.w === e.w && box.h === e.h && !!box.flipH === !!e.flipH && !!box.flipV === !!e.flipV;
     return same ? e : { ...e, ...box, rotation: undefined };
-  });
+  }
 }

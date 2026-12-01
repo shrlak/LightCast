@@ -4,7 +4,7 @@ import type { Action, AppState } from '../../domain/reducer';
 import type { Presentation, Slide } from '../../domain/types';
 import { groupColor } from '../../domain/lyrics';
 import { SlideCanvas } from '../SlideCanvas';
-import type { PaneRow, PaneSlide } from './paneRows';
+import { paneRevealKey, type PaneRow, type PaneSlide } from './paneRows';
 import { resolveBackground } from '../../domain/autoBackground';
 
 interface Props {
@@ -40,10 +40,10 @@ export function SlidePane({ state, dispatch, rows, heading, p, item, selected, p
   const { library } = state;
   const liveSlideId = state.live.slide?.id;
 
-  // Bring the selected slide into view when the selection moves to another presentation.
+  // Bring the selected slide into view when the selection moves, or when another slide takes its place (a delete, an undo).
   useEffect(() => {
     if (selected) document.getElementById(paneSlideId(selected))?.scrollIntoView({ block: 'nearest' });
-  }, [selected?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [paneRevealKey(selected)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goLive = (r: PaneSlide) => {
     pick(r);

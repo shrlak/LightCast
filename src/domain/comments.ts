@@ -38,3 +38,24 @@ export function deleteComments(slides: Slide[], what: { slideId: string; id?: st
 }
 
 export const commentCount = (slides: Slide[]) => slides.reduce((n, s) => n + (s.comments?.length ?? 0), 0);
+
+export type CommentEdit = { reply: { author: string; text: string; at: number } } | { resolved: boolean } | 'delete';
+
+/**
+ * One card's own controls (DeckCraft a40f5f1e: every card in the pane replies, resolves, reopens and deletes): the
+ * change goes to that slide's comment alone, whichever slide is shown. An empty reply or an unknown comment changes
+ * nothing (the same slides come back).
+ */
+export function editComment(slides: Slide[], slideId: string, commentId: string, edit: CommentEdit): Slide[] {
+  const s = slides.find((x) => x.id === slideId);
+  if (!s?.comments?.some((c) => c.id === commentId)) return slides;
+  if (edit === 'delete') return deleteComments(slides, { slideId, id: commentId });
+  if ('reply' in edit && !edit.reply.text.trim()) return slides;
+  const comments = s.comments.map((c): SlideComment => {
+    if (c.id !== commentId) return c;
+    if ('reply' in edit) return { ...c, replies: [...(c.replies ?? []), { ...edit.reply, text: edit.reply.text.trim() }] };
+    const { resolved: _old, ...rest } = c;
+    return edit.resolved ? { ...rest, resolved: true } : rest;
+  });
+  return slides.map((x) => (x === s ? { ...x, comments } : x));
+}

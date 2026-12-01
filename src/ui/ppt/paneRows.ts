@@ -81,3 +81,18 @@ export function selectedRow(rows: PaneRow[], key: string | null, presentationId:
   const slides = rows.filter((r): r is PaneSlide => r.kind === 'slide' && isSelectedRow(r, presentationId, slideId, playlistIndex));
   return slides.find((r) => r.key === key) ?? slides[0] ?? null;
 }
+
+/**
+ * What the pane compares to bring the current slide into view: its place and the slide there, so a delete or an undo
+ * that puts another slide in the same place still reveals it (DeckCraft 3c267a5c).
+ */
+export const paneRevealKey = (r: PaneSlide | null) => (r ? `${r.key}|${r.slide.id}` : null);
+
+/**
+ * Ctrl+A in the 슬라이드 pane (DeckCraft 0811adbf): every slide of the presentation being edited (the block of the
+ * playlist the current slide is in), by row key.
+ */
+export function paneSelectAll(slides: PaneSlide[], current: PaneSlide | null): string[] {
+  if (!current) return [];
+  return slides.filter((r) => r.presentation.id === current.presentation.id && r.itemIndex === current.itemIndex).map((r) => r.key);
+}

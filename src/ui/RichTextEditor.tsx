@@ -13,7 +13,7 @@ import { formatSpan, stepFontSize } from '../domain/textFormat';
 import { applyFormat, armedPainter, finishPainter, heldFormat, holdFormat, runFormatOf, textPart, type Painted } from '../domain/formatPainter';
 import { runStyle } from './runStyle';
 import { scriptPieces } from '../domain/fonts';
-import { deleteWord, paraDown, paraUp, paragraphRange, toOffset, toPos, wordMove, wordRange, type Pos } from '../domain/textEditing';
+import { deleteWord, paraDown, paraUp, paragraphRange, tabLevelParas, toOffset, toPos, wordMove, wordRange, type Pos } from '../domain/textEditing';
 import { autoCorrectAt, autoCorrectPrefs, smartQuote } from '../domain/autoCorrect';
 
 export interface RichTextApi {
@@ -319,14 +319,22 @@ interface Props {
   softBreaks?: boolean;
   /** 서식 복사 inside a box: its own formatting, and a way to change the box's (applied with the next commit of the text). */
   painter?: { source: () => Painted; setBox: (fn: (e: SlideElement) => SlideElement) => void };
+  /**
+   * Tab / Shift+Tab at a paragraph start or over a range (DeckCraft's text_tab): change the list level of
+   * paragraphs `first`..`last` of `lines` (the text as typed so far). False where the text has no levels,
+   * and Tab types a tab.
+   */
+  onTabLevel?: (lines: TextRun[][], first: number, last: number, back: boolean) => boolean;
+  /** Each paragraph's left indent (canvas px), so a list level shows while it is typed in. */
+  indents?: number[];
 }
 
 /** The editable text box. Mounted for one typing session. */
-export function RichTextEditor({ lines, base, style, onChange, onDone, plain, lang, noProof, start, standby, control, onAutoList, painter, softBreaks }: Props) {
+export function RichTextEditor({ lines, base, style, onChange, onDone, plain, lang, noProof, start, standby, control, onAutoList, painter, softBreaks, onTabLevel, indents }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const sel = useRef<[number, number]>([0, 0]);
-  const latest = useRef({ onChange, onDone, base, onAutoList, painter });
-  latest.current = { onChange, onDone, base, onAutoList, painter };
+  const latest = useRef({ onChange, onDone, base, onAutoList, painter, onTabLevel });
+  latest.current = { onChange, onDone, base, onAutoList, painter, onTabLevel };
   /** Our own edits (AutoCorrect, word deletion) are not typing: their input events are not corrected again. */
   const busy = useRef(false);
   /** The list AutoFormat just started (Backspace right after puts the typed lead back), and the text it left. */
@@ -350,6 +358,14 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
     // Mounted once per typing session; later text comes from the DOM itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // A list level changed with Tab shows at once: each paragraph's block takes its indent.
+  const indentKey = indents?.join() ?? '';
+  useLayoutEffect(() => {
+    if (!indents) return;
+    [...ref.current!.children].forEach((b, i) => { (b as HTMLElement).style.paddingLeft = indents[i] ? `${indents[i]}px` : ''; });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [indentKey]);
 
   useEffect(() => {
     const root = ref.current!;
@@ -645,8 +661,19 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
       return;
     }
     if (textKey(e)) return;
-    // Tab types a tab (it goes to the box's next tab stop) instead of leaving the box.
-    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '\t'); return; }
+    // Tab and Shift+Tab stay in the box (DeckCraft's text_tab): at a paragraph start or over a range they
+    // change the list level, elsewhere they type a tab (it goes to the box's next tab stop).
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      e.preventDefault();
+      const cur = liveSel(), tabLevel = latest.current.onTabLevel;
+      if (cur && tabLevel) {
+        const now = readLines(ref.current!);
+        const span = tabLevelParas(parasOf(now), cur.anchor, cur.focus);
+        if (span && tabLevel(now, span[0], span[1], e.shiftKey)) return;
+      }
+      document.execCommand('insertText', false, '\t');
+      return;
+    }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod || e.altKey || plain) return;
     const k = e.key.toLowerCase();

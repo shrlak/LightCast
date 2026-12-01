@@ -90,7 +90,8 @@ function AltTextDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
 function HyperlinkDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const el = ed.selEls[0];
   const slides = ed.p?.slides ?? [];
-  const seed = linkSeed(el, ed.slide?.id ?? slides[0]?.id ?? '');
+  // 현재 문서 starts on the first slide, as PowerPoint's place list does (DeckCraft a75f3c91); a slide link keeps its slide.
+  const seed = linkSeed(el, slides[0]?.id ?? '');
   const [mode, setMode] = useState<LinkMode>(seed.mode);
   const [f, setF] = useState(seed);
   const [text, setText] = useState('');

@@ -6,7 +6,7 @@ import type { Slide } from '../../domain/types';
 import { putMedia } from '../../domain/media';
 import { uid } from '../../domain/lyrics';
 import {
-  ALBUM_MAX_ITEMS, ALBUM_MAX_TEXT, albumAdjust, albumSlides, clampUnit, isAlbumText, needsAdjust, readAlbum, replaceAlbum, rotateBy,
+  ALBUM_MAX_ITEMS, ALBUM_MAX_TEXT, albumAdjust, albumSlides, albumToEdit, clampUnit, isAlbumText, needsAdjust, readAlbum, replaceAlbum, rotateBy,
   type AlbumItem, type AlbumOptions, type AlbumPicture,
 } from '../../domain/photoAlbum';
 import { Check, Dialog, Field } from './dialogs';
@@ -23,9 +23,9 @@ async function pixelSize(file: Blob): Promise<{ w: number; h: number } | null> {
 const pct = (n: number | undefined) => `${Math.round((n ?? 0) * 100)}%`;
 
 export function PhotoAlbumDialog({ ed, onClose, edit, onInsert }: { ed: Ed; onClose: () => void; edit?: boolean; onInsert: (slides: Slide[]) => void }) {
-  // Edit Photo Album: the album of the current slide (or the presentation's first album).
-  const albumId = edit ? (ed.slide?.album?.id ?? ed.p?.slides.find((x) => x.album)?.album?.id) : undefined;
-  const existing = albumId && ed.p ? readAlbum(ed.p.slides, albumId) : null;
+  // Edit Photo Album: the album of the current slide (or the presentation's first album), also one saved without an id.
+  const albumRef = edit && ed.p ? albumToEdit(ed.p.slides, ed.slide ? ed.p.slides.indexOf(ed.slide) : -1) : null;
+  const existing = albumRef != null && ed.p ? readAlbum(ed.p.slides, albumRef) : null;
   const [items, setItems] = useState<AlbumItem[]>(existing?.items ?? []);
   const [layout, setLayout] = useState<Layout>(existing ? (existing.options.fit ? 'fit' : (String(existing.options.per) as Layout)) : '1');
   const [titles, setTitles] = useState(existing?.options.titles ?? false);
@@ -82,7 +82,8 @@ export function PhotoAlbumDialog({ ed, onClose, edit, onInsert }: { ed: Ed; onCl
         const r = await adjustPicture({ id: 'album', kind: 'image', mediaId: it.mediaId, x: 0, y: 0, w: 1, h: 1 }, albumAdjust(it, o), ed.dispatch);
         built.push(r?.mediaId && r.picture ? { ...it, shown: { mediaId: r.mediaId, picture: r.picture } } : it);
       }
-      if (existing && albumId) ed.updatePres({ slides: replaceAlbum(ed.p.slides, albumId, built, o) });
+      // Update edits the album it opened with; it never inserts a second one (DeckCraft 81bd1793).
+      if (existing && albumRef != null) ed.updatePres({ slides: replaceAlbum(ed.p.slides, albumRef, built, o) });
       else onInsert(albumSlides(built, o, ed.slide?.group ?? '사진 앨범'));
       onClose();
     } finally { setBusy(false); }

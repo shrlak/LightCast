@@ -1,0 +1,44 @@
+// How a press, a tool and a pinch on the slide canvas end (DeckCraft 7c5bbed: cancel_drag, the eyedropper's
+// document, Fit to Window then pinch).
+
+import { ZOOM_MAX, ZOOM_MIN } from './viewOptions';
+
+/**
+ * A cancelled press (pointercancel, the pointer capture lost, Esc while the button is down) abandons its drag: a
+ * half-drawn shape, line or table is not inserted and a move, resize, rotation or guide drag is put back (DeckCraft
+ * cancel_drag). A freeform or curve being clicked out, or a custom motion path, spans several presses, so its press
+ * ends as a release and the path goes on ('release').
+ */
+export function cancelledPress(mode: string, tool?: { kind: string; scribble?: boolean } | null): 'abandon' | 'release' {
+  if (mode !== 'ink') return 'abandon';
+  if (tool?.kind === 'motionPath') return 'release';
+  if (tool?.kind === 'freeform' && !tool.scribble) return 'release';
+  return 'abandon';
+}
+
+/**
+ * A canvas tool armed in one presentation that ends when another one is shown: the eyedropper (투명한 색 설정)
+ * applies its pick to the picture of the presentation it was armed in (DeckCraft 5f87b680).
+ */
+export const toolEndsOnDocumentSwitch = (tool: { kind: string } | null | undefined) => tool?.kind === 'eyedrop';
+
+/**
+ * The zoom after a Ctrl+wheel turn or a trackpad pinch (which browsers send as a Ctrl+wheel) from `cur`, the scale
+ * shown (the fitted one in Fit to Window, so a pinch there zooms from where the slide is: DeckCraft f4761dc7).
+ * `deltaY` in pixels; negative zooms in. Kept between 10 % and 400 %.
+ */
+export function wheelZoom(cur: number, deltaY: number): number {
+  const step = Math.max(-100, Math.min(100, deltaY));
+  const next = cur * Math.exp(-step * 0.0015);
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(next * 1000) / 1000));
+}
+
+/**
+ * The scroll offset along one axis that keeps the point under the pointer still while the slide is zoomed (DeckCraft
+ * 2d9061bb): `after` is where the slide's leading edge is on screen once the new zoom is laid out (at the old
+ * scroll), `width` the slide's new size on screen, `frac` how far along the slide the pointer was before (0..1) and
+ * `pointer` its screen position.
+ */
+export function anchoredScroll(scroll: number, after: number, width: number, frac: number, pointer: number): number {
+  return Math.max(0, scroll + (after + frac * width - pointer));
+}

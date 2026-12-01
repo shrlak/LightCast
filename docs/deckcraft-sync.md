@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=74591abae8e70617b6b7ad092026262d0c562115
+DECKCRAFT_SYNCED=7c5bbeda349105b332b4174e7177c07a95f97796
 ```
 
-(DeckCraft `origin/main` on 2026-11-27; its last non-merge commit is `a0f0ad57`, tab stop past the edge against the hanging indent.)
+(DeckCraft `origin/main` on 2026-12-01, the merge of its egui UI port onto craft-libs, #2449.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -185,3 +185,96 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `io/pptxChart.ts` and written back as the pie's slice colours by `io/pptxExport.ts`.
   - Not applicable: the macOS nightly launcher (`ab3aaa19`). Tests: `tests/deckcraftSync6.test.ts` and the legend-key
     tests in `engine/freecast-engine/src/tests.rs`.
+- `74591ab..7c5bbed` (243 non-merge commits, 2026-11-27 to 2026-12-01, mostly DeckCraft's egui UI port merged onto
+  craft-libs), v1.3.9. Ported by behaviour, redesigned for LightCast; pure look changes were skipped:
+  - Ported, slide text: Tab and Shift+Tab at the start of a paragraph, or over a range, change the list level instead of
+    typing a tab; elsewhere both type a tab (before, Shift+Tab left the box and ended typing) (`402fcc09`, `0f6e8546`:
+    `tabLevelParas` in `domain/textEditing.ts`, `shiftLevel` in `domain/textFormat.ts` (levels 0-8; a paragraph with its
+    own `marginLeft` moves by one indent; a box without paragraphs changes its `indent`, as 목록 수준 늘림), the
+    `onTabLevel` / `indents` props of `RichTextEditor`, wired in `CanvasEditor`). Alt+1..9 no longer runs a Quick Access
+    Toolbar button while text is being typed anywhere (`8974f3b9`: `qatShortcut(…, typing)`). Pressing the paragraph
+    ruler or a marker on it no longer takes the keyboard from the text being typed (`477f1c62`, `Ruler.tsx`). From the
+    ribbon-w3 merge (`1c7f9ace`): an armed 서식 복사 can be turned off with its button after its source was deselected
+    (`painterButtonEnabled` in `domain/formatPainter.ts`).
+  - Already in LightCast (tests added): Ctrl+←/→ by word, Ctrl+↑/↓ by paragraph (Shift extends), Ctrl+Backspace/Delete by
+    word, rich Copy/Cut (`402fcc09`); 반복 단어 삭제 removes only the word it was found on (`12604caa`: `changeWord`
+    refuses changed text); the 탭 dialog uses the ruler's unit (`b9185dec`); chart zero labels keep `?` spaces
+    (`64903b70`, already in the vendored `numfmt.rs` since `3791ce11`; `cargo test` re-run). No test: the editor takes the
+    keyboard when editing starts (`82479720`, `b73a6a50`, `032eab33`), a pasted image inserts a picture (`1c0e0576`).
+    Tests: `tests/deckcraftSync7Text.test.ts`.
+  - Not applicable: the rest of `1c0e0576` (egui ribbon focus, twist and preview clock, DIAG prints), `766ce5c1` (egui key
+    loop), egui merges ribbon-w3..w11, widgets-w4/w5. No Rust changed; the wasm was not rebuilt.
+  - Ported, the slide canvas: a cancelled press (pointercancel, lost pointer capture, or Esc with the button down)
+    abandons its drag instead of committing it on the next release, and clears its previews and smart guides, band,
+    connection sites, ink, table and point previews, guide drag and crop draft; a freeform, curve or motion path being
+    clicked out ends the press as a release (`97a6f1c5`, `ca339a8e`: `cancelledPress` in `domain/canvasGestures.ts`,
+    `cancelDrag` in `CanvasEditor.tsx`). The grid draws a line every spacing at any zoom (`7336202a`: `gridStep` in
+    `domain/guides.ts`). Ruler numbers sit on whole centimetres, every 1, 2, 5, 10 … cm by zoom, never running together
+    (`6028b62d`: `rulerLabelStep`, `rulerTicks(…, scale)` in `domain/tabStops.ts`). 투명한 색 설정 ends when another
+    presentation is shown (`5f87b680`: `toolEndsOnDocumentSwitch`). Ctrl+wheel and trackpad pinch zoom the slide about
+    the point under the pointer, also from 창에 맞춤 (`f4761dc7`, `2d9061bb`: `wheelZoom` / `anchoredScroll`, used by
+    `PptLayout.tsx`; LightCast had no wheel zoom). The slide pane reveals the current slide when another slide takes its
+    place (`3c267a5c`: `paneRevealKey`); Ctrl+A in the slide pane selects every slide (`0811adbf`: `paneSelectAll`).
+    `routeConnectors` keeps unchanged objects and returns the same list when nothing moved (`4f338e03`).
+  - Already in LightCast: typing or IME on a selected shape starts editing it (`55c47804`), the eyedropper ignores its
+    arming press and 그룹화 / 회전 follow their entries (`0ae21b38`), the current slide shows selected when none is
+    (`bad5045a`), eye and padlock on every 선택 창 row (`6f590e2e`), Shift-click keeps its anchor (`16209810`), section
+    headers scroll with the slides (`c29631b0`), consecutive notes edits are one undo step (from panels-w7 `5f4cb054`:
+    `reducer.ts` coalesces same-key updates). Tests: `tests/deckcraftSync7Canvas.test.ts`.
+  - Not applicable: signed ruler numbers from the slide edge, inches and slide-wide text-ruler numbers (`6028b62d`,
+    `106e5f6f`: LightCast numbers from the centre, unsigned, in centimetres, as PowerPoint); look only (`106e5f6f`,
+    `7336202a` ink, `0afe42dd`, `6b912066`, `33c0eeeb`, `bb9744d5`, `70440643`, the outline rows of `bad5045a`); control
+    protocol and egui plumbing (`9b8f0049`); `dbeef34c` (stops open on one click); egui merges canvas-w6..w14 and
+    panels-w4..w14.
+  - Ported, slide show and Presenter View: Esc and Backspace act on a slide number being typed first (`481d531f`,
+    `4261c104`, `3d46edda`, show-w4 `be48fe86`): Esc clears the typed number (before, `3` then Esc ended the show),
+    Backspace removes its last digit; with nothing typed they still mean 축소 / 쇼 마침 and 이전 (`showKey` in
+    `domain/showScreen.ts`); plain Enter already went to the typed slide once. Esc turns off an armed 슬라이드 확대
+    before it reaches the show (`OutputView`, and a capture listener in `PresenterView.tsx`). Ctrl/⌘ + wheel over the
+    shown slide zooms one 확대 step about the pointer and takes over an armed zoom click (`53fbe300`: `wheelZoom`, a
+    non-passive wheel listener in `PointerSurface`, used in both windows; the audience window's wheel-to-advance now
+    skips Ctrl/⌘). With 자동 the idle arrow still hides over everything, but not while the zoom click is armed
+    (`a53e165d`: `arrowHidden`).
+  - Already in LightCast (tests added): black letterbox, dark show surfaces and the black end screen (`ef1dd235`,
+    `34296c9c`); the presenter's 확대 reads on while the audience is zoomed (`162975ee`, `aria-pressed` added; the Icons
+    search was already a flat list); 다음 shows the whole slide (`b99f4987`); a zoom at the slide's edge stays over the
+    slide (`c928365a`); arrows run show commands and G opens the grid from either window (`a53e165d`, `0811adbf`).
+    Tests: `tests/deckcraftSync7Show.test.ts`.
+  - Not applicable: the automation held clock and readout drawing (`34296c9c`), egui prepared-frame bookkeeping, presenter
+    window kind and placement and New Window padding (`b0e7f71e`, `d3133444`, `023f93bb`: egui viewports; LightCast's
+    presenter is the console window), control-protocol key completion (`f4c75d9b`), the web presenter popout protocol
+    (`c53cefd4`, `733ac61d`), egui merges show-w4..w10 and platform-w3..w5. Left different: show keys still move the show
+    while the 모든 슬라이드 grid is open (DeckCraft ignores them there).
+  - Ported, dialogs and panes: 사진 앨범 편집 edits an album saved without an id instead of adding a second one
+    (`81bd1793`: `AlbumRef`, `albumRefAt`, `albumToEdit`, `albumIndexes` in `domain/photoAlbum.ts`; the id-less album is
+    the run of id-less album slides around the current slide and gets an id when rebuilt); every comment card replies,
+    resolves, reopens and deletes its own comment through `editComment` in `domain/comments.ts` (`a40f5f1e`: an empty
+    reply or unknown comment is ignored, reopening drops `resolved`, the reply box is disabled without edit rights);
+    하이퍼링크 › 현재 문서 starts on slide 1, an existing slide link keeps its slide (`a75f3c91`); 글꼴 바꾸기 moves 현재 글꼴
+    to the first font still used after a replacement (`a75f3c91`); `.pptx` export writes `saveSubsetFonts="0"`, since
+    LightCast embeds whole faces (`b4cf72c7`: `wholeFontFaces` in `io/pptxFonts.ts`, patched on every write).
+  - Already in LightCast (tests added where useful): the SmartArt layout gallery marks the current layout (`4f56b9f0`),
+    삽입 › 그림 (`d29da044`), one Escape closes the Icons library and its grid is capped (`422ec973`, `467fd6bd`), a fresh
+    자동 고침 form each time with 바꿀 내용 / 결과 (`ce2f17b3`), the animation timeline keeps its width (`64c1a82d`), a
+    failed open posts its error (`beaf0c89`), compress and pattern colour openers (`33788668`, `f50ee30a`). Tests:
+    `tests/deckcraftSync7Dialogs.test.ts`.
+  - Not applicable: closing answers held for a document state (`f22922ec`, the closing part of `d29da044`: LightCast
+    saves as you work and asks nothing on close); automation `ui.dialog.open` / `file.save` plumbing (`ae3b354e`,
+    `6f80bf8b`); JPEG export and the transparent option (`149ca6ec`: LightCast's export has no such option); DeckCraft's
+    font catalogue (`701d142e`); render and harness tests (`5d2e4eb3`, `36d9eb2a`); the look-only parts of `a75f3c91`,
+    Reuse titles (LightCast shows thumbnails) and album item JSON (automation); ribbon, format pane, overlay and
+    backstage look (`1d710d36`, `6ed8efc5`, `30eaf5a9`, `d59e6555`, `02a6625c`, `eaa22c0e`, `9877e57f`, `ba30bdea`,
+    `2d7711a4`, `56935cee`, `2fde397a`, `378872f4`, `f7820a77`, `e82eec3a`, `4fab4ded`); egui merges dialogs-w4..w19 and
+    shell-w3..w12.
+  - Also not applicable (the rest of the range): craft-libs / egui repins, contract stubs, local egui overrides and
+    compile fixes (`c9f490e4`, `0750909b`, `df8f2bae`, `fce9c9a7`, `87271ea9`, `d7f11666`, `f8023e17`, `6b4b3ed8`,
+    `9f4e5ecd`, `36074c64`, `837475a1`, `f73c59ae`, `61566237`, `8cdff9cc`, `d1ebb5a3`, `20bb9fb9`, `71989241`,
+    `3a4d0631`, `13ea89fa`, `f08fbeae`, `8d162e02`, `1eb1f038`, `59c98f36`, `08a631ad`, `30735ede`, `72db0631`); the
+    production merges (`0348d881`, `0274166b`, `a456296b`, `83ea3039`, `5d73414b`, `41c04f0d`) and egui look and sizes
+    ("as production", `7714f322`, `f923daba`, `320d98f8`, `8d04c256`, `d0fae037`, `16209810`'s look, `cd4cf5ae`,
+    `0f2e72ed`, `02044715`, `40f49ed6`, `ad7e52e5`, `a3cfbc35`, `8bd6056c`, `1ed59f28`, `65b86d6e`, `f040c882`,
+    `57a854e0`, `34ecd101`); control protocol and test harness (`cc932416`, `cbd3c49c`, `a5fa8ed3`, `b760926b`,
+    `46eed359`, `6c329b6c`, `8e7a3325`, `bd1a4196`, `8d8cfc4d`, `ca67e4c7`, `71486f44`, `54e7dc9b`, `414f2a39`,
+    `58892b83`, `836dc36b`, `7447c3a8`, `af963475`, `d44cee71`, `fecdb875`, `f67d07f1`); clippy and cargo fmt; the
+    DeckCraft v0.20.0 release (`08a36bf6`); nightly packaging, signing and CI (`03365c2d`, `06bb0be9`, `d3fce58f`,
+    `05874efd`, `b6dd921b`, `39ab63b8`, `04037f47`, `51da74cb`, `cc4245a8`, `274ec864`, `62b8306b`, `a31d74c5`).

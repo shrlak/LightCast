@@ -24,6 +24,7 @@ import { resolveBackground } from '../autoBackground';
 import { motionFlatColor } from '../motion';
 import { writeShowPr } from './pptxShow';
 import JSZip from 'jszip';
+import { wholeFontFaces } from './pptxFonts';
 import { bulletMedia, bulletPictureOf, bulletPlaceholder, patchBulletXml } from '../pictureBullet';
 import { fillXml, lnXml, needsShapePatch, patchPictures, patchPptx, pictureColorFromFilter, pictureColorXml, type PicturePatch, type ShapePatch } from './shapeXml';
 import { scene3dXml } from '../shape3d';
@@ -542,12 +543,14 @@ function patchOnWrite(pptx: PptxGenJS) {
   const media = mediaPatches.get(pptx) ?? [];
   const pictures = picturePatches.get(pptx) ?? [];
   const show = showPatches.get(pptx);
-  if (!patches.length && !bullets.length && !oles.length && !media.length && !pictures.length && !scriptFaced.has(pptx) && !show) return;
+  // Every write is patched: presentation.xml at least says its embedded fonts are whole faces (wholeFontFaces).
   const write = pptx.write.bind(pptx);
   const patched = async (props?: PptxGenJS.WriteProps) => {
     const type = typeof props === 'string' ? props : props?.outputType ?? 'blob';
     const out = await write({ ...(typeof props === 'object' ? props : {}), outputType: 'arraybuffer' });
     const zip = await JSZip.loadAsync(out as ArrayBuffer);
+    const presXml = await zip.file('ppt/presentation.xml')?.async('string');
+    if (presXml) zip.file('ppt/presentation.xml', wholeFontFaces(presXml));
     if (scriptFaced.has(pptx)) for (const f of Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))) zip.file(f, splitScriptFaces(await zip.file(f)!.async('string')));
     await patchPptx(zip, patches);
     await patchBulletPictures(zip, bullets);

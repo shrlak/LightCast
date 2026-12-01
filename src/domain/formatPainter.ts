@@ -142,5 +142,12 @@ export function finishPainter(force = false) {
   if (force || !armed.sticky) { const a = armed; armed = null; a.disarm(); }
 }
 
+/**
+ * Whether the 서식 복사 button can be pressed: to pick a format up it needs something to take it from (a
+ * selected object or text being typed in); an armed painter can always be turned off, even after its
+ * source was deselected (DeckCraft ribbon-w3's `painter_enabled`).
+ */
+export const painterButtonEnabled = (hasSource: boolean, isArmed: boolean): boolean => hasSource || isArmed;
+
 /** The text part of a picked-up format, for characters inside a box (not the object look). */
 export const textPart = (p: Painted): Painted => ({ text: p.text, baseline: p.baseline, para: p.para });

@@ -200,6 +200,17 @@ export function usedFamilies(root: unknown): string[] {
 }
 
 /**
+ * presentation.xml saying that embedded fonts are whole faces (saveSubsetFonts off): LightCast embeds every face
+ * whole, and PowerPoint's 글꼴 포함 › 프레젠테이션에 사용되는 문자만 포함 reads this flag (DeckCraft b4cf72c7 writes it
+ * false too). PptxGenJS writes it on.
+ */
+export function wholeFontFaces(presentationXml: string): string {
+  return presentationXml.replace(/<p:presentation\b[^>]*>/, (tag) => (/\ssaveSubsetFonts="/.test(tag)
+    ? tag.replace(/\ssaveSubsetFonts="[^"]*"/, ' saveSubsetFonts="0"')
+    : tag.replace(/\s*(\/?)>$/, ' saveSubsetFonts="0"$1>')));
+}
+
+/**
  * Add embedded fonts to a finished .pptx: the font parts, their relationships, the content type and the
  * p:embeddedFontLst of presentation.xml. Returns how many were written; the zip is left alone on any problem.
  */

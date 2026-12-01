@@ -184,6 +184,10 @@ export type ShowKey =
 export function showKey(key: string, typed: string, s: { ended?: boolean; zoomed?: boolean; count: number }): ShowKey | null {
   if (/^[0-9]$/.test(key)) return { do: 'type', typed: (typed + key).slice(-4) };
   if (key === 'Enter' && typed) { const seq = typedSlide(typed, s.count); return seq === null ? { do: 'type', typed: '' } : { do: 'go', seq }; }
+  // While a number is being typed, Backspace takes off its last digit and Esc forgets it (DeckCraft's Erase typed digit
+  // and Cancel); only with nothing typed do they go back or end the show.
+  if (key === 'Backspace' && typed) return { do: 'type', typed: typed.slice(0, -1) };
+  if (key === 'Escape' && typed) return { do: 'type', typed: '' };
   const advance = ['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key);
   if (advance) return s.ended ? { do: 'end' } : { do: 'next' };
   if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) return { do: 'prev' };
@@ -197,6 +201,24 @@ export function showKey(key: string, typed: string, s: { ended?: boolean; zoomed
   if (key === 'g' || key === 'G') return { do: 'all' };
   if (key === 'Escape') return s.zoomed ? { do: 'unzoom' } : { do: 'end' };
   return null;
+}
+
+/**
+ * Ctrl (⌘) + the mouse wheel over the shown slide: one 슬라이드 확대 step in (wheel up) or out (wheel down), about the
+ * point under the pointer (slide canvas units); null is back to the whole slide.
+ */
+export function wheelZoom(z: ShowZoom | null | undefined, deltaY: number, x: number, y: number): ShowZoom | null | undefined {
+  if (!deltaY) return undefined;
+  return zoomStep(z, deltaY < 0 ? 1 : -1, x, y);
+}
+
+/**
+ * 화살표 옵션 › 자동: the arrow hides after the pointer stays still, over everything on the slide (links included), but
+ * not while the pen, highlighter, eraser or laser is on, a menu is open, or 슬라이드 확대 waits for its click.
+ */
+export function arrowHidden(arrow: 'auto' | 'visible' | 'hidden', o: { awake: boolean; pointer: ShowPointer; menu: boolean; zoomArm: boolean }): boolean {
+  if (arrow === 'hidden') return true;
+  return arrow === 'auto' && !o.awake && o.pointer === 'arrow' && !o.menu && !o.zoomArm;
 }
 
 /** The window event that opens 모든 슬라이드 보기 in the presenter view. */

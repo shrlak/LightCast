@@ -109,7 +109,38 @@ export function paragraphIndent(p: Pick<ElementParagraph, 'marginLeft' | 'firstI
   return { left: p.marginLeft ?? level * INDENT_PX, first: p.firstIndent ?? 0 };
 }
 
-export type CaseKind = 'sentence' | 'lower' | 'upper' | 'title' | 'toggle';
+/** The deepest list level (PowerPoint's nine levels, 0-8). */
+export const MAX_LEVEL = 8;
+
+/**
+ * Tab / Shift+Tab at a paragraph start (DeckCraft's format.indent / format.outdent through `text_tab`):
+ * paragraphs `first`..`last` one list level deeper (`back`: shallower), each within 0-8; a paragraph
+ * with its own left margin (imported ruler positions) moves it by one indent too. A box without its
+ * own paragraphs keeps one level for all its text (LightCast's lists belong to the whole box), so its
+ * `indent` changes, as 목록 수준 늘림 does. Null when nothing changes (Shift+Tab at the top level).
+ */
+export function shiftLevel(el: SlideElement, first: number, last: number, back: boolean): Partial<SlideElement> | null {
+  const step = back ? -1 : 1;
+  const clampLevel = (n: number) => Math.max(0, Math.min(MAX_LEVEL, n));
+  if (!el.paragraphs?.length) {
+    const indent = clampLevel((el.indent ?? 0) + step);
+    return indent === (el.indent ?? 0) ? null : { indent: indent || undefined };
+  }
+  let changed = false;
+  const paragraphs = el.paragraphs.map((p, i) => {
+    if (i < first || i > last) return p;
+    const level = clampLevel((p.level ?? 0) + step);
+    if (level === (p.level ?? 0)) return p;
+    changed = true;
+    const next: ElementParagraph = { ...p, level: level || undefined };
+    if (p.marginLeft !== undefined) next.marginLeft = Math.max(0, p.marginLeft + step * INDENT_PX);
+    if (next.level === undefined) delete next.level;
+    return next;
+  });
+  return changed ? { paragraphs } : null;
+}
+
+export type CaseKind ='sentence' | 'lower' | 'upper' | 'title' | 'toggle';
 
 /** 대/소문자 바꾸기: 문장의 첫 글자를 대문자로 · 모두 소문자로 · 모두 대문자로 · 각 단어를 대문자로 · 대/소문자 전환. */
 export function changeCase(text: string, kind: CaseKind): string {

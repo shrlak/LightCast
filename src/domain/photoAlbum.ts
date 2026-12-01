@@ -125,9 +125,37 @@ export function albumSlides(items: AlbumItem[], o: AlbumOptions, group: string, 
   return slides;
 }
 
+/**
+ * Which album: its id, or, for an album saved without one (DeckCraft 81bd1793: an album from before albums had
+ * ids), a slide of it by index; such an album is the run of id-less album slides around that slide.
+ */
+export type AlbumRef = string | { at: number };
+
+/** The album a slide belongs to (null: the slide is not in an album). */
+export function albumRefAt(slides: Slide[], index: number): AlbumRef | null {
+  const a = slides[index]?.album;
+  return a ? (a.id || { at: index }) : null;
+}
+
+/** Edit Photo Album's album: the current slide's, else the presentation's first. */
+export function albumToEdit(slides: Slide[], current: number): AlbumRef | null {
+  return albumRefAt(slides, current) ?? albumRefAt(slides, slides.findIndex((s) => s.album));
+}
+
+/** The indexes of an album's slides. */
+export function albumIndexes(slides: Slide[], ref: AlbumRef): number[] {
+  if (typeof ref === 'string') return slides.flatMap((s, i) => (ref && s.album?.id === ref ? [i] : []));
+  const idless = (i: number) => !!slides[i]?.album && !slides[i].album!.id;
+  if (!idless(ref.at)) return [];
+  let a = ref.at, b = ref.at;
+  while (idless(a - 1)) a--;
+  while (idless(b + 1)) b++;
+  return Array.from({ length: b - a + 1 }, (_, k) => a + k);
+}
+
 /** An album already in the presentation: its options and items (pictures with their settings, text boxes) in order. */
-export function readAlbum(slides: Slide[], albumId: string): { options: AlbumOptions; items: AlbumItem[]; pictures: AlbumPicture[]; at: number } | null {
-  const mine = slides.filter((s) => s.album?.id === albumId);
+export function readAlbum(slides: Slide[], ref: AlbumRef): { options: AlbumOptions; items: AlbumItem[]; pictures: AlbumPicture[]; at: number } | null {
+  const mine = albumIndexes(slides, ref).map((i) => slides[i]);
   if (!mine.length) return null;
   const { id: _id, ...options } = mine[0].album!;
   const items: AlbumItem[] = [];
@@ -143,12 +171,13 @@ export function readAlbum(slides: Slide[], albumId: string): { options: AlbumOpt
   return { options, items, pictures: items.filter((i): i is AlbumPicture => !isAlbumText(i)), at: slides.indexOf(mine[0]) };
 }
 
-/** The presentation's slides with an album rebuilt in place. */
-export function replaceAlbum(slides: Slide[], albumId: string, items: AlbumItem[], o: AlbumOptions): Slide[] {
-  const at = slides.findIndex((s) => s.album?.id === albumId);
-  if (at < 0) return slides;
-  const rest = slides.filter((s) => s.album?.id !== albumId);
+/** The presentation's slides with an album rebuilt in place (an album without an id gets one). */
+export function replaceAlbum(slides: Slide[], ref: AlbumRef, items: AlbumItem[], o: AlbumOptions): Slide[] {
+  const mine = new Set(albumIndexes(slides, ref));
+  if (!mine.size) return slides;
+  const at = Math.min(...mine);
+  const rest = slides.filter((_, i) => !mine.has(i));
   const out = [...rest];
-  out.splice(Math.min(at, rest.length), 0, ...albumSlides(items, o, slides[at].group, albumId));
+  out.splice(Math.min(at, rest.length), 0, ...albumSlides(items, o, slides[at].group, typeof ref === 'string' ? ref : undefined));
   return out;
 }

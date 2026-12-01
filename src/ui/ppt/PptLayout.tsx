@@ -18,7 +18,7 @@ import { Ribbon } from './Ribbon';
 import { PresenterView } from './PresenterView';
 import type { Commands } from './commands';
 import { SlidePane, paneSlideId } from './SlidePane';
-import { paneSource, selectedRow, slidePaneRows, type PaneSlide } from './paneRows';
+import { paneSelectAll, paneSource, selectedRow, slidePaneRows, type PaneSlide } from './paneRows';
 import { resolveBackground } from '../../domain/autoBackground';
 import { NameDialog } from '../NameDialog';
 import { AutoTextarea } from '../AutoTextarea';
@@ -59,6 +59,7 @@ export function pickPictureFile(dispatch: Dispatch<Action>): Promise<string | nu
 import { withMaster } from '../../domain/master';
 import { Backstage, type BackstagePage, FindReplaceDialog, NotesPageView, OutlineView, PlayPreview, ReadingView, SlideSorter } from './views';
 import { zoomStep } from '../../domain/viewOptions';
+import { anchoredScroll, toolEndsOnDocumentSwitch, wheelZoom } from '../../domain/canvasGestures';
 import { Menu, MenuItem, MenuSep } from './ribbonParts';
 import { isMetafileName } from '../../domain/metafile/image';
 import { MissingFontsNotice } from './FontImport';
@@ -152,6 +153,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   // 보기 › 마스터 보기: the editor shows the master (or a layout) as its slide; edits go to the master.
   const [masterMode, setMasterMode] = useState<MasterMode>(null);
   useEffect(() => setMasterMode(null), [p?.id]);
+  // 투명한 색 설정 armed in one presentation ends when another is shown (DeckCraft 5f87b680).
+  useEffect(() => setTool((t) => (toolEndsOnDocumentSwitch(t) ? null : t)), [p?.id]);
   const docSlide = (p && cmd.slideSeq != null ? sequence(p)[cmd.slideSeq]?.slide : null) ?? p?.slides.find((s) => s.id === cmd.slideId) ?? p?.slides[0] ?? null;
   const slide = masterMode?.kind === 'slide' && p ? masterSlide(p, masterMode.at) : docSlide;
   const index = p && slide ? p.slides.indexOf(slide) : -1;
@@ -313,6 +316,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
         const k = e.key.toLowerCase();
         if (k === 'm') { e.preventDefault(); addSlideAfter(); return; }
         if (k === 'h') { e.preventDefault(); setFind('replace'); return; }
+        // Select All in the 슬라이드 pane picks every slide of the presentation (DeckCraft 0811adbf).
+        if (k === 'a' && !e.shiftKey && t.closest('.ppt-slides') && selected) { e.preventDefault(); setSel([]); setMulti(paneSelectAll(paneSlides, selected)); return; }
         // 서식 복사 / 붙여넣기 on the selected objects, when the canvas itself has no focus (after Esc from typing).
         if (e.shiftKey && (k === 'c' || k === 'v') && ed.selEls.length && ed.canEdit) {
           if (k === 'c') holdFormat(copyFormat(ed.selEls[0]));
@@ -449,6 +454,39 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   };
 
   const shownZoom = zoom ?? (stageW ? stageW / ACTUAL_W : 1);
+  // Ctrl+wheel and a trackpad pinch (a Ctrl+wheel to the browser) zoom the slide about the point under the pointer,
+  // from Fit to Window too (DeckCraft f4761dc7, 2d9061bb). The point is put back under the pointer once laid out.
+  const wheelState = useRef<{ zoom: number | null; anchor: { fx: number; fy: number; x: number; y: number } | null }>({ zoom, anchor: null });
+  wheelState.current.zoom = zoom;
+  useEffect(() => {
+    const onWheel = (e: WheelEvent) => {
+      const stage = stageRef.current;
+      if (!(e.ctrlKey || e.metaKey) || !stage?.contains(e.target as Node)) return;
+      const canvas = stage.querySelector<HTMLElement>('.ppt-canvas');
+      if (!canvas) return;
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      const cur = wheelState.current.zoom ?? canvas.clientWidth / ACTUAL_W;
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      const next = wheelZoom(cur, dy);
+      if (next === cur) return;
+      wheelState.current = {
+        zoom: next,
+        anchor: { fx: r.width ? (e.clientX - r.left) / r.width : 0.5, fy: r.height ? (e.clientY - r.top) / r.height : 0.5, x: e.clientX, y: e.clientY },
+      };
+      setZoom(next);
+    };
+    window.addEventListener('wheel', onWheel, { passive: false });
+    return () => window.removeEventListener('wheel', onWheel);
+  }, []);
+  useLayoutEffect(() => {
+    const a = wheelState.current.anchor, stage = stageRef.current;
+    wheelState.current.anchor = null;
+    const r = a && stage?.querySelector<HTMLElement>('.ppt-canvas')?.getBoundingClientRect();
+    if (!a || !stage || !r) return;
+    stage.scrollLeft = anchoredScroll(stage.scrollLeft, r.left, r.width, a.fx, a.x);
+    stage.scrollTop = anchoredScroll(stage.scrollTop, r.top, r.height, a.fy, a.y);
+  }, [zoom]);
   const badges = useMemo(() => (slide?.animations?.length ? animationBadges(slide) : undefined), [slide]);
   const actions = {
     onBackstage: (page: BackstagePage = 'home') => setBackstage(page),

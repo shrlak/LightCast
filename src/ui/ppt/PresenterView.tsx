@@ -73,6 +73,19 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener(SHOW_ALL_EVENT, all); window.removeEventListener('keydown', key); };
   }, [ps]);
+  // Esc first cancels an armed 슬라이드 확대 click in this window (DeckCraft's Cancel), before the show reads it as
+  // 축소 or 쇼 마침: read in the capture phase, ahead of the console's own keys.
+  useEffect(() => {
+    if (!ps.zoomArm) return;
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      ps.setZoomArm(false);
+    };
+    window.addEventListener('keydown', esc, true);
+    return () => window.removeEventListener('keydown', esc, true);
+  }, [ps.zoomArm, ps.setZoomArm]);
   // The laser follows this window's pointer onto the audience screens.
   useEffect(() => { if (ps.pointer !== 'laser') sendLaser(null); }, [ps.pointer]);
 
@@ -123,7 +136,7 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
         <button type="button" className={`pv-btn ${live.black ? 'on' : ''}`} aria-pressed={live.black} onClick={c.black}>{live.black ? '검정 화면 켬' : '검정 화면'}</button>
         <button type="button" className={`pv-btn ${live.white ? 'on' : ''}`} aria-pressed={!!live.white} onClick={c.white}>{live.white ? '흰색 화면 켬' : '흰색 화면'}</button>
         <button type="button" className={`pv-btn ${mode === 'all' ? 'on' : ''}`} aria-pressed={mode === 'all'} onClick={() => setMode(mode === 'all' ? 'slides' : 'all')}>{mode === 'all' ? '모든 슬라이드 켬' : '모든 슬라이드'}</button>
-        <button type="button" className={`pv-btn ${ps.zoomArm || live.zoom ? 'on' : ''}`} onClick={() => (live.zoom ? c.zoom(null) : ps.setZoomArm(!ps.zoomArm))}>{live.zoom ? '확대 끄기' : ps.zoomArm ? '확대할 곳 클릭' : '확대'}</button>
+        <button type="button" className={`pv-btn ${ps.zoomArm || live.zoom ? 'on' : ''}`} aria-pressed={ps.zoomArm || !!live.zoom} onClick={() => (live.zoom ? c.zoom(null) : ps.setZoomArm(!ps.zoomArm))}>{live.zoom ? '확대 끄기' : ps.zoomArm ? '확대할 곳 클릭' : '확대'}</button>
         <span className="pv-sep" />
         <ShowToolbar className="pv-tools" penOnly penLabel={ps.pointer === 'laser' ? '레이저 포인터 켬' : ps.pointer === 'arrow' ? '펜 · 레이저 포인터' : '펜 켬'} c={c} ps={ps} nav={false} black={live.black} white={!!live.white} zoomed={!!live.zoom} onAll={() => setMode('all')} onHelp={() => setHelp(true)} />
         <button type="button" className={`pv-btn ${caps.on ? 'on' : ''}`} aria-label={caps.on ? '자막 끄기' : '자막 켜기'} aria-pressed={caps.on} onClick={() => toggleCaptions(cmd.notify)}>{caps.on ? '자막 끄기' : '자막 켜기'}</button>
