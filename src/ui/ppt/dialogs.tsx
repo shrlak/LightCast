@@ -2,7 +2,7 @@
 // Header & Footer, Set Up Slide Show, Custom Shows, SmartArt, Photo Album, Action Settings, Reuse
 // Slides, Slides from Outline, Guides, Thesaurus, Zoom and Audio. Each opens over the editor
 // (not modal: the slide stays visible) and acts on the selection when it opens.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { SlideElement } from '../../domain/types';
 import { FONT_OPTIONS, officeFont } from '../../domain/fonts';
 import { availableWeights, weightLabel, weightPatch } from '../../domain/fontWeight';
@@ -310,6 +310,8 @@ function ReplaceFontsDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
     return [...set];
   }, [p, ed.theme]);
   const [from, setFrom] = useState(used[0] ?? '');
+  // After a replacement the list is the fonts used now, and Replace starts on its first again (DeckCraft a75f3c91).
+  useEffect(() => { setFrom((f) => (used.includes(f) ? f : used[0] ?? '')); }, [used]);
   const [to, setTo] = useState(FONT_OPTIONS[0].family);
   const [msg, setMsg] = useState('');
   const replace = () => {
