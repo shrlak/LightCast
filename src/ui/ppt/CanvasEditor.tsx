@@ -12,7 +12,7 @@ import { uid } from '../../domain/lyrics';
 import { autoFitMode, lineReduction, newTextBox, resizedTextBox } from '../../domain/textFit';
 import { isPdfSlide } from '../../domain/importedSlides';
 import { elementTextStyle } from '../../domain/textBoxLayout';
-import { alignCss, directionId, isVerticalText, lineHeightCss, writingCss } from '../../domain/textFormat';
+import { INDENT_PX, alignCss, directionId, isVerticalText, lineHeightCss, shiftLevel, writingCss } from '../../domain/textFormat';
 import { linkColorFor } from '../runStyle';
 import { copyFormat, finishPainter, heldFormat, holdFormat } from '../../domain/formatPainter';
 import { lineRuns, slideLineRuns, slideTextPatch, withRichLines } from '../../domain/richText';
@@ -340,6 +340,19 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
     const el = latestEls.current.find((e) => e.id === id);
     if (!el || (list && el.list)) return false;
     latestBody.current.onChange({ elements: latestEls.current.map((e) => (e.id === id ? { ...e, list } : e)) });
+    return true;
+  };
+  /** Tab / Shift+Tab at a paragraph start in a box being typed in: the text so far lands with the new list level. */
+  const onTabLevel = (id: string) => (lines: TextRun[][], first: number, last: number, back: boolean) => {
+    const el = latestEls.current.find((e) => e.id === id);
+    if (!el) return false;
+    window.clearTimeout(commitTimer.current);
+    pendingText.current = null;
+    const box = boxPatch.current;
+    boxPatch.current = [];
+    const cur = box.reduce((c, fn) => fn(c), { ...el, ...withRichLines(el, lines) });
+    const patch = shiftLevel(cur, first, last, back);
+    latestBody.current.onChange({ elements: latestEls.current.map((e) => (e.id === id ? { ...cur, ...patch } : e)) });
     return true;
   };
   // Picking a drawing tool (text box, shape, pen…) ends typing, as in PowerPoint.
@@ -1114,7 +1127,8 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
           <RichTextEditor key={`${identity}:${editEl.id}`} lines={lines} base={base} lang={editEl.lang} noProof={editEl.noProof} softBreaks
             painter={{ source: () => { const { object: _o, ...own } = copyFormat(latestEls.current.find((x) => x.id === editEl.id) ?? editEl); return own; }, setBox: (fn) => { boxPatch.current.push(fn); } }}
             style={{ ...rest, ...shrinkStyle, ...(vert ? { height: '100%', width: 'max-content', maxWidth: '100%', alignSelf: across } : {}), tabSize: `${editEl.defaultTab ?? 144}px`, color: base.color, fontWeight: editEl.weight ?? (base.bold ? BOLD_WEIGHT : REGULAR_WEIGHT), fontStyle: base.italic ? 'italic' : undefined, ...alignCss(editEl.align ?? 'center'), ['--link-color' as string]: linkColorFor(editEl.color), textDecoration: editEl.underline ? 'underline' : undefined, textShadow: editEl.shadow ? '0 3px 12px rgba(0,0,0,.8)' : undefined }}
-            start={session?.start} standby={session?.standby} control={editorControl} onAutoList={onAutoList(editEl.id)}
+            start={session?.start} standby={session?.standby} control={editorControl} onAutoList={onAutoList(editEl.id)} onTabLevel={onTabLevel(editEl.id)}
+            indents={editEl.paragraphs?.map((p) => p.marginLeft ?? (p.level ?? 0) * INDENT_PX)}
             onChange={(l) => typed(editEl.id, l)} onDone={stopEditing} />
         </div>
       </div>

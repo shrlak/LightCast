@@ -92,10 +92,11 @@ function safeStorage(): Storage | undefined {
  * Alt+1 to Alt+9 on Windows and Linux: the toolbar's first to ninth button, as in PowerPoint (DeckCraft's
  * `menus::ui_shortcut`, claimed on the document canvas in 0d8d4b75). The key's position (`code`) counts,
  * so it works on any keyboard layout; on macOS Option+digit types a character and is left alone. Returns
- * the button's index, or null.
+ * the button's index, or null. While text is being typed in (`typing`: the slide's text, a note, a field)
+ * the key belongs to the text and no button runs (DeckCraft 8974f3b9).
  */
-export function qatShortcut(e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; code: string }, mac: boolean): number | null {
-  if (mac || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
+export function qatShortcut(e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; code: string }, mac: boolean, typing = false): number | null {
+  if (mac || typing || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return null;
   const m = /^Digit([1-9])$/.exec(e.code);
   return m ? Number(m[1]) - 1 : null;
 }

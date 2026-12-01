@@ -2,12 +2,13 @@
 // text box selected the top ruler counts from the box's text area and shows its indents and tab
 // stops: click to add a left tab, drag a tab to move it (off the ruler to remove it), drag the
 // indent triangles to set the first-line and hanging indents.
-import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useRef, useState, type MouseEvent as RMouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import type { SlideElement } from '../../domain/types';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
 import { dragIndent, editTabs, indentMarkers, rulerTicks, snapRuler, tabsPatch } from '../../domain/tabStops';
 
 const H = 20;
+const keepFocus = (e: RMouseEvent) => e.preventDefault();
 
 export function Ruler({ k, el, onPatch }: { k: number; el: SlideElement | null; onPatch: (patch: Partial<SlideElement>) => void }) {
   const textLeft = el ? el.x + (el.margins?.[0] ?? 0) : null;
@@ -37,7 +38,8 @@ export function Ruler({ k, el, onPatch }: { k: number; el: SlideElement | null; 
   const left = drag?.kind === 'hanging' || drag?.kind === 'left' ? drag.at : ind?.left;
   return (
     <>
-      <div ref={bar} className="ce-ruler h" style={{ height: H }} onPointerMove={move} onPointerUp={up}
+      {/* A press on a ruler is the ruler's (DeckCraft 477f1c62): it does not take the keyboard, so text being typed in stays open. */}
+      <div ref={bar} className="ce-ruler h" style={{ height: H }} onPointerMove={move} onPointerUp={up} onMouseDown={keepFocus}
         onPointerDown={(e) => { if (!el || e.button !== 0) return; e.stopPropagation(); const p = local(e); if (p >= 0 && p <= el.w) onPatch(tabsPatch(editTabs(stops, { add: { pos: p, align: 'left' } }))); }}>
         {el && <div className="ce-ruler-span" style={{ left: el.x * k, width: el.w * k }} />}
         {rulerTicks(0, CANVAS_W, origin).map((t) => <i key={t.px} className={`ce-tick ${t.kind}`} style={{ left: t.px * k }}>{t.label !== undefined && t.label > 0 ? t.label : null}</i>)}
@@ -46,7 +48,7 @@ export function Ruler({ k, el, onPatch }: { k: number; el: SlideElement | null; 
         {el && left !== undefined && <b className="ce-indent left" title="왼쪽 들여쓰기" style={{ left: x(left) }} onPointerDown={(e) => down(e, { kind: 'left', at: left })} />}
         {showTabs.map((t) => <b key={t.pos} className={`ce-tab ${t.align} ${t.off ? 'off' : ''}`} title={`${t.align} 탭`} style={{ left: x(t.pos) }} onPointerDown={(e) => down(e, { kind: 'tab', from: t.pos, at: t.pos, off: false })} />)}
       </div>
-      <div className="ce-ruler v" style={{ width: H }}>
+      <div className="ce-ruler v" style={{ width: H }} onMouseDown={keepFocus}>
         {el && <div className="ce-ruler-span" style={{ top: el.y * k, height: el.h * k }} />}
         {rulerTicks(0, CANVAS_H, vOrigin).map((t) => <i key={t.px} className={`ce-tick ${t.kind}`} style={{ top: t.px * k }}>{t.label !== undefined && t.label > 0 ? t.label : null}</i>)}
       </div>

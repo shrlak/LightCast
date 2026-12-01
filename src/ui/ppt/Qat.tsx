@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { QAT_COMMANDS, QAT_DEFAULTS, addQat, loadQat, moveQat, qatKey, qatLabel, qatShortcut, qatShortcutLabel, removeQat, saveQat, sameItem, toggleQat, type QatCommand, type QatItem } from '../../domain/qat';
 import { buttonLabel, findButton, groupOf } from './commandIndex';
+import { isTextField } from './canvasFocus';
 
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
@@ -47,7 +48,7 @@ export function QuickAccess({ items, setItems, run, enabled, press }: {
   latest.current = { items, run, enabled, press };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const i = qatShortcut(e, MAC);
+      const i = qatShortcut(e, MAC, isTextField(e.target instanceof Element ? e.target : null));
       if (i === null || e.defaultPrevented || e.isComposing || document.querySelector('.modal-backdrop')) return;
       const { items: list, run: doRun, enabled: on, press: doPress } = latest.current;
       const it = list[i];

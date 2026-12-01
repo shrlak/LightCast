@@ -314,3 +314,16 @@ export function deleteWord(paras: string[], pos: Pos, forward: boolean): { edits
   }
   return { edits, caret: [pi, s] };
 }
+
+/**
+ * Tab / Shift+Tab in typed text (DeckCraft's `text_tab`, 402fcc09): with the caret at the start of a
+ * paragraph, or over a range, it changes the list level of the paragraphs it covers instead of typing
+ * a tab. The first and last paragraph it covers, or null where Tab types a tab. A range that ends at
+ * the start of a paragraph (a triple-clicked paragraph with its mark) leaves that paragraph out.
+ */
+export function tabLevelParas(paras: string[], anchor: number, focus: number): [number, number] | null {
+  const lo = Math.min(anchor, focus), hi = Math.max(anchor, focus);
+  const a = toPos(paras, lo), b = toPos(paras, hi);
+  if (lo === hi) return a[1] === 0 ? [a[0], a[0]] : null;
+  return [a[0], b[1] === 0 && b[0] > a[0] ? b[0] - 1 : b[0]];
+}
