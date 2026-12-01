@@ -13,7 +13,7 @@ import { CaptionBand } from '../ui/ppt/captionTools';
 import { AllSlidesGrid, PointerSurface, ShowContextMenu, ShowHelp, ShowToolbar, pointerKey, useAwake, usePointerState, type ShowControl } from '../ui/ppt/showScreen';
 import { loadLibrary } from '../domain/persistence';
 import { showPages } from '../domain/live';
-import type { ScreenAction } from '../domain/showScreen';
+import { arrowHidden, type ScreenAction } from '../domain/showScreen';
 
 /**
  * Audience output: the slide show screen, as PowerPoint's. Open it on the projector screen and press F for fullscreen.
@@ -73,6 +73,8 @@ export function OutputView() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key.toLowerCase() === 'f') return toggle();
       if (e.key === 'F1') { e.preventDefault(); setHelp(true); return; }
+      // Esc first cancels this screen's armed 슬라이드 확대 click (DeckCraft's Cancel) before it reaches the show.
+      if (e.key === 'Escape' && psRef.current.zoomArm) { e.preventDefault(); psRef.current.setZoomArm(false); return; }
       // 모든 슬라이드 보기 (G or −) opens on this screen.
       if ((e.key === 'g' || e.key === 'G' || (e.key === '-' && !latest.current?.zoom)) && !allRef.current) { e.preventDefault(); setAll(true); return; }
       // Every other key drives the show from the console, like PowerPoint's slide show window.
@@ -107,10 +109,10 @@ export function OutputView() {
       if (!latest.current?.slide) return;
       ch.post({ type: 'show', action: { kind: latest.current.ended ? 'end' : 'next' } });
     };
-    // The mouse wheel: down is the next slide, up the previous one.
+    // The mouse wheel: down is the next slide, up the previous one (Ctrl or ⌘ + wheel zooms the slide, PointerSurface).
     let wheelAt = 0;
     const onWheel = (e: WheelEvent) => {
-      if ((e.target as Element | null)?.closest?.('.show-all, .show-menu, .show-help-back') || !latest.current?.slide || Date.now() - wheelAt < 250 || !e.deltaY) return;
+      if (e.ctrlKey || e.metaKey || (e.target as Element | null)?.closest?.('.show-all, .show-menu, .show-help-back') || !latest.current?.slide || Date.now() - wheelAt < 250 || !e.deltaY) return;
       wheelAt = Date.now();
       ch.post({ type: 'show', action: { kind: e.deltaY > 0 ? (latest.current.ended ? 'end' : 'next') : 'prev' } });
     };
@@ -185,7 +187,7 @@ export function OutputView() {
     customShows: pres?.customShows?.map((s) => ({ id: s.id, name: s.name })),
     customShow: (id) => chRef.current?.post({ type: 'show', action: { kind: 'customShow', show: id } }),
   };
-  const hideArrow = ps.arrow === 'hidden' || (ps.arrow === 'auto' && !awake && ps.pointer === 'arrow' && !menu);
+  const hideArrow = arrowHidden(ps.arrow, { awake, pointer: ps.pointer, menu: !!menu, zoomArm: ps.zoomArm });
   if (!showUi) {
     return (
       <div className="output-root" style={{ background: bg }}>

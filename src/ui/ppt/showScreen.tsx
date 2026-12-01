@@ -6,7 +6,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Presentation, Theme } from '../../domain/types';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
 import { resolveBackground } from '../../domain/autoBackground';
-import { HIGHLIGHTER_WIDTH, INK_COLORS, PEN_WIDTH, SHOW_KEYS, framePoint, strokePath, type ShowPointer, type ShowStroke, type ShowZoom } from '../../domain/showScreen';
+import { HIGHLIGHTER_WIDTH, INK_COLORS, PEN_WIDTH, SHOW_KEYS, framePoint, strokePath, wheelZoom, type ShowPointer, type ShowStroke, type ShowZoom } from '../../domain/showScreen';
 import type { Cursor, ShowPageGroup } from '../../domain/live';
 import { SlideCanvas } from '../SlideCanvas';
 import { LazyThumb } from './LazyThumb';
@@ -243,6 +243,29 @@ export function PointerSurface({ ps, c, zoom, onLaser, children }: { ps: Pointer
   const [draft, setDraft] = useState<[number, number][] | null>(null);
   const [laser, setLaser] = useState<{ x: number; y: number } | null>(null);
   const active = ps.pointer !== 'arrow' || ps.zoomArm;
+  // Ctrl (⌘) + wheel zooms the shown slide about the pointer, one 슬라이드 확대 step at a time, and takes over an armed
+  // zoom click (DeckCraft 53fbe300). A native listener, so the browser's own page zoom can be stopped.
+  const wheel = useRef({ zoom, c, ps });
+  wheel.current = { zoom, c, ps };
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const { zoom: z, c: ctl, ps: p } = wheel.current;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const [x, y] = framePoint((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, z, CANVAS_W, CANVAS_H);
+      const next = wheelZoom(z, e.deltaY, x, y);
+      if (next === undefined) return;
+      if (p.zoomArm) p.setZoomArm(false);
+      if ((next?.scale ?? 1) !== (z?.scale ?? 1)) ctl.zoom(next);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, []);
   const at = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
     return { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height };
