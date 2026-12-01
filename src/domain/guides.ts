@@ -71,8 +71,11 @@ export function parseGridSpacing(v: string | number): { px: number } | { error: 
   return { px: n * 2 };
 }
 
-/** The grid as drawn on screen: its step in screen px, or null when it would be too dense to show (DeckCraft grid_line_step). */
+/**
+ * The grid as drawn on screen: its step in screen px, a line every grid spacing at any zoom (zoomed out the lines
+ * close up into a faint wash, as in PowerPoint; DeckCraft 7336202a no longer doubles the spacing), or null for no grid.
+ */
 export function gridStep(spacingPx: number, scale: number): number | null {
   const step = spacingPx * scale;
-  return Number.isFinite(step) && step >= 4 ? step : null;
+  return Number.isFinite(step) && step > 0 ? step : null;
 }

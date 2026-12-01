@@ -42,7 +42,7 @@ export function Ruler({ k, el, onPatch }: { k: number; el: SlideElement | null; 
       <div ref={bar} className="ce-ruler h" style={{ height: H }} onPointerMove={move} onPointerUp={up} onMouseDown={keepFocus}
         onPointerDown={(e) => { if (!el || e.button !== 0) return; e.stopPropagation(); const p = local(e); if (p >= 0 && p <= el.w) onPatch(tabsPatch(editTabs(stops, { add: { pos: p, align: 'left' } }))); }}>
         {el && <div className="ce-ruler-span" style={{ left: el.x * k, width: el.w * k }} />}
-        {rulerTicks(0, CANVAS_W, origin).map((t) => <i key={t.px} className={`ce-tick ${t.kind}`} style={{ left: t.px * k }}>{t.label !== undefined && t.label > 0 ? t.label : null}</i>)}
+        {rulerTicks(0, CANVAS_W, origin, k).map((t) => <i key={t.px} className={`ce-tick ${t.kind}`} style={{ left: t.px * k }}>{t.label !== undefined && t.label > 0 ? t.label : null}</i>)}
         {el && first !== undefined && <b className="ce-indent first" title="첫 줄 들여쓰기" style={{ left: x(first) }} onPointerDown={(e) => down(e, { kind: 'first', at: first })} />}
         {el && left !== undefined && <b className="ce-indent hanging" title="내어쓰기" style={{ left: x(left) }} onPointerDown={(e) => down(e, { kind: 'hanging', at: left })} />}
         {el && left !== undefined && <b className="ce-indent left" title="왼쪽 들여쓰기" style={{ left: x(left) }} onPointerDown={(e) => down(e, { kind: 'left', at: left })} />}
@@ -50,7 +50,7 @@ export function Ruler({ k, el, onPatch }: { k: number; el: SlideElement | null; 
       </div>
       <div className="ce-ruler v" style={{ width: H }} onMouseDown={keepFocus}>
         {el && <div className="ce-ruler-span" style={{ top: el.y * k, height: el.h * k }} />}
-        {rulerTicks(0, CANVAS_H, vOrigin).map((t) => <i key={t.px} className={`ce-tick ${t.kind}`} style={{ top: t.px * k }}>{t.label !== undefined && t.label > 0 ? t.label : null}</i>)}
+        {rulerTicks(0, CANVAS_H, vOrigin, k).map((t) => <i key={t.px} className={`ce-tick ${t.kind}`} style={{ top: t.px * k }}>{t.label !== undefined && t.label > 0 ? t.label : null}</i>)}
       </div>
     </>
   );

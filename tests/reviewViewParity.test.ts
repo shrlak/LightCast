@@ -171,8 +171,10 @@ describe('Grid options (DeckCraft view.gridOptions)', () => {
     expect(parseGridSpacing('6pt')).toEqual({ px: 12 });
     for (const bad of ['0', '289', 'x', '']) expect('error' in parseGridSpacing(bad)).toBe(true);
   });
-  it('a grid too dense to see is not drawn', () => {
-    expect(gridStep(12, 0.2)).toBeNull();
+  it('the grid draws a line every spacing at any zoom', () => {
+    // A line every spacing at any zoom (DeckCraft 7336202a): zoomed out the grid is a faint wash, not hidden.
+    expect(gridStep(12, 0.2)).toBeCloseTo(2.4);
+    expect(gridStep(12, 0)).toBeNull();
     expect(gridStep(30, 0.5)).toBe(15);
   });
 });

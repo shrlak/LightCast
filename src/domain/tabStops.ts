@@ -189,17 +189,38 @@ export function splitRunsAtTabs<R extends { text: string }>(runs: readonly R[]):
 
 export interface RulerTick { px: number; kind: 'major' | 'half' | 'minor'; label?: number }
 
+/** The least room (screen px) between two ruler numbers. */
+export const RULER_LABEL_MIN_PX = 18;
+/** The least room (screen px) between two ruler marks. */
+const RULER_TICK_MIN_PX = 3;
+
+/**
+ * How many whole centimetres apart the ruler's numbers are at `scale` (screen px per canvas px): every one, or where
+ * a centimetre is too narrow for its number every 2, 5, 10 and so on (DeckCraft 6028b62d: whole units only).
+ */
+export function rulerLabelStep(scale: number): number {
+  return [1, 2, 5, 10, 20, 50].find((step) => step * PX_PER_CM * scale >= RULER_LABEL_MIN_PX) ?? 100;
+}
+
 /**
  * Ruler marks every quarter centimetre between `from` and `to` (canvas px), counted from `origin`
- * (PowerPoint numbers both ways from it): whole centimetres are labelled.
+ * (PowerPoint numbers both ways from it): whole centimetres are labelled. Given the `scale` it is shown at, the
+ * numbers keep room for themselves (`rulerLabelStep`; the other whole centimetres are marked as halves are) and marks
+ * that would run together are left out.
  */
-export function rulerTicks(from: number, to: number, origin: number): RulerTick[] {
+export function rulerTicks(from: number, to: number, origin: number, scale?: number): RulerTick[] {
   const out: RulerTick[] = [];
   const q = PX_PER_CM / 4;
+  const step = scale ? rulerLabelStep(scale) : 1;
+  const minor = !scale || q * scale >= RULER_TICK_MIN_PX, half = !scale || 2 * q * scale >= RULER_TICK_MIN_PX;
   for (let i = Math.ceil((from - origin) / q - 1e-9); origin + i * q <= to + 1e-9; i++) {
     const px = origin + i * q;
-    const kind = i % 4 === 0 ? 'major' : i % 2 === 0 ? 'half' : 'minor';
-    out.push({ px, kind, ...(kind === 'major' ? { label: Math.abs(i / 4) } : {}) });
+    if (i % 4 === 0) {
+      const cm = Math.abs(i / 4);
+      out.push(cm % step === 0 ? { px, kind: 'major', label: cm } : { px, kind: 'half' });
+    } else if (i % 2 === 0) {
+      if (half) out.push({ px, kind: 'half' });
+    } else if (minor) out.push({ px, kind: 'minor' });
   }
   return out;
 }
