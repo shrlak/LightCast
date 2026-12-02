@@ -29,7 +29,7 @@ import { bulletMedia, bulletPictureOf, bulletPlaceholder, patchBulletXml } from 
 import { fillXml, lnXml, needsShapePatch, patchPictures, patchPptx, pictureColorFromFilter, pictureColorXml, type PicturePatch, type ShapePatch } from './shapeXml';
 import { scene3dXml } from '../shape3d';
 import { patchOleObjects, type OlePatch } from './oleObjects';
-import { mediaExtension, patchMediaClips, type MediaPatch } from './pptxMedia';
+import { clipMime, mediaExtension, patchMediaClips, type MediaPatch } from './pptxMedia';
 
 const W = 10;
 const H = 7.5;
@@ -58,9 +58,11 @@ async function addMediaElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideEle
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  const data = `data:${blob.type || (kind === 'video' ? 'video/mp4' : 'audio/mpeg')};base64,${btoa(bin)}`;
+  // An audio clip in a video container (.mp4, .webm…) is written as sound, not as a movie (DeckCraft d01e5a1c).
+  const mime = clipMime(blob.type, kind);
+  const data = `data:${mime};base64,${btoa(bin)}`;
   const marker = `lcm-${++markerSeq}`;
-  s.addMedia({ x: box.x, y: box.y, w: box.w, h: box.h, type: kind, data, extn: mediaExtension(blob.type, kind), objectName: marker } as PptxGenJS.MediaProps);
+  s.addMedia({ x: box.x, y: box.y, w: box.w, h: box.h, type: kind, data, extn: mediaExtension(mime, kind), objectName: marker } as PptxGenJS.MediaProps);
   const list = mediaPatches.get(pptx) ?? [];
   list.push({ marker, kind, name: el.name, playback: el.playback });
   mediaPatches.set(pptx, list);

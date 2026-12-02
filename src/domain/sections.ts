@@ -1,5 +1,39 @@
 // Slide sections (Home › Section): a section is a run of consecutive slides with the same `group`.
-import type { Slide } from './types';
+import type { Presentation, Slide } from './types';
+
+/**
+ * Custom shows with every slide that is no longer in `slides` taken out (DeckCraft slide.delete,
+ * section.remove {slides}, review.accept: a deleted slide leaves every custom show). A show left
+ * empty is kept, as in DeckCraft; `undefined` stays `undefined`.
+ */
+export function pruneCustomShows(shows: Presentation['customShows'], slides: Slide[]): Presentation['customShows'] {
+  if (!shows?.length) return shows;
+  const have = new Set(slides.map((s) => s.id));
+  let changed = false;
+  const out = shows.map((c) => {
+    const ids = c.slideIds.filter((x) => have.has(x));
+    if (ids.length === c.slideIds.length) return c;
+    changed = true;
+    return { ...c, slideIds: ids };
+  });
+  return changed ? out : shows;
+}
+
+/** A slide-list change for `p` with its custom shows kept in step (deleted slides leave them). */
+export const slidesPatch = (p: Presentation, slides: Slide[]): Pick<Presentation, 'slides' | 'customShows'> =>
+  ({ slides, customShows: pruneCustomShows(p.customShows, slides) });
+
+/**
+ * The section (`group`) a slide landing at `at` in `slides` (not yet in it) joins, as DeckCraft's
+ * reassign_sections: its own when that matches the slide before or after it (it lines up with an
+ * existing section), otherwise the section of the slide just before it (the first section when it
+ * opens the deck), so it never splits a section in two.
+ */
+export function sectionAt(slides: Slide[], at: number, own: string): string {
+  const before = slides[at - 1]?.group, after = slides[at]?.group;
+  if (own === before || own === after) return own;
+  return before ?? after ?? own;
+}
 
 /** [start, end) of the section holding slide `id`. */
 export function sectionRange(slides: Slide[], id: string): [number, number] | null {

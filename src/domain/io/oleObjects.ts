@@ -3,6 +3,7 @@
 // embedded file, and on export the picture is turned back into the original object. Sizes are capped.
 import type JSZip from 'jszip';
 import type { OleObject } from '../types';
+import { find, parseMarkup } from './markup';
 
 /** One embedded file / all embedded files of a deck stay under these (a larger one is kept as its preview picture only). */
 export const OLE_MAX_BYTES = 20 * 1024 * 1024;
@@ -137,4 +138,29 @@ export async function patchOleObjects(zip: JSZip, patches: OlePatch[]): Promise<
     zip.file('[Content_Types].xml', types);
   }
   return n;
+}
+
+/**
+ * A legacy VML drawing with Office's conditional-comment markers (`<!--[if gte vml 1]>`, `<![if !vml]>`,
+ * `<![endif]-->`) taken out, so the shapes they wrap are read rather than skipped as a comment (DeckCraft 348014c7,
+ * d0fd5d8d: a marker with no closing `>` leaves the rest as it is).
+ */
+export function stripVmlConditionals(vml: string): string {
+  return vml.replace(/<(?:!--\[if|!\[if|!\[endif)[^>]*>(?:-->)?/gi, '');
+}
+
+/**
+ * The preview pictures of a VML drawing (an OLE object's picture for old viewers): each `v:shape`'s `o:spid` and
+ * `id` → the relationship id of its `v:imagedata` (`o:relid` or `r:id`). The first shape with a key wins
+ * (DeckCraft 348014c7: an OLE object's `spid` may name either).
+ */
+export function vmlPreviewRels(vml: string): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of find(parseMarkup(stripVmlConditionals(vml)), 'shape')) {
+    const img = find(s, 'imagedata')[0];
+    const rid = img?.attrs['o:relid'] || img?.attrs['r:id'];
+    if (!rid) continue;
+    for (const key of [s.attrs['o:spid'] ?? s.attrs.spid, s.attrs.id]) if (key && !out.has(key)) out.set(key, rid);
+  }
+  return out;
 }

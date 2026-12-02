@@ -47,9 +47,16 @@ const scaleOf = (doc: Pick<PptDocument, 'width' | 'height'>): Scale => {
 };
 
 const BULLET_BY_CODE: Record<number, ListStyle> = { 0xfc: 'check', 0xfe: 'check', 0xa7: 'square', 0x6e: 'square', 0x71: 'square', 0xd8: 'arrow', 0xe0: 'arrow', 0x76: 'diamond', 0x2022: 'bullet', 0x25cf: 'bullet', 0x25a0: 'square', 0x25aa: 'square', 0x2013: 'dash', 0x2014: 'dash', 0x2d: 'dash', 0x2605: 'star', 0x25cb: 'circle', 0x2192: 'arrow', 0x2713: 'check' };
-function bulletStyle(b: { char?: number; font?: string }): ListStyle {
+export function bulletStyle(b: { char?: number; font?: string }): ListStyle {
   const code = b.char ?? 0x2022;
-  if (/wingdings|symbol/i.test(b.font ?? '')) return BULLET_BY_CODE[code] ?? 'bullet';
+  // A symbol font's code, also stored at U+F000 + code (DeckCraft 6cee207f: Wingdings ð and è are arrows, Monotype Sorts m a circle).
+  if (/wingdings|symbol|monotype sorts/i.test(b.font ?? '') && (code < 0x100 || (code >= 0xf000 && code <= 0xf0ff))) {
+    const low = code & 0xff;
+    if (/monotype sorts/i.test(b.font ?? '')) return low === 0x6d ? 'circle' : BULLET_BY_CODE[low] ?? 'bullet';
+    if (/wingdings/i.test(b.font ?? '') && (low === 0xf0 || low === 0xe8)) return 'arrow';
+    return BULLET_BY_CODE[low] ?? 'bullet';
+  }
+  if (code >= 0xf000 && code <= 0xf0ff) return BULLET_BY_CODE[code & 0xff] ?? 'bullet';
   if (code === 0x6f && /courier/i.test(b.font ?? '')) return 'circle';
   return BULLET_BY_CODE[code] ?? 'bullet';
 }

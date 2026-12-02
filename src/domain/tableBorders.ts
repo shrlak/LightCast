@@ -110,6 +110,23 @@ export const trackSizes = (weights: number[], n: number, total: number): number[
 };
 
 /**
+ * The table frame's width after a column edit (DeckCraft table.insertColumn* / deleteColumn): the
+ * engine keeps the other columns' relative widths, so the frame grows by an inserted column (as wide
+ * as its neighbour, PowerPoint's Insert Left / Right, even past the slide's edge) and narrows by a
+ * deleted one; every other column keeps its width on the slide.
+ */
+export function widthAfterColumnEdit(before: TableData, after: TableData, w: number): number {
+  const sum = (t: TableData) => {
+    const n = Math.max(0, ...t.rows.map((r) => r.length));
+    let s = 0;
+    for (let i = 0; i < n; i++) s += t.cols[i] > 0 ? t.cols[i] : 1;
+    return s;
+  };
+  const a = sum(before), b = sum(after);
+  return a > 0 && b > 0 && Number.isFinite(b / a) ? Math.round(w * (b / a) * 100) / 100 : w;
+}
+
+/**
  * Table Layout › Cell Size › Height / Width (DeckCraft table.rowHeight / columnWidth): row (or
  * column) `i` becomes `px` long, the others keep theirs and the table grows or shrinks to fit.
  * With `keepTotal` the next column absorbs the change instead (the table keeps its size).

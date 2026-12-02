@@ -3,6 +3,7 @@ import { activeArrangement, expandCode, sequence } from './arrangement';
 import { uid } from './lyrics';
 import { numberRepeatedLabels } from './sunday/slidePlanner';
 import { editableSlidePatch } from './importedSlides';
+import { pruneCustomShows } from './sections';
 
 const groupKey = (group: string) => expandCode(group.replace(/\s+/g, '')).replace(/\s+/g, '').toLowerCase();
 const groupCode = (g: string) => g.replace(/Pre-Chorus/i, 'PC').replace(/Chorus/i, 'C').replace(/Verse/i, 'V').replace(/Bridge/i, 'B').replace(/Intro/i, 'I').replace(/Interlude/i, 'INT').replace(/Ending/i, 'E').replace(/Tag/i, 'T').replace(/\s+/g, '');
@@ -136,6 +137,8 @@ export function deleteSlides(p: Presentation, slideIds: string[], at: number): P
   const order = source.order?.filter((g) => !removed.has(groupKey(g)));
   return {
     ...p, slides, online: undefined, folder: p.online ? 'Songs' : p.folder, updatedAt: at, slidesEdited: true,
+    // As DeckCraft's slide.delete: a deleted slide leaves every custom show.
+    ...(p.customShows ? { customShows: pruneCustomShows(p.customShows, slides) } : {}),
     arrangements: p.arrangements?.map((a) => ({ ...a, groups: a.groups.filter((g) => !removed.has(groupKey(g))) })),
     ...(p.meta?.order ? { meta: { ...p.meta, order: p.meta.order.filter((g) => !removed.has(groupKey(g))) } } : {}),
     ...(p.songSource || p.lyricsLayout ? { songSource: { sections, order } } : {}),

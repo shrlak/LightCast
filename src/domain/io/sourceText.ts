@@ -138,8 +138,13 @@ export async function xlsxText(zip: JSZip): Promise<string> {
   return out.join('\n\n');
 }
 
-/** Text from bytes: UTF-8 (BOM dropped), or EUC-KR when that is what an older Korean file is in. */
+/**
+ * Text from bytes: UTF-16LE / UTF-16BE when a byte-order mark says so (Windows Notepad's "Unicode"), UTF-8 (BOM
+ * dropped), or EUC-KR when that is what an older Korean file is in (DeckCraft e1ce3b95).
+ */
 export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
   const utf8 = new TextDecoder('utf-8').decode(bytes).replace(/^﻿/, '');
   if (!utf8.includes('�')) return utf8;
   try {

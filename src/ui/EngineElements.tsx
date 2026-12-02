@@ -1,6 +1,8 @@
 // Slide objects whose drawing comes from the Rust engine: PowerPoint preset shapes (with text inside
 // them), tables, charts, icons and ink.
 import { Fragment, useId, useSyncExternalStore, type CSSProperties } from 'react';
+import { usesPathGradientPaint } from '../domain/gradientTile';
+import { PathGradientPaint } from './PathGradientPaint';
 import type { SlideElement } from '../domain/types';
 import { drawnFamily } from '../domain/fonts';
 import { BOLD_WEIGHT, REGULAR_WEIGHT } from '../domain/fontWeight';
@@ -104,7 +106,8 @@ export function ShapeElement({ el }: { el: SlideElement }) {
               <path d={patternPath(el.pattern.kind, 2)} fill={el.pattern.fg} />
             </pattern>
           )}
-          {stops && el.gradientType === 'radial' && (el.gradientCenter || el.gradientScaled !== undefined
+          {stops && usesPathGradientPaint(el) && <PathGradientPaint id={`g${gid}`} el={el} stops={stops} transform={custom ? `matrix(${Math.max(0.01, el.pathW ?? el.w) / Math.max(0.01, el.w)} 0 0 ${Math.max(0.01, el.pathH ?? el.h) / Math.max(0.01, el.h)} 0 0)` : undefined} />}
+          {stops && el.gradientType === 'radial' && !usesPathGradientPaint(el) && (el.gradientCenter || el.gradientScaled !== undefined
             // An imported path gradient as PowerPoint draws it: from its focus out to the circle around the whole box.
             ? <radialGradient id={`g${gid}`} gradientUnits="userSpaceOnUse" cx={el.w / 2} cy={el.h / 2} r={Math.hypot(el.w, el.h) / 2} fx={(el.gradientCenter?.[0] ?? 0.5) * el.w} fy={(el.gradientCenter?.[1] ?? 0.5) * el.h} gradientTransform={custom ? `matrix(${Math.max(0.01, el.pathW ?? el.w) / Math.max(0.01, el.w)} 0 0 ${Math.max(0.01, el.pathH ?? el.h) / Math.max(0.01, el.h)} 0 0)` : undefined}>{stopEls}</radialGradient>
             : <radialGradient id={`g${gid}`} cx="0.5" cy="0.5" r="0.7">{stopEls}</radialGradient>

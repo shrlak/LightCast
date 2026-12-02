@@ -10,6 +10,7 @@ import { colorFilter, printPages, type PrintOptions } from '../../domain/filePri
 import { SlideCanvas } from '../SlideCanvas';
 import { desktop } from '../../domain/desktop';
 import { pdfFileName } from '../../domain/io/pdfName';
+import { slidesPatch } from '../../domain/sections';
 import { Dialog } from './dialogs';
 import type { Ed } from './editor';
 
@@ -134,7 +135,7 @@ export function inspectFindings(p: Presentation): { id: string; label: string; c
   return [
     { id: 'comments', label: '메모', count: p.slides.reduce((n, s) => n + (s.comments?.length ?? 0), 0), remove: (x) => ({ slides: x.slides.map((s) => ({ ...s, comments: undefined })) }) },
     { id: 'notes', label: '발표자 노트', count: p.slides.filter((s) => s.notes?.trim()).length, remove: (x) => ({ slides: x.slides.map((s) => ({ ...s, notes: undefined })) }) },
-    { id: 'hidden', label: '숨겨진 슬라이드', count: p.slides.filter((s) => s.disabled).length, remove: (x) => ({ slides: x.slides.filter((s) => !s.disabled) }) },
+    { id: 'hidden', label: '숨겨진 슬라이드', count: p.slides.filter((s) => s.disabled).length, remove: (x) => slidesPatch(x, x.slides.filter((s) => !s.disabled)) },
     { id: 'invisible', label: '보이지 않는 개체 (선택 창에서 숨김)', count: p.slides.reduce((n, s) => n + (s.elements?.filter((e) => e.hidden).length ?? 0), 0), remove: (x) => ({ slides: x.slides.map((s) => ({ ...s, elements: s.elements?.filter((e) => !e.hidden) })) }) },
     { id: 'offslide', label: '슬라이드 밖 내용', count: p.slides.reduce((n, s) => n + off(s).length, 0), remove: (x) => ({ slides: x.slides.map((s) => { const out = off(s).map((e) => e.id); return { ...s, elements: s.elements?.filter((e) => !out.includes(e.id)) }; }) }) },
     { id: 'properties', label: '문서 속성 및 개인 정보', count: p.properties && Object.values(p.properties).some(Boolean) ? 1 : 0, remove: () => ({ properties: undefined }) },

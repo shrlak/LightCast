@@ -10,7 +10,7 @@ import { copyFormat, paintElements, type CopiedStyle } from './formatPainter';
 import { sampleChart } from './chartTypes';
 import { recognizeStroke, type RecognizedInk } from './inkShapes';
 import {
-  connectShapes, mergeShapes, type MergeMode, type PathShape,
+  mergeShapes, shapeSites, type MergeMode, type PathShape,
   alignBoxes, boundsOf, distributeBoxes, flipBoxes, newTable, orderIds, recognizeInk, rotateBoxes, shapeCatalog, smoothInk,
   type AlignEdge, type ChartData, type ChartKind, type EBox, type OrderHow,
 } from '../engine';
@@ -193,6 +193,23 @@ export function cloneElements(source: Elements, offset: number | [number, number
   }));
 }
 
+/**
+ * A slide's objects with fresh ids for a copy that goes into another presentation (슬라이드 다시 사용),
+ * the references among them following: a connector's glued ends, an animation's object and its
+ * trigger, a comment's object. Nothing keeps naming the source slide's ids (DeckCraft 55037911:
+ * what belongs to one owner is never shared with another).
+ */
+export function cloneSlideObjects(slide: Pick<Slide, 'elements' | 'animations' | 'comments'>): Pick<Slide, 'elements' | 'animations' | 'comments'> {
+  const ids = new Map((slide.elements ?? []).map((e) => [e.id, uid('el')] as const));
+  const to = (id: string) => ids.get(id) ?? id;
+  const end = <T extends { id: string }>(x: T | undefined) => (x ? { ...x, id: to(x.id) } : x);
+  return {
+    elements: slide.elements?.map((e) => ({ ...e, id: to(e.id), ...(e.connect ? { connect: { from: end(e.connect.from), to: end(e.connect.to) } } : {}) })),
+    animations: slide.animations?.map((a) => ({ ...a, id: uid('an'), elementId: to(a.elementId), ...(a.trigger ? { trigger: to(a.trigger) } : {}) })),
+    comments: slide.comments?.map((c) => (c.elementId ? { ...c, elementId: to(c.elementId) } : c)),
+  };
+}
+
 /** 복제 (Ctrl+D): the copies and their ids, to select, set off by `offset` (12 pt; see shapeOps.duplicateOffset). */
 export function duplicateSelection(els: Elements, sel: string[], offset: [number, number] = [DUPLICATE_OFFSET, DUPLICATE_OFFSET]): { elements: Elements; ids: string[]; pairs: [string, string][] } {
   const ids = expandSelection(els, sel);
@@ -368,6 +385,37 @@ export function lineBox(x0: number, y0: number, x1: number, y1: number): Pick<Sl
   return { x: Math.round(Math.min(x0, x1)), y: Math.round(Math.min(y0, y1)), w: Math.round(Math.abs(x1 - x0)), h: Math.round(Math.abs(y1 - y0)), flipH: x1 < x0 || undefined, flipV: y1 < y0 || undefined };
 }
 
+type SitePt = [number, number];
+const boxCentre = (e: Pick<SlideElement, 'x' | 'y' | 'w' | 'h'>): SitePt => [e.x + e.w / 2, e.y + e.h / 2];
+
+/**
+ * The connection sites a connector joins when not both are given (DeckCraft shape.connect,
+ * ffcb3fe6 · 6cf52800 · 39d8c5d7 · f0c4bd6e). With neither given, each shape uses the site that
+ * faces the other along the direction between the shapes' box centres (a box mostly below is left
+ * from its bottom), a tie going to the lower site index (an exact diagonal joins bottom to top;
+ * shapes with one centre both take site 0). With one given, the other end is the other shape's
+ * site closest to it. `a`, `b`: each shape's sites in slide space; `ca`, `cb`: their box centres.
+ */
+export function connectorSites(a: SitePt[], b: SitePt[], ca: SitePt, cb: SitePt, fromSite?: number, toSite?: number): [number, number] {
+  const facing = (v: SitePt[], c: SitePt, dx: number, dy: number) => {
+    const len = Math.max(Math.hypot(dx, dy), 1e-9);
+    const cos = v.map(([x, y]) => { const sx = x - c[0], sy = y - c[1]; return (sx * dx + sy * dy) / (Math.max(Math.hypot(sx, sy), 1e-9) * len); });
+    const best = Math.max(...cos);
+    return Math.max(0, cos.findIndex((x) => x >= best - 1e-9));
+  };
+  const closest = (v: SitePt[], p: SitePt) => {
+    let best = 0, d = Infinity;
+    v.forEach(([x, y], i) => { const k = Math.hypot(x - p[0], y - p[1]); if (k < d) { d = k; best = i; } });
+    return best;
+  };
+  const has = (i: number | undefined, v: SitePt[]): i is number => i !== undefined && Number.isInteger(i) && i >= 0 && i < v.length;
+  const fi = has(fromSite, a) ? fromSite : undefined, ti = has(toSite, b) ? toSite : undefined;
+  if (fi !== undefined && ti !== undefined) return [fi, ti];
+  if (fi !== undefined) return [fi, closest(b, a[fi])];
+  if (ti !== undefined) return [closest(a, b[ti]), ti];
+  return [facing(a, ca, cb[0] - ca[0], cb[1] - ca[1]), facing(b, cb, ca[0] - cb[0], ca[1] - cb[1])];
+}
+
 /** Glued connectors follow the objects they join (after a move, resize or rotation). */
 export function routeConnectors(els: Elements): Elements {
   if (!els.some((e) => e.connect)) return els;
@@ -390,10 +438,18 @@ export function routeConnectors(els: Elements): Elements {
       const connect = { from: a ? e.connect.from : undefined, to: b ? e.connect.to : undefined };
       return connect.from || connect.to ? { ...e, connect } : { ...e, connect: undefined };
     }
-    const r = connectShapes(pathShapeOf(a), pathShapeOf(b), e.connect.from?.site, e.connect.to?.site);
-    if (!r) return e;
-    const box = lineBox(r.x0, r.y0, r.x1, r.y1);
-    const same = box.x === e.x && box.y === e.y && box.w === e.w && box.h === e.h && !!box.flipH === !!e.flipH && !!box.flipV === !!e.flipV;
-    return same ? e : { ...e, ...box, rotation: undefined };
+    // The sites are read here and the ends placed on them: the engine's shape.connect does not read
+    // the sites it is given (its request misses camelCase), so it always took the closest pair.
+    const sa = shapeSites(pathShapeOf(a)) as SitePt[], sb = shapeSites(pathShapeOf(b)) as SitePt[];
+    if (!sa.length || !sb.length) return e;
+    // A site the object does not have (its shape changed, or a file named one it lacks) is chosen
+    // again as DeckCraft's shape.connect does for a site left unsaid, and the end keeps the new one.
+    const [i, j] = connectorSites(sa, sb, boxCentre(a), boxCentre(b), e.connect.from!.site, e.connect.to!.site);
+    const from = i === e.connect.from!.site ? e.connect.from! : { ...e.connect.from!, site: i };
+    const to = j === e.connect.to!.site ? e.connect.to! : { ...e.connect.to!, site: j };
+    const box = lineBox(sa[i][0], sa[i][1], sb[j][0], sb[j][1]);
+    const resited = from !== e.connect.from || to !== e.connect.to;
+    const same = !resited && box.x === e.x && box.y === e.y && box.w === e.w && box.h === e.h && !!box.flipH === !!e.flipH && !!box.flipV === !!e.flipV;
+    return same ? e : { ...e, ...box, rotation: undefined, ...(resited ? { connect: { from, to } } : {}) };
   }
 }

@@ -23,12 +23,13 @@ import { Check, Dialog, Field, Num } from './dialogs';
 import { SMARTART_CATEGORIES, SMARTART_LAYOUT, SMARTART_STYLE, smartArtColorLabel } from './ko';
 import type { DialogKind, Ed } from './editor';
 import { GridGuidesDialog, ViewZoomDialog } from './viewDialogs';
-import { selectionUnits } from '../../domain/editOps';
+import { cloneSlideObjects, selectionUnits } from '../../domain/editOps';
 import { aspectLocked, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
 import { InsertDialogs } from './dialogsInsert';
 import { SlideSizeDialog, ThemeColorsDialog, ThemeFontsDialog } from './designTab';
 import { SUMMARY_TITLE, defaultSummaryStarts, sectionTargets, slideTargets, summaryInsertIndex, summaryTargets, zoomElements, type ZoomKind } from '../../domain/zoom';
 import { LazyThumb } from './LazyThumb';
+import { decodeText } from '../../domain/io/sourceText';
 
 const thumb = (ed: Ed, s: Slide, p: Presentation = ed.p!) => {
   const theme = ed.state.library.themes.find((t) => t.id === p.themeId) ?? ed.theme!;
@@ -321,7 +322,7 @@ function ReuseDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const reuse = (list: Slide[]) => {
     if (!src || !ed.canEdit) return;
     insertSlides(ed, list.map((s) => ({
-      ...s, id: uid('s'), elements: s.elements?.map((e) => ({ ...e, id: uid('el') })), comments: undefined,
+      ...s, id: uid('s'), ...cloneSlideObjects(s), comments: undefined,
       ...(keep ? { background: s.background ?? resolveBackground(s, src) ?? undefined } : { background: undefined, style: undefined }),
     } as Slide)));
     ed.cmd.notify(`슬라이드 ${list.length}장을 넣었습니다`);
@@ -356,7 +357,7 @@ function OutlineDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
     <Dialog title="개요에서 슬라이드 만들기" onClose={onClose} onOk={() => { insertSlides(ed, slides); onClose(); }} okLabel={`슬라이드 ${slides.length}장 삽입`} okDisabled={!slides.length || !ed.canEdit} wide>
       <div className="dlg-row"><button type="button" onClick={() => input.current?.click()}>개요 파일 열기 (.txt, .md)…</button><span className="dlg-note">들여쓰지 않은 줄 = 슬라이드 제목, 들여쓴 줄 = 본문</span></div>
       <textarea rows={12} value={text} placeholder={'첫째 슬라이드 제목\n\t본문 한 줄\n\t본문 두 줄\n둘째 슬라이드 제목'} onChange={(e) => setText(e.target.value)} />
-      <input ref={input} type="file" accept=".txt,.md,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.text().then(setText); e.target.value = ''; }} />
+      <input ref={input} type="file" accept=".txt,.md,text/plain" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void f.arrayBuffer().then((b) => setText(decodeText(new Uint8Array(b)))); e.target.value = ''; }} />
     </Dialog>
   );
 }

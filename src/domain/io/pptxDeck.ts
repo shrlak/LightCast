@@ -26,6 +26,9 @@ import { chartLook, deckScheme, readChart, readChartEx } from './pptxChart';
 import { officeFont } from '../fonts';
 import { readAnimations, readMediaTiming, readTransition } from './pptxTiming';
 import { newReport, note, slideWarnings, type ImportReport } from './importReport';
+import { clipMime } from './pptxMedia';
+import { vmlPreviewRels } from './oleObjects';
+import { decodeText } from './sourceText';
 
 /** Size caps: parts in the package, one XML part, one media file, all media together, slides. */
 export const PPTX_LIMITS = { parts: 20000, xmlBytes: 32 * 1024 * 1024, mediaBytes: 400 * 1024 * 1024, totalMedia: 1536 * 1024 * 1024, slides: 2000 };
@@ -44,10 +47,19 @@ export interface DeckResult { slides: Slide[]; report: ImportReport }
 
 const NULL_NODE: MNode = { name: '#root', attrs: {}, children: [] };
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-const VIDEO_EXT = /\.(mp4|m4v|mov|webm|wmv|avi|mpe?g|mkv|asf|ogv)$/i;
-const AUDIO_EXT = /\.(mp3|wav|m4a|wma|aac|ogg|oga|mid|midi|aiff?|flac)$/i;
+const AUDIO_EXT = /\.(mp3|wav|m4a|wma|aac|ogg|oga|opus|weba|mka|mid|midi|aiff?|flac)$/i;
+/** Audio or video, for a media part: an audio or video relationship to it decides, then its extension. */
+function mediaKindOf(rels: Map<string, Rel>, target: string): 'audio' | 'video' {
+  let audio = false, video = false;
+  for (const r of rels.values()) {
+    if (r.external || r.target !== target) continue;
+    if (/\/audio$/.test(r.type)) audio = true;
+    else if (/\/video$/.test(r.type)) video = true;
+  }
+  return audio !== video ? (audio ? 'audio' : 'video') : AUDIO_EXT.test(target) ? 'audio' : 'video';
+}
 const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp', tif: 'image/tiff', tiff: 'image/tiff', ico: 'image/x-icon' };
-const MEDIA_MIME: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', wmv: 'video/x-ms-wmv', avi: 'video/x-msvideo', mpg: 'video/mpeg', mpeg: 'video/mpeg', mkv: 'video/x-matroska', ogv: 'video/ogg', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', wma: 'audio/x-ms-wma', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', mid: 'audio/midi', midi: 'audio/midi', aif: 'audio/aiff', aiff: 'audio/aiff', flac: 'audio/flac' };
+const MEDIA_MIME: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', wmv: 'video/x-ms-wmv', avi: 'video/x-msvideo', mpg: 'video/mpeg', mpeg: 'video/mpeg', mkv: 'video/x-matroska', ogv: 'video/ogg', asf: 'video/x-ms-asf', mp3: 'audio/mpeg', weba: 'audio/webm', mka: 'audio/x-matroska', opus: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', wma: 'audio/x-ms-wma', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', mid: 'audio/midi', midi: 'audio/midi', aif: 'audio/aiff', aiff: 'audio/aiff', flac: 'audio/flac' };
 
 interface Rel { type: string; target: string; external: boolean }
 
@@ -62,6 +74,8 @@ interface PartCtx {
   parts: Map<string, MNode>;
   /** Their own contexts (a SmartArt drawing has its own pictures). */
   subs: Map<string, PartCtx>;
+  /** OLE objects' preview pictures from the part's legacy VML drawing, by shape id / o:spid (stored media ids). */
+  vml?: Map<string, string>;
 }
 
 interface MasterInfo { theme: DmlTheme; doc: MNode; path: string; ctx: PartCtx; tree: MNode | null; showMasterSp: boolean }
@@ -183,7 +197,7 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
           if (!blob) { note(report, 'WMF/EMF 그림', 'dropped', 0, '읽을 수 없어'); return undefined; }
           return await opts.store(blob, name.replace(/\.(emf|wmf)$/i, blob.type === 'image/png' ? '.png' : '.svg'), 'image');
         }
-        const mime = type === 'image' ? IMAGE_MIME[ext] ?? 'image/png' : MEDIA_MIME[ext] ?? (type === 'video' ? 'video/mp4' : 'audio/mpeg');
+        const mime = type === 'image' ? IMAGE_MIME[ext] ?? 'image/png' : clipMime(MEDIA_MIME[ext] ?? (type === 'video' ? 'video/mp4' : 'audio/mpeg'), type);
         if (type === 'image' && (ext === 'tif' || ext === 'tiff')) note(report, 'TIFF 그림', 'approximated', 0, '브라우저가 표시하지 못할 수 있는 형식으로');
         return await opts.store(new Blob([await f.async('arraybuffer')], { type: mime }), name, type);
       } catch { return undefined; }
@@ -226,13 +240,33 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
           const mid = await storePart(rel.target, 'image');
           if (mid) ctx.media.set(id, mid);
         } else if (/\/(video|audio|media)$/.test(t)) {
-          const type = AUDIO_EXT.test(rel.target) || /\/audio$/.test(t) && !VIDEO_EXT.test(rel.target) ? 'audio' : 'video';
+          // The a:audioFile / a:videoFile relationship says which it is, whatever the container (DeckCraft d01e5a1c: a
+          // sound in an .mp4 stays sound); the p14:media one (and any other) goes by that, then by the extension.
+          const type = mediaKindOf(rels, rel.target);
           const mid = await storePart(rel.target, type);
           if (mid) ctx.files.set(id, { id: mid, type });
         } else if (/\/(chart|diagramData|diagramDrawing|diagramLayout)$/.test(t) || /chartEx$/i.test(t) || /\/chartex$/.test(t)) {
           const doc = await readXml(rel.target);
           if (doc) ctx.parts.set(rel.target, doc);
         }
+      }
+      // An OLE object with no picture of its own shows the one its legacy VML drawing has (DeckCraft 348014c7):
+      // conditional comments taken out, looked up by the object's spid (a shape's id or o:spid).
+      const oles = find(xml, 'oleObj').filter((o) => o.attrs.spid && !find(o, 'blip').length);
+      for (const [, rel] of oles.length ? rels : new Map<string, Rel>()) {
+        if (!/\/vmlDrawing$/.test(rel.type) || rel.external) continue;
+        const f = zip.file(rel.target);
+        if (!f || f.dir || sizeOf(f) > PPTX_LIMITS.xmlBytes) continue;
+        try {
+          const previews = vmlPreviewRels(decodeText(await f.async('uint8array')));
+          const vmlRels = await readRels(rel.target);
+          for (const o of oles) {
+            const r = vmlRels.get(previews.get(o.attrs.spid) ?? '');
+            if (!r || r.external || ctx.vml?.has(o.attrs.spid)) continue;
+            const mid = await storePart(r.target, 'image');
+            if (mid) (ctx.vml ??= new Map()).set(o.attrs.spid, mid);
+          }
+        } catch { /* an unreadable VML drawing: no preview */ }
       }
       // A SmartArt drawing's own pictures.
       for (const [, rel] of rels) {
@@ -467,7 +501,7 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
         const ole = find(node, 'oleObj')[0];
         if (ole) {
           const blip = find(ole, 'blip')[0];
-          const mid = blip ? part.media.get(blip.attrs['r:embed'] ?? '') : undefined;
+          const mid = (blip ? part.media.get(blip.attrs['r:embed'] ?? '') : undefined) ?? part.vml?.get(ole.attrs.spid ?? '');
           const what = ole.attrs.progId ? ` (${ole.attrs.progId.split('.')[0]})` : '';
           if (!mid) { note(report, `OLE 개체${what}`, 'dropped', n, '미리 보기 그림이 없어'); return null; }
           note(report, `OLE 개체${what}`, 'approximated', n, '그림으로');
