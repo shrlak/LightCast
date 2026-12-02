@@ -9,7 +9,7 @@ import { availableWeights, weightLabel, weightPatch } from '../../domain/fontWei
 import { declaredFaces } from './FontWeightPicker';
 import { FontImportButton, useImportedFonts } from './FontImport';
 import { importedFamilies } from '../../domain/importedFonts';
-import { SINGLE_SPACING } from '../../domain/textFormat';
+import { fontDialogColor, SINGLE_SPACING } from '../../domain/textFormat';
 import { autoFitMode, autoFitValue } from '../../domain/textFit';
 import { elementLines, formatAllRuns } from '../../domain/richText';
 import { activeTextEditor } from '../RichTextEditor';
@@ -83,6 +83,8 @@ function FontDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const [weight, setWeight] = useState<number | undefined>(cur?.weight ?? v?.weight);
   const [size, setSize] = useState((cur?.fontSize ?? v?.fontSize ?? 64) / 2);
   const [color, setColor] = useState((cur?.color ?? v?.color ?? '#ffffff').slice(0, 7));
+  // 글꼴 색 left untouched: OK keeps every run's own colour exactly as stored (DeckCraft 25dc8b9d).
+  const [colorPicked, setColorPicked] = useState(false);
   const [underline, setUnderline] = useState(!!(cur?.underline ?? v?.underline));
   const [strike, setStrike] = useState(!!(cur?.strike ?? v?.strike));
   const [baseline, setBaseline] = useState<'super' | 'sub' | undefined>(cur?.baseline);
@@ -94,16 +96,17 @@ function FontDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
     const italic = style === 'italic' || style === 'boldItalic';
     const { bold, weight: ownWeight } = weight === undefined ? { bold: style === 'bold' || style === 'boldItalic', weight: undefined } : weightPatch(weight);
     const fontSize = Math.max(2, Math.round(size * 2));
+    const colorPatch = fontDialogColor(colorPicked, color);
     if (sel && editor) {
-      editor.apply({ fontSize, bold, weight: ownWeight, italic, underline: underline || undefined, color, strike: strike || undefined, baseline, ...(eaFamily !== eaStart ? { fontFamilyEa: eaFamily || undefined } : {}) });
+      editor.apply({ fontSize, bold, weight: ownWeight, italic, underline: underline || undefined, ...colorPatch, strike: strike || undefined, baseline, ...(eaFamily !== eaStart ? { fontFamilyEa: eaFamily || undefined } : {}) });
       t.patchEach(() => ({ fontFamily: family || undefined, caps, letterSpacing: spacing * 2 || undefined }));
     } else if (t.els.length) {
       t.patchEach((e) => ({
-        fontFamily: family || undefined, fontSize, bold, weight: ownWeight, italic, underline: underline || undefined, strike: strike || undefined, color, caps, letterSpacing: spacing * 2 || undefined,
+        fontFamily: family || undefined, fontSize, bold, weight: ownWeight, italic, underline: underline || undefined, strike: strike || undefined, ...colorPatch, caps, letterSpacing: spacing * 2 || undefined,
         ...(baseline !== cur?.baseline || baseline || eaFamily !== eaStart ? formatAllRuns({ ...e }, { ...(baseline !== cur?.baseline || baseline ? { baseline } : {}), ...(eaFamily !== eaStart ? { fontFamilyEa: eaFamily || undefined } : {}) }) : {}),
       }));
     } else {
-      t.onChange({ fontFamily: family || undefined, fontSize, bold, weight: ownWeight, italic, underline, strike, color, letterSpacing: spacing * 2 });
+      t.onChange({ fontFamily: family || undefined, fontSize, bold, weight: ownWeight, italic, underline, strike, ...colorPatch, letterSpacing: spacing * 2 });
     }
     onClose();
   };
@@ -137,7 +140,7 @@ function FontDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
             </Field>
           </div>
           <div className="dlg-grid3">
-            <Field label="글꼴 색"><input type="color" value={color} onChange={(e) => setColor(e.target.value)} /></Field>
+            <Field label="글꼴 색"><input type="color" value={color} onChange={(e) => { setColor(e.target.value); setColorPicked(true); }} /></Field>
             <Field label="밑줄 스타일">
               <select value={underline ? 'single' : 'none'} onChange={(e) => setUnderline(e.target.value !== 'none')}><option value="none">(없음)</option><option value="single">단어</option></select>
             </Field>

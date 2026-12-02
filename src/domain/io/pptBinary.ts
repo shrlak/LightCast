@@ -248,6 +248,12 @@ type Mapper = (p: Placed) => Placed;
 interface Rect { l: number; t: number; r: number; b: number }
 const norm = (d: number) => { const r = ((d % 360) + 360) % 360; return Math.round(r * 100) / 100; };
 
+/**
+ * [MS-ODRAW] stores the angle of a shape flipped in exactly one direction mirrored (360° − θ); the angle drawn is θ
+ * (DeckCraft e00af8ee). No flip or both flips keep the stored angle.
+ */
+export const visualRotation = (stored: number, flipH: boolean, flipV: boolean): number => (flipH !== flipV ? norm(360 - stored) : norm(stored));
+
 /** The child coordinate space of a group (its Spgr rectangle) laid onto where the group is (`g`, already in slide space). */
 function groupMapper(g: Placed, s: Rect | undefined): Mapper {
   const sw = s ? s.r - s.l : 0, sh = s ? s.b - s.t : 0;
@@ -321,7 +327,8 @@ function readRawShape(c: Ctx, sp: Rec, map: Mapper, st: DrawState, group: number
   if (ext9 && raw.items[0] && !raw.items[0].style?.ext9) raw.items[0].style = { ...(raw.items[0].style ?? { pf: [], cf: [] }), ext9 };
   const rect = abs ?? child;
   if (rect && (rect.r > rect.l || rect.b > rect.t)) {
-    const p: Placed = { x: rect.l, y: rect.t, w: rect.r - rect.l, h: rect.b - rect.t, rot: rotationOf(props), flipH: (raw.flags & SP.flipH) !== 0, flipV: (raw.flags & SP.flipV) !== 0 };
+    const flipH = (raw.flags & SP.flipH) !== 0, flipV = (raw.flags & SP.flipV) !== 0;
+    const p: Placed = { x: rect.l, y: rect.t, w: rect.r - rect.l, h: rect.b - rect.t, rot: visualRotation(rotationOf(props), flipH, flipV), flipH, flipV };
     raw.placed = abs ? p : map(p);
   }
   return raw;

@@ -20,7 +20,7 @@ import { isDecoded, preloadImage, useMediaUrl, useNow, useReadyImage, useWidth }
 import { mediaUrl, peekMediaUrl } from '../domain/media';
 import { MotionLayer } from './MotionLayer';
 import { usePictureColor } from './pictureColor';
-import { AnimatedElements, FxTransition, ParagraphBuild } from './ShowEffects';
+import { AnimatedElements, FxTransition, ParagraphBuild, useTransitionProgress } from './ShowEffects';
 import type { LiveBuild } from '../domain/animations';
 import { shapeGeometry } from '../engine';
 import { pictureOpacity, tileLayout } from '../domain/pictureBackground';
@@ -773,20 +773,7 @@ const sameSlide = (a: Slide, b: Slide) => a === b || (a.id === b.id && JSON.stri
 
 /** Transitions › Morph: paired objects travel from the old slide to the new one (domain/morph). */
 function MorphTransition({ from, to, duration, onDone }: { from: { slide: Slide; theme: Theme }; to: { slide: Slide; theme: Theme }; duration: number; onDone: () => void }) {
-  const [t, setT] = useState(0);
-  const done = useRef(onDone); done.current = onDone;
-  useEffect(() => {
-    const start = performance.now();
-    let raf = 0;
-    const tick = () => {
-      const p = Math.min(1, (performance.now() - start) / Math.max(1, duration));
-      setT(p);
-      if (p < 1) raf = requestAnimationFrame(tick);
-      else done.current();
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [duration]);
+  const t = useTransitionProgress(duration, onDone);
   const f = morphFrame(from.slide.elements ?? [], to.slide.elements ?? [], t);
   const e = smooth(t);
   // The slides' own text cross-fades unless it stays the same.

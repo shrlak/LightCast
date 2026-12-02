@@ -66,10 +66,13 @@ export function fillXml(el: SlideElement, blipId?: string): string | null {
     // file said so (lin@scaled="0"), otherwise on the box squeezed to a square (scaled="1"), LightCast's own way.
     const [fx, fy] = el.gradientCenter ?? [0.5, 0.5];
     const pct = (v: number) => Math.round(Math.max(0, Math.min(1, v)) * 100000);
+    const focus = el.gradientFocus ?? [fx, fy, 1 - fx, 1 - fy];
     const shape = el.gradientType === 'radial'
-      ? `<a:path path="circle"><a:fillToRect l="${pct(fx)}" t="${pct(fy)}" r="${pct(1 - fx)}" b="${pct(1 - fy)}"/></a:path>`
+      ? `<a:path path="${el.gradientPath ?? 'circle'}"><a:fillToRect l="${pct(focus[0])}" t="${pct(focus[1])}" r="${pct(focus[2])}" b="${pct(focus[3])}"/></a:path>`
       : `<a:lin ang="${Math.round((((el.gradientAngle ?? 90) % 360) + 360) % 360 * 60000)}" scaled="${el.gradientScaled === false ? 0 : 1}"/>`;
-    return `<a:gradFill rotWithShape="1"><a:gsLst>${gs}</a:gsLst>${shape}</a:gradFill>`;
+    // The tile rectangle (insets, may reach past the box) and how alternate tiles flip.
+    const tile = el.gradientTile && el.gradientTile.every(Number.isFinite) ? `<a:tileRect l="${Math.round(el.gradientTile[0] * 100000)}" t="${Math.round(el.gradientTile[1] * 100000)}" r="${Math.round(el.gradientTile[2] * 100000)}" b="${Math.round(el.gradientTile[3] * 100000)}"/>` : '';
+    return `<a:gradFill${el.gradientFlip ? ` flip="${el.gradientFlip}"` : ''} rotWithShape="1"><a:gsLst>${gs}</a:gsLst>${shape}${tile}</a:gradFill>`;
   }
   if (el.pattern) {
     const fg = colorParts(el.pattern.fg) ?? ['000000', 1], bg = colorParts(el.pattern.bg) ?? ['FFFFFF', 1];

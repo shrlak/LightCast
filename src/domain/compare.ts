@@ -2,6 +2,7 @@
 // version of it, as revisions that can be accepted one by one (or all) into this one.
 import type { Presentation, Slide, SlideElement } from './types';
 import { matchSlides } from './slideMatch';
+import { sectionAt, slidesPatch } from './sections';
 
 export type Revision =
   | { id: string; kind: 'slideInsert'; slide: Slide; after: string | null; label: string }
@@ -69,9 +70,11 @@ export function accept(slides: Slide[], r: Revision): Slide[] {
   switch (r.kind) {
     case 'slideInsert': {
       if (slides.some((s) => s.id === r.slide.id)) return slides;
-      const at = r.after ? slides.findIndex((s) => s.id === r.after) + 1 : 0;
+      const at = Math.max(0, r.after ? slides.findIndex((s) => s.id === r.after) + 1 : 0);
+      // The new slide joins the section of the slide before it (DeckCraft review.accept, as slide.new does).
+      const group = sectionAt(slides, at, r.slide.group);
       const out = [...slides];
-      out.splice(Math.max(0, at), 0, r.slide);
+      out.splice(at, 0, group === r.slide.group ? r.slide : { ...r.slide, group, label: undefined });
       return out;
     }
     case 'slideDelete': return slides.filter((s) => s.id !== r.slideId);
@@ -89,3 +92,10 @@ export function accept(slides: Slide[], r: Revision): Slide[] {
 export function acceptAll(slides: Slide[], revs: Revision[]): Slide[] {
   return revs.reduce((sl, r) => (r.kind === 'slideDelete' && sl.length <= 1 && sl.some((s) => s.id === r.slideId) ? sl : accept(sl, r)), slides);
 }
+
+/**
+ * The presentation change for one accepted revision (or several, with `acceptAll`): the slides, and
+ * the custom shows kept in step — an accepted deleted slide leaves every custom show.
+ */
+export const acceptPatch = (p: Presentation, r: Revision) => slidesPatch(p, accept(p.slides, r));
+export const acceptAllPatch = (p: Presentation, revs: Revision[]) => slidesPatch(p, acceptAll(p.slides, revs));

@@ -171,7 +171,8 @@ describe('.ppt shapes', () => {
   const FILL = (rgb: number) => ({ 0x180: 0, 0x181: escherColor(rgb), 0x1bf: 0x00100010 });
 
   it('reads fill, outline, dash, rotation and flips of an autoshape', async () => {
-    const shape: FixtureShape = { spType: 3, anchor: [100, 100, 1100, 700], rotation: 30, flipH: true, opt: { ...FILL(0x00ff00), 0x1c0: escherColor(0x0000ff), 0x1cb: 25400, 0x1ce: 6, 0x1ff: 0x00080008 } };
+    // A shape flipped in one direction stores its angle mirrored (360° − 30°; DeckCraft e00af8ee).
+    const shape: FixtureShape = { spType: 3, anchor: [100, 100, 1100, 700], rotation: 330, flipH: true, opt: { ...FILL(0x00ff00), 0x1c0: escherColor(0x0000ff), 0x1cb: 25400, 0x1ce: 6, 0x1ff: 0x00080008 } };
     const doc = parse({ slides: [{ shapes: [shape] }] });
     expect(doc.slides[0].shapes[0]).toMatchObject({ kind: 'shape', shape: 'ellipse', rotation: 30, flipH: true, fill: { color: '#00ff00' }, line: { color: '#0000ff', width: 25400, dash: 'dash' } });
     const r = await run({ slides: [{ shapes: [shape] }] });

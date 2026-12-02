@@ -31,7 +31,7 @@ import { drawTableLine, eraseTableLine } from '../../domain/drawTable';
 import { RichTextEditor, type EditStart, type EditorControl } from '../RichTextEditor';
 import { Ruler } from './Ruler';
 import { useCanvasKeyboard } from './canvasFocus';
-import { clipboardToElements, copyObjectsToClipboard, lastCopiedObjects, sourceOf } from './pasteObjects';
+import { clipboardToElements, copyObjectsToClipboard, lastCopiedObjects, sourceOf, type ClipSource } from './pasteObjects';
 import { decodePayload, payloadFromHtml } from '../../domain/clipboard';
 import { deckFilesOf, snapshotDataTransfer } from '../clipboardSlides';
 import { desktop } from '../../domain/desktop';
@@ -1063,6 +1063,18 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
   // The objects on the slide when an (asynchronous) paste finishes.
   const elsRef = useRef(elements);
   elsRef.current = elements;
+  const pasteShapes = (src: ClipSource) => clipboardToElements(src, elsRef.current).then((r) => {
+    if (!r) return;
+    r.media.forEach((m) => onAddMedia?.(m));
+    setElements([...elsRef.current, ...r.elements]);
+    onSelect(r.elements.map((c) => c.id));
+  }).catch(() => undefined);
+  /** Ctrl+V while typing with LightCast objects on the clipboard (DeckCraft 93caf4d2): the caret leaves the box and they paste as objects. */
+  const pasteObjectsWhileTyping = (data: DataTransfer) => {
+    const src = sourceOf(data);
+    stopEditing();
+    void pasteShapes(src);
+  };
   const onPaste = (e: RClipboardEvent) => {
     if (editing || readOnly) return;
     const src = sourceOf(e.clipboardData);
@@ -1071,12 +1083,7 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
     if (!src.custom && !src.html && !src.text && !src.images.length && !desktop?.readOfficeClipboard && !slideFiles) return;
     e.preventDefault();
     e.stopPropagation();
-    const shapes = () => clipboardToElements(src, elements).then((r) => {
-      if (!r) return;
-      r.media.forEach((m) => onAddMedia?.(m));
-      setElements([...elsRef.current, ...r.elements]);
-      onSelect(r.elements.map((c) => c.id));
-    }).catch(() => undefined);
+    const shapes = () => pasteShapes(src);
     // Objects copied in LightCast itself never carry slides; anything else may (PowerPoint's thumbnail pane copy).
     const own = !!(decodePayload(src.custom) ?? payloadFromHtml(src.html));
     if (!onPasteSlides || !snap || own) { void shapes(); return; }
@@ -1112,7 +1119,7 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
             <RichTextEditor key={`${identity}:slide`} lines={lines} lang={slide.lang} noProof={slide.noProof} base={{ fontSize: theme.fontSize, bold: theme.fontWeight >= 700, italic: !!theme.italic, color: theme.color, fontFamily: theme.fontFamily }}
               style={{ fontFamily: theme.fontFamily, fontSize: theme.fontSize, fontWeight: theme.fontWeight, color: theme.color, ...alignCss(theme.align), lineHeight: theme.lineHeight, ['--link-color' as string]: linkColorFor(theme.color, theme.linkColor) }}
               start={session?.start} standby={session?.standby} control={editorControl}
-              onChange={(l) => typed(SLIDE_TEXT, l)} onDone={stopEditing} />
+              onChange={(l) => typed(SLIDE_TEXT, l)} onDone={stopEditing} onPasteObjects={pasteObjectsWhileTyping} />
           </div>
         </div>
       );
@@ -1148,7 +1155,7 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
             style={{ ...rest, ...shrinkStyle, ...(vert ? { height: '100%', width: 'max-content', maxWidth: '100%', alignSelf: across } : {}), tabSize: `${editEl.defaultTab ?? 144}px`, color: base.color, fontWeight: editEl.weight ?? (base.bold ? BOLD_WEIGHT : REGULAR_WEIGHT), fontStyle: base.italic ? 'italic' : undefined, ...alignCss(editEl.align ?? 'center'), ['--link-color' as string]: linkColorFor(editEl.color), textDecoration: editEl.underline ? 'underline' : undefined, textShadow: editEl.shadow ? '0 3px 12px rgba(0,0,0,.8)' : undefined }}
             start={session?.start} standby={session?.standby} control={editorControl} onAutoList={onAutoList(editEl.id)} onTabLevel={onTabLevel(editEl.id)}
             indents={editEl.paragraphs?.map((p) => p.marginLeft ?? (p.level ?? 0) * INDENT_PX)}
-            onChange={(l) => typed(editEl.id, l)} onDone={stopEditing} />
+            onChange={(l) => typed(editEl.id, l)} onDone={stopEditing} onPasteObjects={pasteObjectsWhileTyping} />
         </div>
       </div>
     );

@@ -215,13 +215,14 @@ pub fn to_path(r: ToPathReq) -> Res {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ConnectReq {
     pub from: ShapeIn,
     pub to: ShapeIn,
-    /// Connection site index on each shape; none = the nearest pair.
-    #[serde(default)]
+    /// Connection site index on each shape (`fromSite` / `toSite`, as the app sends them); none = the nearest pair.
+    #[serde(default, alias = "from_site")]
     pub from_site: Option<usize>,
-    #[serde(default)]
+    #[serde(default, alias = "to_site")]
     pub to_site: Option<usize>,
 }
 

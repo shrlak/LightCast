@@ -381,6 +381,11 @@ fn connectors_glue_to_sites() {
     assert_eq!(c["y0"], 50.0);
     assert_eq!(c["x1"], 300.0);
     assert_eq!(ok(json!({"op": "shape.sites", "shape": a})).as_array().unwrap().len(), 4);
+    // The sites the app asks for (`fromSite` / `toSite`, camelCase) are the ones used.
+    let asked = ok(json!({"op": "shape.connect", "from": a, "to": b, "fromSite": 2, "toSite": 0}));
+    assert_eq!((asked["fromSite"].as_u64(), asked["toSite"].as_u64()), (Some(2), Some(0)));
+    let sites = ok(json!({"op": "shape.sites", "shape": a}));
+    assert_eq!((asked["x0"].clone(), asked["y0"].clone()), (sites[2][0].clone(), sites[2][1].clone()));
 }
 
 #[test]
@@ -701,4 +706,53 @@ fn pie_slices_and_legend_keys_take_the_point_colours() {
     // Without point colours the palette is used, slice and key alike.
     let plain = svg_of(json!({"kind": "doughnut", "categories": ["a", "b"], "series": [{"name": "S", "values": [3, 2]}]}));
     assert!(!plain.contains("#ff00ff"));
+}
+
+/// DeckCraft 76c05c12 / d3161f6b / 63d1d2e5 / f0c202dc / c86eee03 / f65e481c: an inserted column is as wide as
+/// its neighbour, the other widths stay (the table grows by it) unless `keepWidth`, and it takes the neighbour's
+/// formatting (not its text); a covered neighbour is formatted as its merge anchor.
+#[test]
+fn table_insert_column_copies_the_neighbours_width_and_formatting() {
+    let mut t = ok(json!({"op": "table.edit", "table": {}, "action": "new", "r": 2, "c": 2}));
+    t["cols"] = json!([1.0, 3.0]);
+    t["rows"][0][1] = json!({"text": "B", "fill": "#ff0000", "bold": true, "align": "center", "anchor": "bottom", "dir": "vert270",
+        "runs": [[{"text": "B", "bold": true}]], "borders": {"t": {"color": "#000000", "width": 2}}});
+    t["rows"][1][0]["text"] = json!("x");
+    let right = ok(json!({"op": "table.edit", "table": t, "action": "insertColRight", "r": 0, "c": 1}));
+    assert_eq!(right["cols"], json!([1.0, 3.0, 3.0]), "neighbour's width, the others stay");
+    let n = &right["rows"][0][2];
+    assert_eq!(n["fill"], "#ff0000");
+    assert_eq!(n["bold"], true);
+    assert_eq!(n["align"], "center");
+    assert_eq!(n["anchor"], "bottom");
+    assert_eq!(n["dir"], "vert270");
+    assert_eq!(n["borders"]["t"]["width"], 2);
+    assert_eq!(n["text"], "", "formatting only, no text");
+    assert!(n.get("runs").is_none(), "no runs either");
+    assert_eq!(right["rows"][0][1]["text"], "B", "the neighbour keeps its own");
+    let left = ok(json!({"op": "table.edit", "table": t, "action": "insertColLeft", "r": 0, "c": 1}));
+    assert_eq!(left["cols"], json!([1.0, 3.0, 3.0]), "insert left also takes the neighbour's (not the left column's) width");
+    assert_eq!(left["rows"][0][1]["fill"], "#ff0000");
+    assert_eq!(left["rows"][0][2]["text"], "B");
+    let kept = ok(json!({"op": "table.edit", "table": t, "action": "insertColRight", "r": 0, "c": 1, "keepWidth": true}));
+    let sum: f64 = kept["cols"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).sum();
+    assert!((sum - 4.0).abs() < 1e-9, "keepWidth keeps the total: {}", kept["cols"]);
+    assert!(handle(&json!({"op": "table.edit", "table": t, "action": "insertColRight", "r": 0, "c": 1, "keepWidth": "yes"})).is_err(), "a mistyped keepWidth is refused");
+
+    // A covered neighbour resolves to its merge anchor, horizontally and vertically.
+    let mut m = ok(json!({"op": "table.edit", "table": {}, "action": "new", "r": 3, "c": 3}));
+    m["rows"][0][0] = json!({"text": "A", "fill": "#00ff00"});
+    m["rows"][2][0] = json!({"text": "C", "fill": "#0000ff"});
+    let m = ok(json!({"op": "table.edit", "table": m, "action": "merge", "r": 0, "c": 0, "r1": 1, "c1": 1}));
+    let ins = ok(json!({"op": "table.edit", "table": m, "action": "insertColRight", "r": 0, "c": 1}));
+    assert_eq!(ins["rows"][0][2]["fill"], "#00ff00", "horizontal cover → anchor");
+    assert_eq!(ins["rows"][1][2]["fill"], "#00ff00", "vertical and horizontal cover → anchor");
+    assert_eq!(ins["rows"][2][2]["fill"], json!(null), "row 2's neighbour (2,1) is plain");
+    assert_eq!(ins["rows"][0][2]["text"], "", "the anchor's text is not copied per row");
+    assert_eq!(ins["rows"][0][0]["text"], "A");
+    // A column inserted inside a merge widens it (the merge spans the neighbour and the next column).
+    let inside = ok(json!({"op": "table.edit", "table": m, "action": "insertColRight", "r": 0, "c": 0}));
+    assert_eq!(inside["rows"][0][0]["span"], 3);
+    assert_eq!(inside["rows"][0][1]["hMerge"], true);
+    assert_eq!(inside["rows"][0][1]["fill"], "#00ff00");
 }

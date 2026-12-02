@@ -72,11 +72,31 @@ const cp1252 = (h: number) => (h >= 0x80 && h <= 0x9f ? CP1252[h - 0x80] : Strin
 const RTF_SKIP = new Set(['fonttbl', 'colortbl', 'expandedcolortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer', 'listtable', 'listoverridetable', 'generator']);
 const RTF_CHAR: Record<string, string> = { emdash: '\u2014', endash: '\u2013', bullet: '\u2022', lquote: '\u2018', rquote: '\u2019', ldblquote: '\u201c', rdblquote: '\u201d', tab: '\t' };
 
+/** `\ansicpg` code page → TextDecoder label (DeckCraft ca1cc70a); no `\ansicpg`, or one not listed, stays Windows-1252. */
+const RTF_CODE_PAGES: Record<number, string> = {
+  866: 'ibm866', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5',
+  1250: 'windows-1250', 1251: 'windows-1251', 1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254',
+  1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258',
+  10000: 'macintosh', 10007: 'x-mac-cyrillic', 20866: 'koi8-r', 21866: 'koi8-u', 28591: 'iso-8859-1', 28592: 'iso-8859-2',
+  28595: 'iso-8859-5', 28597: 'iso-8859-7', 54936: 'gb18030', 65001: 'utf-8',
+};
+/** Whether byte `b` starts a two-byte character in double-byte code page `cp` (the second byte may be plain ASCII). */
+const dbcsLead = (cp: number, b: number) =>
+  cp === 932 ? (b >= 0x81 && b <= 0x9f) || (b >= 0xe0 && b <= 0xfc) : (cp === 936 || cp === 949 || cp === 950 || cp === 54936) && b >= 0x81 && b <= 0xfe;
+function rtfDecoder(cp: number): TextDecoder | null {
+  const label = RTF_CODE_PAGES[cp];
+  if (!label || cp === 1252) return null;
+  try { return new TextDecoder(label); } catch { return null; }
+}
+
 /**
  * Plain text out of the RTF ProPresenter 6 stores per text element. Tokenised the way DeckCraft's shared
  * `craft-rtf` tokenizer does (DeckCraft c355c063): `\uN` is read (it used to be swallowed as an unknown control
  * word, losing Hangul) and the `\ucN` fallback after it is skipped, counting a `\'hh` or a control symbol as one
  * character; the skip ends at a group boundary; `\*` marks an ignorable destination wherever it appears.
+ * `\'hh` bytes are read in the code page `\ansicpg` names (DeckCraft ca1cc70a: 1250, 1251, …; and here also the
+ * double-byte ones, 949 한국어 EUC-KR / CP949, 932, 936, 950): a run of them is decoded together, so the two bytes of
+ * a Hangul syllable make one letter, even when the second byte is written as a plain character (`\'b0A`).
  */
 export function rtfToText(rtf: string): string {
   type St = { skip: boolean; uc: number };
@@ -84,42 +104,65 @@ export function rtfToText(rtf: string): string {
   let st: St = { skip: false, uc: 1 };
   let pending = 0;
   let out = '';
+  let cp = 1252;
+  let decoder: TextDecoder | null = null;
+  let bytes: number[] = [];
+  const flush = () => {
+    if (!bytes.length) return;
+    out += decoder ? decoder.decode(new Uint8Array(bytes)) : bytes.map(cp1252).join('');
+    bytes = [];
+  };
+  const emit = (t: string) => { flush(); out += t; };
+  /** A double-byte lead byte is still waiting for its second byte. */
+  const openLead = () => {
+    if (!decoder || !bytes.length) return false;
+    let i = 0;
+    while (i < bytes.length) i += dbcsLead(cp, bytes[i]) ? 2 : 1;
+    return i > bytes.length;
+  };
   const re = /\\([a-z]{1,32})(-?\d{1,10})? ?|\\'([0-9a-f]{2})|\\([^a-z'])|([{}])|([^\\{}\r\n]+)|[\r\n]+|\\/giy;
   for (let m = re.exec(rtf); m; m = re.exec(rtf)) {
     const [, word, param, hex, sym, brace, text] = m;
-    if (brace === '{') { pending = 0; stack.push(st); st = { ...st }; }
-    else if (brace === '}') { pending = 0; st = stack.pop() ?? { skip: false, uc: 1 }; }
+    if (brace === '{') { pending = 0; flush(); stack.push(st); st = { ...st }; }
+    else if (brace === '}') { pending = 0; flush(); st = stack.pop() ?? { skip: false, uc: 1 }; }
     else if (word !== undefined) {
       const w = word.toLowerCase();
       if (w === 'bin') { re.lastIndex += Math.max(0, Number(param ?? 0)); pending = 0; continue; }
       if (pending > 0 && w !== 'u') { pending--; continue; }
       if (w === 'u') {
-        if (!st.skip) out += String.fromCharCode((Number(param ?? 0) + 65536) % 65536);
+        if (!st.skip) emit(String.fromCharCode((Number(param ?? 0) + 65536) % 65536));
         pending = st.uc;
       } else if (w === 'uc') st.uc = Math.min(8, Math.max(0, Number(param ?? 1)));
+      else if (w === 'ansicpg') { flush(); cp = RTF_CODE_PAGES[Number(param)] ? Number(param) : 1252; decoder = rtfDecoder(cp); }
       else if (RTF_SKIP.has(w)) st.skip = true;
       else if (st.skip) continue;
-      else if (w === 'par' || w === 'line') out += '\n';
-      else if (RTF_CHAR[w]) out += RTF_CHAR[w];
+      else if (w === 'par' || w === 'line') emit('\n');
+      else if (RTF_CHAR[w]) emit(RTF_CHAR[w]);
     } else if (hex !== undefined) {
       if (pending > 0) { pending--; continue; }
       const h = parseInt(hex, 16);
-      if (!st.skip && h) out += cp1252(h);
+      if (!st.skip && h) bytes.push(h);
     } else if (sym !== undefined) {
       if (sym === '*') { pending = 0; st.skip = true; continue; }
       if (pending > 0) { pending--; continue; }
       if (st.skip) continue;
-      if ('\\{}'.includes(sym)) out += sym;
-      else if (sym === '~') out += ' ';
-      else if (sym === '_') out += '-';
-      else if (sym === '\n' || sym === '\r') out += '\n';
+      if ('\\{}'.includes(sym)) {
+        if (openLead()) { bytes.push(sym.charCodeAt(0)); flush(); }
+        else emit(sym);
+      } else if (sym === '~') emit(' ');
+      else if (sym === '_') emit('-');
+      else if (sym === '\n' || sym === '\r') emit('\n');
     } else if (text !== undefined) {
       const chars = [...text];
       const drop = Math.min(pending, chars.length);
       pending -= drop;
-      if (!st.skip) out += chars.slice(drop).join('');
+      if (st.skip) continue;
+      let rest = chars.slice(drop).join('');
+      if (rest && openLead() && rest.charCodeAt(0) < 0x80) { bytes.push(rest.charCodeAt(0)); flush(); rest = rest.slice(1); }
+      if (rest) emit(rest);
     }
   }
+  flush();
   return out.replace(/\n{2,}/g, '\n').trim();
 }
 

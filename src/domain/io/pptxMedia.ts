@@ -18,11 +18,23 @@ export interface MediaPatch {
   playback?: MediaPlayback;
 }
 
-/** File extension PowerPoint expects for a clip of MIME type `mime`. */
+/** The audio MIME of a container that can hold video (DeckCraft d01e5a1c): a sound in an .mp4 / .mov / .webm / .ogv /
+ * .wmv / .mkv file is written and read back as sound (`.m4a`, `.weba`, `.ogg`, `.wma`, `.mka`), not as a movie. */
+const AUDIO_OF_CONTAINER: Record<string, string> = {
+  'video/mp4': 'audio/mp4', 'video/quicktime': 'audio/mp4', 'video/webm': 'audio/webm', 'video/ogg': 'audio/ogg', 'video/x-ms-wmv': 'audio/x-ms-wma', 'video/x-ms-asf': 'audio/x-ms-wma', 'video/x-matroska': 'audio/x-matroska',
+};
+/** The MIME a clip is stored under: an audio clip in a video container gets that container's audio type. */
+export function clipMime(mime: string, kind: 'video' | 'audio'): string {
+  const base = mime.split(';')[0].trim().toLowerCase();
+  return kind === 'audio' ? AUDIO_OF_CONTAINER[base] ?? (base.startsWith('audio/') ? mime : 'audio/mpeg') : mime || 'video/mp4';
+}
+
+/** File extension PowerPoint expects for a clip of MIME type `mime` (an audio clip never gets a video extension). */
 export function mediaExtension(mime: string, kind: 'video' | 'audio'): string {
+  if (kind === 'audio') mime = clipMime(mime, 'audio');
   const ext: Record<string, string> = {
     'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/x-ms-wmv': 'wmv', 'video/x-msvideo': 'avi', 'video/mpeg': 'mpg', 'video/x-matroska': 'mkv', 'video/ogg': 'ogv',
-    'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/x-ms-wma': 'wma', 'audio/flac': 'flac', 'audio/midi': 'mid', 'audio/aiff': 'aif', 'audio/webm': 'weba',
+    'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/aac': 'aac', 'audio/ogg': 'ogg', 'audio/x-ms-wma': 'wma', 'audio/flac': 'flac', 'audio/midi': 'mid', 'audio/aiff': 'aif', 'audio/webm': 'weba', 'audio/x-matroska': 'mka', 'audio/opus': 'opus',
   };
   return ext[mime.split(';')[0].trim().toLowerCase()] ?? (kind === 'video' ? 'mp4' : 'mp3');
 }

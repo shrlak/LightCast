@@ -287,3 +287,13 @@ export function bulletCss(b: BulletStyle | undefined, lead: number): CSSProperti
   const size = b?.px ?? lead * (b?.scale ?? 1);
   return { fontSize: size, ...(b?.font ? { fontFamily: drawnFamily(b.font) } : {}), ...(b?.color ? { color: b.color } : {}), fontWeight: 400, fontStyle: 'normal', textDecoration: 'none' };
 }
+
+/**
+ * The 글꼴 dialog's 글꼴 색 on 확인 (DeckCraft 78b64ed2 … 25dc8b9d): a colour picked in the dialog is applied; left
+ * untouched, nothing is sent, so every run keeps its own colour exactly as stored (imported theme colours already
+ * resolved to their drawn colour, a colour with transparency, the different colours of a mixed selection), not the
+ * one colour the picker showed.
+ */
+export function fontDialogColor(picked: boolean, color: string): { color?: string } {
+  return picked ? { color } : {};
+}

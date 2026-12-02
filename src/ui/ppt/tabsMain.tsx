@@ -29,7 +29,7 @@ import { seedSmartArt } from './dialogsMore';
 import { PATTERNS, patternPath } from '../../domain/patterns';
 import { SYMBOL_GROUPS } from '../../domain/insertTools';
 import { applyLayout, resetSlide, slideFromLayout, withMaster } from '../../domain/master';
-import { moveSection, removeAllSections, removeSection, removeSectionAndSlides, renameSection } from '../../domain/sections';
+import { moveSection, removeAllSections, removeSection, removeSectionAndSlides, renameSection, slidesPatch } from '../../domain/sections';
 import { shapeCatalog } from '../../engine';
 import { slideTheme } from '../SlideCanvas';
 import { isMetafileName, metafileToBlob } from '../../domain/metafile/image';
@@ -359,7 +359,7 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
           <Small icon={RI.reset} label="다시 설정" title="개체 틀의 위치 · 서식과 이 슬라이드의 배경 · 글꼴 · 전환 설정을 레이아웃대로" disabled={!ed.slide || !ed.canEdit} onClick={() => { if (ed.slide) ed.updateSlide(resetSlide(ed.slide, ed.p?.master?.layouts, ed.p?.master?.elements ?? [])); }} />
           <DropButton icon={RI.section} label="구역" disabled={!ed.slide || !ed.canEdit} render={(close) => {
             const p = ed.p, id = ed.slide?.id;
-            const run = (fn: (slides: import('../../domain/types').Slide[], id: string) => import('../../domain/types').Slide[]) => { if (p && id) ed.updatePres({ slides: fn(p.slides, id), ...(p.arrangementId ? { arrangementId: null } : {}) }); close(); };
+            const run = (fn: (slides: import('../../domain/types').Slide[], id: string) => import('../../domain/types').Slide[]) => { if (p && id) ed.updatePres({ ...slidesPatch(p, fn(p.slides, id)), ...(p.arrangementId ? { arrangementId: null } : {}) }); close(); };
             return (
               <>
                 <MenuItem label="구역 추가" onClick={() => { ed.makeSection(); close(); }} />

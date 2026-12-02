@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=7c5bbeda349105b332b4174e7177c07a95f97796
+DECKCRAFT_SYNCED=e7b67fb029abd56fbf4af1d66af8646c84c36318
 ```
 
-(DeckCraft `origin/main` on 2026-12-01, the merge of its egui UI port onto craft-libs, #2449.)
+(DeckCraft `origin/main` on 2026-12-02, the merge of #1390.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -278,3 +278,73 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `58892b83`, `836dc36b`, `7447c3a8`, `af963475`, `d44cee71`, `fecdb875`, `f67d07f1`); clippy and cargo fmt; the
     DeckCraft v0.20.0 release (`08a36bf6`); nightly packaging, signing and CI (`03365c2d`, `06bb0be9`, `d3fce58f`,
     `05874efd`, `b6dd921b`, `39ab63b8`, `04037f47`, `51da74cb`, `cc4245a8`, `274ec864`, `62b8306b`, `a31d74c5`).
+- `7c5bbed..e7b67fb` (88 non-merge commits, many from October–November branches merged on 2026-11-28 to 2026-12-02),
+  v1.4.0. Ported by behaviour, redesigned for LightCast:
+  - Ported, sections and custom shows: accepting a compared slide puts an inserted slide in the section it lands in and
+    drops an accepted deletion from every custom show (`80cc9b65`: `accept`, `acceptPatch`, `acceptAllPatch` in
+    `domain/compare.ts`, `sectionAt` in `domain/sections.ts`, used by `reviewPanes.tsx`); 구역 및 슬라이드 제거 prunes its
+    slides from custom shows (`432db38d`: `pruneCustomShows`, `slidesPatch`), and so do ordinary slide deletion
+    (`deleteSlides` in `domain/slideEditing.ts`, before it left dangling ids) and removing hidden slides in 문서 검사.
+    슬라이드 다시 사용 keeps each reused slide's internal links (`55037911`, LightCast's form of the problem: there are no
+    tags parts, but connector ends, animation targets and triggers and comments pointed at the source's old ids;
+    `cloneSlideObjects` in `domain/editOps.ts`).
+  - Ported, connectors (`ffcb3fe6`, `6cf52800`, `39d8c5d7`, `f0c4bd6e`): with no site, each end takes the site facing the
+    other shape along the line between the box centres, a tie goes to the lower site index, and with one site given the
+    other end is the site closest to it (`connectorSites`, `shapeSites` in `domain/editOps.ts`; `routeConnectors` keeps
+    valid stored sites and places the ends itself). The engine's `shape.connect` ignored `fromSite` / `toSite` (no
+    camelCase on `ConnectReq` in `freecast-engine/src/merge.rs`): fixed, with snake_case aliases, and tested.
+    Formatting set on an empty shape survives typed text (`ffcb3fe6`'s second half, taken back out by `996d67c1`): already
+    in LightCast, test added.
+  - Ported, tables (engine, wasm rebuilt): 열 삽입 makes the new column as wide as its neighbour, leaves the other widths
+    alone and grows the table (also past the slide edge); 열 삭제 narrows the table by that column (`76c05c12`, `d3161f6b`,
+    `54a9f741`, `555e12c1`, `41063f36`: `column_templates` / `edit` in `freecast-engine/src/table.rs`,
+    `widthAfterColumnEdit` in `domain/tableBorders.ts`, used by `tabsContext.tsx`); the new column copies the neighbour's
+    cell formatting, not its text, a covered neighbour resolving to its merge anchor across and down (`f0c202dc`,
+    `c86eee03`, `f65e481c`); a `keepWidth` that is not a bool is refused (`63d1d2e5`). Already in LightCast (tests added):
+    resizes past the table are refused (`4ca6a795`, `setTrackSize`), merges grow only when the new column lands inside
+    them (`522f097f`, `8b6fdce1`, vendored `model/src/table.rs` already matches), one undo step per insert (`6d04a70c`).
+  - Ported, spelling (`freecast-engine/src/spell.rs`, LightCast's copy of DeckCraft's Hunspell-style checker):
+    `e79e6538`, `77cc922b`, `74f6e2c9`, `4bc331c4`, `d163b84e`, `6921db0f`, `62e00839` (COMPOUNDPERMITFLAG, compound parts
+    taking flags from affixes, ONLYINCOMPOUND affixes, affixes that need another, a prefix completing a suffix, the
+    compound-end exclusion only for the plain compound flag), with DeckCraft's tests.
+  - Ported, text and colours: 글꼴 dialog OK with 글꼴 색 untouched keeps every run's stored colour, alpha included
+    (`25dc8b9d`: `fontDialogColor` in `domain/textFormat.ts`, `colorPicked` in `FontDialog`); a colour transform with a
+    non-integer value is skipped, not zeroed (`0bce1064`: `colorOf` in `io/drawingml.ts`); symbol-font bullets, inherited
+    ones included, and `<a:sym>` / symbol-font runs draw their symbol, not a literal or private-use character (`6cee207f`,
+    `29296c87`, `77d0ad61`, `f3de3f71`: new `domain/symbolFont.ts`, `bulletOf` / `readRun` in `drawingml.ts`,
+    `bulletStyle` in `io/pptImport.ts`). Paste: LightCast objects on the clipboard paste as objects while a text box is
+    being edited (`93caf4d2`: `pastesAsObjects` in `domain/clipboard.ts`, `onPasteObjects` on `RichTextEditor`,
+    `pasteObjectsWhileTyping` in `CanvasEditor`); pasting into the notes while editing them already worked (`0d190bc0`,
+    test added).
+  - Not applicable, text: the 글꼴 dialog's preset / system bases, inv / comp / gray, transform order and 256-mod cap
+    (`78b64ed2`, `aa0afa14`, `37ac38ca`, `36bf5591`, `d379334e`, `c3aab3ac`, `2427c605`: LightCast resolves imported
+    colours to hex when reading, so there is no colour structure to keep); automation commands refused with none of their
+    keys (`a1217166`, `d542b35b`, `90e44a61`, `456cecdc`: no command layer).
+  - Ported, import / export: 개요에서 슬라이드 reads UTF-16 LE / BE by BOM and drops the UTF-8 BOM (`e1ce3b95`:
+    `decodeText` in `io/sourceText.ts`, `OutlineDialog` now reads bytes); RTF `\'hh` bytes are decoded in the
+    `\ansicpg` code page, including double-byte 949 / 932 / 936 / 950 (`ca1cc70a`: `rtfToText` in `io/songFormats.ts`;
+    LightCast has no RTF outline import, so this is the ProPresenter reader); sound in a video container stays sound in
+    PPTX both ways (`d01e5a1c`, `4f959912`, `cf7d35c9`: `clipMime` / `mediaExtension` in `io/pptxMedia.ts`,
+    `mediaKindOf` in `io/pptxDeck.ts`); a singly flipped `.ppt` shape's stored angle is mirrored back (`e00af8ee`:
+    `visualRotation` in `io/pptBinary.ts`; the `pptImportDeep` fixture now stores 330° for a 30° flipped shape); an OLE
+    object without its own picture falls back to its VML preview, found by `o:spid` through conditional comments
+    (`348014c7`, `8f82023a`, `3e8da178`, `d0fd5d8d`: `stripVmlConditionals`, `vmlPreviewRels` in `io/oleObjects.ts`).
+    Already in LightCast: save / export names and formats it cannot write (`fce2a88d`, `f9a328a1`, `488aca4e`,
+    `e8c207e6`, `0da7712a`: the extension always follows the chosen format, `safeFileName`, test added). Not applicable:
+    empty presentation text styles kept on save (`237718c8`: LightCast's exporter writes its own defaults and resolves
+    inherited styles on import).
+  - Ported, rendering: path gradients read and write `path="rect" / "shape"`, `fillToRect`, `a:tileRect` and `flip`
+    (new `SlideElement` fields `gradientPath`, `gradientFocus`, `gradientTile`, `gradientFlip`; `gradientTilingOf` in
+    `drawingml.ts`, `fillXml` in `io/shapeXml.ts`); circles end on the circle around the tile with the focus in the shape
+    box, rect paths draw X-shaped contours, and tiles repeat (mirrored for flips) only on an axis the tile does not span
+    (`0aaadb29`, `926b7a86`, `e187f1d2`, `5af8de0a`: new `domain/gradientTile.ts`, `ui/PathGradientPaint.tsx`). Left: a
+    `shape` path is still drawn as a circle, `tileRect` on linear gradients, the tile in 도형 서식. Not applicable:
+    raster detail in narrow tiles (`b78f16a1`, `0c79f0dd`: LightCast draws vector SVG), docs (`b4294d8f`).
+  - Ported, slide show: a transition's clock starts on the frame after its first is drawn, and a hidden show window ends
+    a transition counted from the key press (`5c179822`, `877e6db6`: new `domain/transitionClock.ts`,
+    `useTransitionProgress` in `ui/ShowEffects.tsx`, used by `FxTransition` and `MorphTransition`).
+  - Not applicable: accessibility checker findings (`2ee3785c`, `eec73f33`, `43815b28`: removed on purpose); Symphonia
+    decode caps (`0540fe22`, `4ab850e2`: LightCast plays media in the browser); RPM packaging (`767221ca`, `e779415c`,
+    `8a9159a4`, `f41ae047`); MCP schema (`75f79812`); Rust import tidy-up (`0666ef99`); docs (`5529c695`, `d403e047`,
+    `1da4e334`, `11362ac7`, `b697455e`). Tests: `tests/deckcraftSync8{Model,Table,Text,Io,Render}.test.ts` and the new
+    Rust tests in `freecast-engine`.

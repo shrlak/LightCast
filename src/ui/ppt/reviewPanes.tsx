@@ -2,7 +2,7 @@
 // review.replaceWord, format.language / languageAll).
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Presentation, Slide } from '../../domain/types';
-import { accept, acceptAll, compare, type Revision } from '../../domain/compare';
+import { acceptAllPatch, acceptPatch, compare, type Revision } from '../../domain/compare';
 import { importPptx } from '../../domain/io/pptxImport';
 import { parseOdp, odpSlideText as odpText } from '../../domain/io/odp';
 import { importPpt } from '../../domain/io/pptImport';
@@ -126,7 +126,7 @@ export function pendingRevisions(p: Presentation | null): Revision[] {
 }
 /** Accept every waiting revision (DeckCraft review.accept {all}: the deck's last slide is never deleted). */
 export function acceptAllRevisions(ed: Ed) {
-  if (ed.p) ed.updatePres({ slides: acceptAll(ed.p.slides, pendingRevisions(ed.p)) });
+  if (ed.p) ed.updatePres(acceptAllPatch(ed.p, pendingRevisions(ed.p)));
 }
 export function rejectRevisions(ids: string[]) {
   if (compareState) setCompare({ ...compareState, rejected: new Set([...compareState.rejected, ...ids]) });
@@ -194,7 +194,7 @@ export function RevisionsPane({ ed }: { ed: Ed }) {
             {revs.map((r) => (
               <div key={r.id} className="rev-row" onClick={() => go(r)}>
                 <span className="grow">{r.label}</span>
-                <button type="button" title="적용" disabled={!ed.canEdit} onClick={(e) => { e.stopPropagation(); if (p) ed.updatePres({ slides: accept(p.slides, r) }); }}>✓</button>
+                <button type="button" title="적용" disabled={!ed.canEdit} onClick={(e) => { e.stopPropagation(); if (p) ed.updatePres(acceptPatch(p, r)); }}>✓</button>
                 <button type="button" title="거부" onClick={(e) => { e.stopPropagation(); rejectRevisions([r.id]); }}>✕</button>
               </div>
             ))}

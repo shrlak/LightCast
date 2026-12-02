@@ -8,7 +8,7 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ClipboardEvent as RClipboardEvent, type FormEvent, type KeyboardEvent as RKeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import type { ListStyle, SlideElement, TextRun } from '../domain/types';
 import { insertLines, normalizeRuns, sliceLines, withBoxFormat, type RunFormat } from '../domain/richText';
-import { CLIP_TYPE, pastedLines, runsHtml } from '../domain/clipboard';
+import { CLIP_TYPE, pastedLines, pastesAsObjects, runsHtml } from '../domain/clipboard';
 import { formatSpan, stepFontSize } from '../domain/textFormat';
 import { applyFormat, armedPainter, finishPainter, heldFormat, holdFormat, runFormatOf, textPart, type Painted } from '../domain/formatPainter';
 import { runStyle } from './runStyle';
@@ -327,10 +327,12 @@ interface Props {
   onTabLevel?: (lines: TextRun[][], first: number, last: number, back: boolean) => boolean;
   /** Each paragraph's left indent (canvas px), so a list level shows while it is typed in. */
   indents?: number[];
+  /** Ctrl+V with objects copied in LightCast on the clipboard: typing ends and they paste as objects (see pastesAsObjects). */
+  onPasteObjects?: (data: DataTransfer) => void;
 }
 
 /** The editable text box. Mounted for one typing session. */
-export function RichTextEditor({ lines, base, style, onChange, onDone, plain, lang, noProof, start, standby, control, onAutoList, painter, softBreaks, onTabLevel, indents }: Props) {
+export function RichTextEditor({ lines, base, style, onChange, onDone, plain, lang, noProof, start, standby, control, onAutoList, painter, softBreaks, onTabLevel, indents, onPasteObjects }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const sel = useRef<[number, number]>([0, 0]);
   const latest = useRef({ onChange, onDone, base, onAutoList, painter, onTabLevel });
@@ -716,6 +718,7 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
         e.preventDefault();
         e.stopPropagation();
         const data = e.clipboardData;
+        if (onPasteObjects && pastesAsObjects(data.getData('text/html'), data.getData(CLIP_TYPE))) { onPasteObjects(data); return; }
         const text = data.getData('text/plain').replace(/\r\n?/g, '\n');
         // The slide's own text keeps one style per line: plain text only. Elsewhere the formatting comes
         // along (LightCast's own runs exactly, PowerPoint / Word / web text as it was); Ctrl+Shift+V

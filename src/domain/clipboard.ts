@@ -343,6 +343,16 @@ export function runsHtml(lines: TextRun[][], align?: HAlign): string {
   return `<meta charset="utf-8"><div ${RUNS_ATTR}="${payload}">${body}</div>`;
 }
 
+/**
+ * Ctrl+V while text is being typed in a box on the slide (DeckCraft 93caf4d2, 0d190bc0): objects copied in LightCast
+ * (not characters copied out of a text box) paste as objects, the caret leaving the box, as in PowerPoint. Copied
+ * characters, other programs' text and anything pasted into the slide notes stay text.
+ */
+export function pastesAsObjects(html: string | null | undefined, custom: string | null | undefined, into: 'slide' | 'notes' = 'slide'): boolean {
+  if (into === 'notes' || html?.includes(RUNS_ATTR)) return false;
+  return !!(decodePayload(custom) ?? payloadFromHtml(html));
+}
+
 /** Pasted HTML → formatted lines: LightCast's own copied runs exactly, a LightCast text object's text, else the HTML's formatting. */
 export function pastedLines(html: string | null | undefined, custom?: string | null): TextRun[][] | null {
   if (html?.includes(RUNS_ATTR)) {

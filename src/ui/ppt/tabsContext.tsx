@@ -27,7 +27,7 @@ import { shapeToPath, smoothCorners, warpCatalog, warpGuides } from '../../engin
 import { WARP_LABEL, polyD, warpPreset } from '../../domain/textWarp';
 import { smartArtOwner } from '../../domain/smartArt';
 import { aspectLocked, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
-import { applyBorders, CELL_MARGINS, editCells, setTrackSize, trackSizes, type BorderMode } from '../../domain/tableBorders';
+import { applyBorders, CELL_MARGINS, editCells, setTrackSize, trackSizes, widthAfterColumnEdit, type BorderMode } from '../../domain/tableBorders';
 import type { CellBorder, TableCell } from '../../engine';
 import { layoutTable } from '../../engine';
 
@@ -475,7 +475,9 @@ export function TableLayoutTab({ ed }: { ed: Ed }) {
   const { r, c, r1, c1 } = ed.cell;
   const act = (a: TableAction) => {
     const next = editTable(t, a, Math.min(r, r1), Math.min(c, c1), Math.max(r, r1), Math.max(c, c1));
-    if (next) ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, table: next } : e)));
+    // A column inserted or deleted widens or narrows the table by its width; the other columns stay.
+    const w = a === 'insertColLeft' || a === 'insertColRight' || a === 'deleteCol' ? (next ? widthAfterColumnEdit(t, next, el.w) : el.w) : el.w;
+    if (next) ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, w, table: next } : e)));
     if (a === 'merge' || a === 'deleteRow' || a === 'deleteCol') ed.setCell({ r: Math.min(r, r1), c: Math.min(c, c1), r1: Math.min(r, r1), c1: Math.min(c, c1) });
   };
   const setT = (table: TableData, patch: Partial<SlideElement> = {}) => ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, ...patch, table } : e)));

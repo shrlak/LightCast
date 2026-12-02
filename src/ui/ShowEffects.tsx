@@ -5,6 +5,7 @@ import type { Slide, SlideElement } from '../domain/types';
 import { CANVAS_H, CANVAS_W } from '../domain/canvas';
 import { buildStates, byParagraph, type LiveBuild } from '../domain/animations';
 import { transitionFrame, type AnimState, type TransitionLayer } from '../engine';
+import { transitionClock } from '../domain/transitionClock';
 
 type Pt = [number, number];
 
@@ -49,22 +50,51 @@ export function layerStyle(l: TransitionLayer): { outer: CSSProperties; inner: C
   };
 }
 
-/** Plays one engine transition from `oldBody` to `newBody`, then calls `onDone`. */
-export function FxTransition({ kind, option, duration, oldBody, newBody, onDone }: { kind: string; option: string; duration: number; oldBody: ReactNode; newBody: ReactNode; onDone: () => void }) {
+/**
+ * How far a slide transition of `duration` ms has come (0–1), then `onDone` once. The clock starts on
+ * the frame after the first one, so a slow first render does not use up the transition; a hidden show
+ * window (no animation frames) ends it counted from the key press, so the show never stalls (DeckCraft
+ * 5c179822, 877e6db6; see transitionClock). `restart` changes start it again.
+ */
+export function useTransitionProgress(duration: number, onDone: () => void, restart: string = ''): number {
   const [t, setT] = useState(0);
   const done = useRef(onDone); done.current = onDone;
   useEffect(() => {
-    const start = performance.now();
-    let raf = 0;
+    const clock = transitionClock(performance.now(), duration);
+    let raf = 0, finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(raf);
+      setT(1);
+      done.current();
+    };
     const tick = () => {
-      const p = Math.min(1, (performance.now() - start) / Math.max(1, duration));
+      if (finished) return;
+      const p = clock.progress(performance.now());
       setT(p);
       if (p < 1) raf = requestAnimationFrame(tick);
-      else done.current();
+      else finish();
     };
+    const hidden = () => typeof document !== 'undefined' && document.hidden;
+    // A hidden window runs no animation frames: expire from the key press instead.
+    const check = () => { if (hidden() && clock.expired(performance.now())) finish(); };
+    const timer = setTimeout(check, clock.duration);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', check);
     raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [kind, option, duration]);
+    return () => {
+      finished = true;
+      cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', check);
+    };
+  }, [duration, restart]);
+  return t;
+}
+
+/** Plays one engine transition from `oldBody` to `newBody`, then calls `onDone`. */
+export function FxTransition({ kind, option, duration, oldBody, newBody, onDone }: { kind: string; option: string; duration: number; oldBody: ReactNode; newBody: ReactNode; onDone: () => void }) {
+  const t = useTransitionProgress(duration, onDone, `${kind}|${option}`);
   const layers = transitionFrame(kind, option, t) ?? [
     // Engine unavailable: a plain cross-fade.
     { source: 'Old', src: [0, 0, 1, 1], quad: [[0, 0], [1, 0], [1, 1], [0, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], alpha: 1 - t, fade: [1, 1, 1, 1] } as TransitionLayer,

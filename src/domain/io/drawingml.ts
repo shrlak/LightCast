@@ -15,6 +15,7 @@ import { pictureColorOf } from '../pictureColor';
 import { BEVELS, CAMERAS } from '../shapeEffects';
 import { LIGHTINGS, LIGHT_DIRS, MATERIALS, patch3d } from '../shape3d';
 import { shrinkBulletPicture } from '../pictureBullet';
+import { isSymbolFont, symbolBullet, symbolText } from '../symbolFont';
 import { metafileToBlob } from '../metafile/image';
 
 export const EMU_PER_PX = 6350;
@@ -92,6 +93,8 @@ function fromHsl(h: number, s: number, l: number): [number, number, number] {
 const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const fromLinear = (c: number) => { c = clamp01(c); return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055; };
 
+/** Colour transforms without a value. */
+const VALUELESS = new Set(['comp', 'inv', 'gray']);
 /** A colour element (srgbClr, schemeClr, …) with its modifiers (lumMod, tint, alpha …). */
 export function colorOf(node: MNode | null | undefined, theme: DmlTheme, ph?: string): { hex: string; alpha: number } | null {
   if (!node) return null;
@@ -107,6 +110,9 @@ export function colorOf(node: MNode | null | undefined, theme: DmlTheme, ph?: st
   let rgb = rgbOf(hex);
   let alpha = 1;
   for (const m of node.children) {
+    // A transform that takes a value is skipped, not zeroed, when its value is not an integer (lumMod="50.5", "",
+    // "abc"): DeckCraft 0bce1064. comp, inv and gray take none.
+    if (!VALUELESS.has(local(m)) && !/^[+-]?\d+$/.test((m.attrs.val ?? '').trim())) continue;
     const v = Number(m.attrs.val) / 1e5;
     switch (local(m)) {
       case 'lumMod': case 'lumOff': {
@@ -186,13 +192,17 @@ function resolveFace(face: string | undefined, theme: DmlTheme, which: 'minor' |
 /** `shadow`: the run's text has an outer shadow (a:effectLst/a:outerShdw), its own or inherited. */
 type Run = TextRun & { fontFamily?: string; shadow?: boolean };
 
-function readRun(r: MNode, text: string, base: MNode | null, d: TextDefaults, theme: DmlTheme, scale: number, ctx?: DmlContext): Run {
+function readRun(r: MNode, chars: string, base: MNode | null, d: TextDefaults, theme: DmlTheme, scale: number, ctx?: DmlContext): Run {
   const rPr = child(r, 'rPr');
   const attr = (k: string) => rPr?.attrs[k] ?? base?.attrs[k];
   const sz = attr('sz');
-  const ea = hasEastAsian(text);
   // A typeface per script (a:latin, a:ea, a:cs): the run's own, else its paragraph style's, else the theme's.
   const typeface = (script: string) => (child(rPr, script) ?? child(base, script))?.attrs.typeface || undefined;
+  // Private-use symbol codes (U+F0E8) of the run's symbol font (a:sym typeface="Wingdings", else a symbol a:latin)
+  // are drawn as their Unicode look-alikes (➔), not as empty boxes (DeckCraft 29296c87).
+  const latinSym = typeface('latin');
+  const text = symbolText(chars, typeface('sym') ?? (latinSym && isSymbolFont(latinSym) ? latinSym : undefined));
+  const ea = hasEastAsian(text);
   const latinFace = resolveFace(typeface('latin'), theme, d.font, false);
   const eaFace = resolveFace(typeface('ea'), theme, d.font, true) ?? latinFace;
   const csFace = typeface('cs') ? resolveFace(typeface('cs'), theme, d.font, false) : undefined;
@@ -253,9 +263,16 @@ function bulletOf(pPr: MNode | null, bulletPicture?: (rId: string) => string | u
   if (auto) return { list: AUTONUM[auto] ?? 'number' };
   const blipRid = path(pPr, 'buBlip', 'blip')?.attrs['r:embed'];
   if (child(pPr, 'buBlip')) { const picture = blipRid ? bulletPicture?.(blipRid) : undefined; return picture ? { list: 'picture', picture } : { list: 'bullet' }; }
-  const ch = child(pPr, 'buChar')?.attrs.char;
-  if (ch === undefined) return {};
-  return { list: /[–—−-]/.test(ch) ? 'dash' : /[□q]/.test(ch) ? 'box' : /[◆♦v]/.test(ch) ? 'diamond' : /[★☆«]/.test(ch) ? 'star' : /[○◦o]/.test(ch) ? 'circle' : /[■▪§n]/.test(ch) ? 'square' : /[✓ü]/.test(ch) ? 'check' : /[➢Ø→➔]/.test(ch) ? 'arrow' : 'bullet' };
+  const raw = child(pPr, 'buChar')?.attrs.char;
+  if (raw === undefined) return {};
+  // A symbol-font bullet (its own a:buFont or one inherited from the list style: Wingdings, Symbol, Monotype Sorts),
+  // or a private-use symbol code, is the shape that font draws there, not the letter (DeckCraft 6cee207f).
+  const face = child(pPr, 'buFont')?.attrs.typeface;
+  // A real Unicode character (• ★ –) above the 8-bit codes is drawn as itself.
+  const code = raw.codePointAt(0) ?? 0;
+  const symbolCode = code < 0x100 || (code >= 0xf000 && code <= 0xf0ff);
+  const ch = face && isSymbolFont(face) && symbolCode ? symbolBullet(raw, face) : code >= 0xf000 && code <= 0xf0ff ? symbolBullet(raw) : raw;
+  return { list: /[–—−-]/.test(ch) ? 'dash' : /[□❑q]/.test(ch) ? 'box' : /[◆♦❖v]/.test(ch) ? 'diamond' : /[★☆«]/.test(ch) ? 'star' : /[○◦o]/.test(ch) ? 'circle' : /[■▪§n]/.test(ch) ? 'square' : /[✓ü]/.test(ch) ? 'check' : /[➢Ø→➔⇨]/.test(ch) ? 'arrow' : 'bullet' };
 }
 
 function readParagraphs(txBody: MNode, d: TextDefaults, theme: DmlTheme, ctx?: DmlContext, lst?: MNode | null): Para[] {
@@ -451,6 +468,30 @@ function fillSource(spPr: MNode | null, style: MNode | null, ctx: DmlContext): {
   return ph ? { node: solidOf(ph) } : null;
 }
 
+/**
+ * A gradFill's path kind, focus rectangle, tile rectangle (a:tileRect) and tile flip (DeckCraft 0aaadb29, 926b7a86):
+ * the tile moves the edges the gradient ends on, and a tile smaller than the shape repeats, mirrored along `flip`.
+ */
+function gradientTilingOf(node: MNode, pathFill: MNode | null, ftr: MNode | null): Partial<SlideElement> {
+  const out: Partial<SlideElement> = {};
+  const frac = (n: MNode | null, k: string) => { const v = Number(n?.attrs[k] ?? 0) / 100000; return Number.isFinite(v) ? Math.round(v * 100000) / 100000 : 0; };
+  const kind = pathFill?.attrs.path;
+  if (kind === 'rect' || kind === 'shape') out.gradientPath = kind;
+  if (pathFill && ftr) {
+    const f: [number, number, number, number] = [frac(ftr, 'l'), frac(ftr, 't'), frac(ftr, 'r'), frac(ftr, 'b')];
+    // A focus that is a point is all gradientCenter says.
+    if (Math.abs(f[0] + f[2] - 1) > 1e-6 || Math.abs(f[1] + f[3] - 1) > 1e-6) out.gradientFocus = f;
+  }
+  const tr = child(node, 'tileRect');
+  if (tr) {
+    const t: [number, number, number, number] = [frac(tr, 'l'), frac(tr, 't'), frac(tr, 'r'), frac(tr, 'b')];
+    if (t.some((v) => v !== 0)) out.gradientTile = t;
+  }
+  const flip = node.attrs.flip;
+  if (flip === 'x' || flip === 'y' || flip === 'xy') out.gradientFlip = flip;
+  return out;
+}
+
 /** A fill element (solidFill, gradFill, blipFill, pattFill) → the object's fill fields. */
 export function fillFromNode(node: MNode, ph: string | undefined, ctx: DmlContext): Partial<SlideElement> {
   const t = ctx.theme;
@@ -470,7 +511,8 @@ export function fillFromNode(node: MNode, ph: string | undefined, ctx: DmlContex
       const ftr = child(pathFill, 'fillToRect');
       const inset = (k: string) => Number(ftr?.attrs[k] ?? 0) / 100000;
       const center: [number, number] | undefined = pathFill ? [Math.round(((inset('l') + 1 - inset('r')) / 2) * 1000) / 1000, Math.round(((inset('t') + 1 - inset('b')) / 2) * 1000) / 1000] : undefined;
-      return { fill: stops[0], gradient: [stops[0], stops[stops.length - 1]], gradientAngle: Number(lin?.attrs.ang ?? 0) / 60000, ...(scaled !== undefined ? { gradientScaled: scaled } : {}), ...(pathFill ? { gradientType: 'radial' as const } : {}), ...(center ? { gradientCenter: center } : {}), ...(rich ? { gradientStops: gs.map((g) => ({ pos: Math.round(g.pos * 10) / 10, color: g.c!.hex, ...(g.c!.alpha < 1 ? { transparency: Math.round((1 - g.c!.alpha) * 1000) / 1000 } : {}) })) } : {}) };
+      const tiling = gradientTilingOf(node, pathFill, ftr);
+      return { ...tiling, fill: stops[0], gradient: [stops[0], stops[stops.length - 1]], gradientAngle: Number(lin?.attrs.ang ?? 0) / 60000, ...(scaled !== undefined ? { gradientScaled: scaled } : {}), ...(pathFill ? { gradientType: 'radial' as const } : {}), ...(center ? { gradientCenter: center } : {}), ...(rich ? { gradientStops: gs.map((g) => ({ pos: Math.round(g.pos * 10) / 10, color: g.c!.hex, ...(g.c!.alpha < 1 ? { transparency: Math.round((1 - g.c!.alpha) * 1000) / 1000 } : {}) })) } : {}) };
     }
     case 'blipFill': {
       const blip = child(node, 'blip');

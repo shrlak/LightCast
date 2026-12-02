@@ -403,6 +403,14 @@ export interface SlideElement {
   gradientScaled?: boolean;
   /** Imported path gradient focus (0–1 of the box, from fillToRect); unset = the middle. */
   gradientCenter?: [number, number];
+  /** Imported path gradient kind (a:path@path): rect (X-shaped contours) or shape (follows the outline); unset = circle. */
+  gradientPath?: 'rect' | 'shape';
+  /** Imported path gradient focus rectangle (fillToRect insets l, t, r, b as 0–1 of the box) when it is not a point. */
+  gradientFocus?: [number, number, number, number];
+  /** Imported gradient tile rectangle (a:tileRect insets l, t, r, b as fractions of the box, may be negative). */
+  gradientTile?: [number, number, number, number];
+  /** Imported gradFill@flip: how alternate tiles of a tiled gradient are mirrored. */
+  gradientFlip?: 'x' | 'y' | 'xy';
   /** Shape Fill › Picture: a media id; the picture fills the outline (cropped to fit). */
   fillImage?: string;
   /** Shape Fill › Pattern: one of PATTERNS, foreground over background colour. */
