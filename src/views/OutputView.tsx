@@ -14,6 +14,7 @@ import { AllSlidesGrid, PointerSurface, ShowContextMenu, ShowHelp, ShowToolbar, 
 import { loadLibrary } from '../domain/persistence';
 import { showPages } from '../domain/live';
 import { arrowHidden, type ScreenAction } from '../domain/showScreen';
+import { ShowWheel, wheelActions } from '../domain/showWheel';
 
 /**
  * Audience output: the slide show screen, as PowerPoint's. Open it on the projector screen and press F for fullscreen.
@@ -109,12 +110,13 @@ export function OutputView() {
       if (!latest.current?.slide) return;
       ch.post({ type: 'show', action: { kind: latest.current.ended ? 'end' : 'next' } });
     };
-    // The mouse wheel: down is the next slide, up the previous one (Ctrl or ⌘ + wheel zooms the slide, PointerSurface).
-    let wheelAt = 0;
+    // The mouse wheel: down is the next step, up the previous one (Ctrl or ⌘ + wheel zooms the slide, PointerSurface).
+    // Every notch of a mouse wheel counts, however fast; a trackpad's scrolling keeps a cooldown (domain/showWheel).
+    const wheel = new ShowWheel();
     const onWheel = (e: WheelEvent) => {
-      if (e.ctrlKey || e.metaKey || (e.target as Element | null)?.closest?.('.show-all, .show-menu, .show-help-back') || !latest.current?.slide || Date.now() - wheelAt < 250 || !e.deltaY) return;
-      wheelAt = Date.now();
-      ch.post({ type: 'show', action: { kind: e.deltaY > 0 ? (latest.current.ended ? 'end' : 'next') : 'prev' } });
+      if (e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element | null)?.closest?.('.show-all, .show-menu, .show-help-back') || !latest.current?.slide) return;
+      const steps = wheel.take({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, wheelDeltaY: (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY }, Date.now());
+      for (const kind of wheelActions(steps, !!latest.current.ended)) ch.post({ type: 'show', action: { kind } });
     };
     // Pointing at an object: its ScreenTip, and its Mouse Over action once as the pointer enters it.
     let hovered: string | null = null;
