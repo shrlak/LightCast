@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=e7b67fb029abd56fbf4af1d66af8646c84c36318
+DECKCRAFT_SYNCED=c405f4005f61c3f914d9abedd8eb870f5de6a92c
 ```
 
-(DeckCraft `origin/main` on 2026-12-02, the merge of #1390.)
+(DeckCraft `origin/main` on 2026-12-04, `c405f400`, #2534.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -348,3 +348,19 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `8a9159a4`, `f41ae047`); MCP schema (`75f79812`); Rust import tidy-up (`0666ef99`); docs (`5529c695`, `d403e047`,
     `1da4e334`, `11362ac7`, `b697455e`). Tests: `tests/deckcraftSync8{Model,Table,Text,Io,Render}.test.ts` and the new
     Rust tests in `freecast-engine`.
+- `e7b67fb..c405f40` (3 commits, 2026-12-02 to 2026-12-03), v1.4.1:
+  - Ported: each mouse-wheel notch moves the slide show, without the trackpad cooldown (`076a95b7`, #1724): new
+    `domain/showWheel.ts` (`wheelNotches` tells a notched wheel — `wheelDeltaY` ±120, lines, pages — from continuous
+    scrolling; `ShowWheel` adds up fractional notches, drops the leftover on a change of direction, caps one event at
+    10 notches and keeps the 250 ms cooldown for trackpads only; `wheelActions` applies notches in arrival order, so
+    forward on the end screen ends the show and back resumes the last slide), used by the projector window
+    (`views/OutputView.tsx`). LightCast's wheel stays PowerPoint's Page Down / Page Up (an animation build is a step),
+    so DeckCraft's clamping of a multi-notch event to the last slide and its looping-show wrap are left to the
+    console's `live/next`. Tests: `tests/deckcraftSync9.test.ts`.
+  - Already in LightCast: standalone `.emf` / `.wmf` files insert as pictures (`c405f400`, #2392): every picture
+    chooser accepts `.wmf,.emf` and `pictureBlob` finds a metafile by name, MIME type or bytes (an empty or
+    `application/octet-stream` type included) and draws it through `src/domain/metafile/`; tests added for the real
+    LibreOffice EMF / WMF fixtures given with the MIME types browsers report.
+  - Skipped: `75c29c27` (DeckCraft's PPT many-runs import test compares two sizes instead of a 20 s limit; tests only,
+    and LightCast has no wall-clock PPT import test — the 20 s limit in `tests/metafile.test.ts` is a fuzz guard for
+    the metafile reader, not an import timing).
