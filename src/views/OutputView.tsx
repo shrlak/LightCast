@@ -15,6 +15,7 @@ import { loadLibrary } from '../domain/persistence';
 import { showPages } from '../domain/live';
 import { arrowHidden, type ScreenAction } from '../domain/showScreen';
 import { ShowWheel, wheelActions } from '../domain/showWheel';
+import { transitionPlaying } from '../domain/showTransition';
 
 /**
  * Audience output: the slide show screen, as PowerPoint's. Open it on the projector screen and press F for fullscreen.
@@ -116,7 +117,10 @@ export function OutputView() {
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || (e.target as Element | null)?.closest?.('.show-all, .show-menu, .show-help-back') || !latest.current?.slide) return;
       const steps = wheel.take({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, wheelDeltaY: (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY }, Date.now());
-      for (const kind of wheelActions(steps, !!latest.current.ended)) ch.post({ type: 'show', action: { kind } });
+      let kinds = wheelActions(steps, !!latest.current.ended);
+      // Forward notches while the slide's transition plays only finish it, however many there are (DeckCraft 4dbcf0e6).
+      if (kinds[0] === 'next' && transitionPlaying(latest.current, Date.now())) kinds = ['next'];
+      for (const kind of kinds) ch.post({ type: 'show', action: { kind } });
     };
     // Pointing at an object: its ScreenTip, and its Mouse Over action once as the pointer enters it.
     let hovered: string | null = null;

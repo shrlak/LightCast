@@ -54,7 +54,11 @@ export function fillXml(el: SlideElement, blipId?: string): string | null {
   const alpha = 1 - Math.max(0, Math.min(1, el.fillTransparency ?? 0));
   if (el.fillImage && blipId) {
     const mod = alpha < 1 ? `<a:alphaModFix amt="${Math.round(alpha * 100000)}"/>` : '';
-    return `<a:blipFill><a:blip r:embed="${blipId}">${mod}</a:blip><a:stretch><a:fillRect/></a:stretch></a:blipFill>`;
+    // A stretch rectangle (a group's picture across its members, DeckCraft #1798) is written back as fillRect insets.
+    const pct = (v: number) => Math.round(v * 100000);
+    const r = el.fillImageRect;
+    const rect = r ? `<a:fillRect l="${pct(r[0])}" t="${pct(r[1])}" r="${pct(r[2])}" b="${pct(r[3])}"/>` : '<a:fillRect/>';
+    return `<a:blipFill><a:blip r:embed="${blipId}">${mod}</a:blip><a:stretch>${rect}</a:stretch></a:blipFill>`;
   }
   const stops = el.gradientStops && el.gradientStops.length >= 2 ? el.gradientStops : el.gradient ? [{ pos: 0, color: el.gradient[0], transparency: 0 }, { pos: 100, color: el.gradient[1], transparency: 0 }] : null;
   if (stops) {

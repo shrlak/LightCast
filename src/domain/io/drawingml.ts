@@ -519,7 +519,13 @@ export function fillFromNode(node: MNode, ph: string | undefined, ctx: DmlContex
       const media = blip && ctx.media?.(blip.attrs['r:embed'] ?? '');
       if (!media) return {};
       const keep = Number(child(blip, 'alphaModFix')?.attrs.amt ?? 100000) / 100000;
-      return { fillImage: media, ...(keep < 1 ? { fillTransparency: Math.round((1 - keep) * 1000) / 1000 } : {}) };
+      const rect = path(node, 'stretch', 'fillRect');
+      const inset = (k: string) => { const v = Number(rect?.attrs[k] ?? 0) / 100000; return Number.isFinite(v) ? Math.round(v * 100000) / 100000 : 0; };
+      const insets: [number, number, number, number] = [inset('l'), inset('t'), inset('r'), inset('b')];
+      return {
+        fillImage: media, ...(keep < 1 ? { fillTransparency: Math.round((1 - keep) * 1000) / 1000 } : {}),
+        ...(insets.some((v) => v) && insets[0] + insets[2] < 1 && insets[1] + insets[3] < 1 ? { fillImageRect: insets } : {}),
+      };
     }
     case 'pattFill': {
       const fg = colorIn(child(node, 'fgClr'), t, ph)?.hex ?? '#000000', bg = colorIn(child(node, 'bgClr'), t, ph)?.hex ?? '#ffffff';
@@ -529,7 +535,26 @@ export function fillFromNode(node: MNode, ph: string | undefined, ctx: DmlContex
   }
 }
 
-function fillFields(spPr: MNode | null, style: MNode | null, ctx: DmlContext): Partial<SlideElement> {
+/** The fill of the group a shape is in (its grpSpPr fill, or the one it inherits by a:grpFill) and the group's box on the slide. */
+interface GroupFill { node: MNode; box: Xf }
+
+/**
+ * A group's fill for a member that says a:grpFill. A picture is one picture across the group, not a copy in each
+ * member (DeckCraft #1798): the member's fillImageRect is the group's picture rectangle seen from the member's box.
+ */
+function groupFillFields(g: GroupFill, b: Xf, ctx: DmlContext): Partial<SlideElement> {
+  const f = fillFromNode(g.node, undefined, ctx);
+  if (!f.fillImage || !(b.w > 0) || !(b.h > 0)) return f;
+  const [gl, gt, gr, gb] = f.fillImageRect ?? [0, 0, 0, 0];
+  const x0 = g.box.x + gl * g.box.w, y0 = g.box.y + gt * g.box.h, x1 = g.box.x + g.box.w * (1 - gr), y1 = g.box.y + g.box.h * (1 - gb);
+  const r = (v: number) => Math.round(v * 100000) / 100000;
+  const insets: [number, number, number, number] = [r((x0 - b.x) / b.w), r((y0 - b.y) / b.h), r((b.x + b.w - x1) / b.w), r((b.y + b.h - y1) / b.h)];
+  const { fillImageRect: _own, ...rest } = f;
+  return { ...rest, ...(insets.some((v) => v) ? { fillImageRect: insets } : {}) };
+}
+
+function fillFields(spPr: MNode | null, style: MNode | null, ctx: DmlContext, grp?: GroupFill, b?: Xf): Partial<SlideElement> {
+  if (grp && b && local(fillKindOf(spPr) ?? { name: '', attrs: {}, children: [] }) === 'grpFill') return groupFillFields(grp, b, ctx);
   const src = fillSource(spPr, style, ctx);
   return src ? fillFromNode(src.node, src.ph, ctx) : {};
 }
@@ -688,7 +713,7 @@ const idOf = (n: MNode) => child(child(n, 'nvSpPr') ?? child(n, 'nvCxnSpPr') ?? 
 /** The link or action of a shape's / picture's own hyperlink (a:hlinkClick in its cNvPr). */
 const clickOf = (nv: MNode | null, ctx: DmlContext) => { const h = child(child(nv, 'cNvPr'), 'hlinkClick'); return h ? ctx.action?.(h) : undefined; };
 
-function shapeElement(sp: MNode, place: Map2, ctx: DmlContext, groupId?: string): SlideElement | null {
+function shapeElement(sp: MNode, place: Map2, ctx: DmlContext, groupId?: string, grp?: GroupFill): SlideElement | null {
   const inh = ctx.inherit?.(sp) ?? null;
   const ownSpPr = child(sp, 'spPr');
   const spPr = inh?.spPr ? mergeStyle(inh.spPr, ownSpPr) : ownSpPr;
@@ -706,7 +731,7 @@ function shapeElement(sp: MNode, place: Map2, ctx: DmlContext, groupId?: string)
   const isLine = local(sp) === 'cxnSp' || /^(line|straightConnector1|bentConnector\d|curvedConnector\d)$/.test(prst);
   const txBody = child(sp, 'txBody') ?? path(sp, 'txSp', 'txBody');
   const isTextBox = child(nv, 'cNvSpPr')?.attrs.txBox === '1';
-  const fill = isLine ? {} : fillFields(spPr, style, ctx);
+  const fill = isLine ? {} : fillFields(spPr, style, ctx, grp, b);
   const line = lineFields(spPr, style, ctx);
   const fontRef = child(style, 'fontRef');
   const fontColor = colorIn(fontRef, ctx.theme)?.hex;
@@ -809,20 +834,27 @@ function pictureElement(pic: MNode, place: Map2, ctx: DmlContext, groupId?: stri
   };
 }
 
-function walk(container: MNode, place: Map2, ctx: DmlContext, out: SlideElement[], groupId?: string) {
+function walk(container: MNode, place: Map2, ctx: DmlContext, out: SlideElement[], groupId?: string, grp?: GroupFill) {
   for (const n of container.children) {
     const k = local(n);
     const start = out.length;
-    if (k === 'sp' || k === 'cxnSp') { const el = shapeElement(n, place, ctx, groupId); if (el) out.push(el); }
+    if (k === 'sp' || k === 'cxnSp') { const el = shapeElement(n, place, ctx, groupId, grp); if (el) out.push(el); }
     else if (k === 'pic') { const el = pictureElement(n, place, ctx, groupId); if (Array.isArray(el)) out.push(...el); else if (el) out.push(el); }
-    else if (k === 'grpSp') walk(n, groupMap(child(child(n, 'grpSpPr'), 'xfrm'), place), ctx, out, groupId ?? uid('g'));
+    else if (k === 'grpSp') {
+      const grpSpPr = child(n, 'grpSpPr');
+      const raw = xfrmOf(child(grpSpPr, 'xfrm'));
+      // The group's own fill, for members that say a:grpFill; a nested group that says a:grpFill passes its parent's on.
+      const own = fillKindOf(grpSpPr);
+      const inner: GroupFill | undefined = own && local(own) === 'grpFill' ? grp : own && local(own) !== 'noFill' && raw ? { node: own, box: place(raw) } : undefined;
+      walk(n, groupMap(child(grpSpPr, 'xfrm'), place), ctx, out, groupId ?? uid('g'), inner);
+    }
     else if (k === 'graphicFrame') {
       const raw = xfrmOf(child(n, 'xfrm'));
       const made = raw && ctx.frame ? ctx.frame(n, place(raw), groupId) : null;
       if (made) out.push(...made);
     } else if (k === 'AlternateContent') {
       const fb = child(n, 'Fallback') ?? child(n, 'Choice');
-      if (fb) walk(fb, place, ctx, out, groupId);
+      if (fb) walk(fb, place, ctx, out, groupId, grp);
     }
     const id = idOf(n);
     if (id && out.length > start) ctx.made?.(id, out.slice(start));

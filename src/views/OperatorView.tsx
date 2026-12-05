@@ -429,7 +429,7 @@ export function OperatorView() {
   const manual = !!state.library.presentations.find((p) => p.id === state.cursor?.presentationId)?.showSetup?.manual;
   useEffect(() => {
     if (!liveSlide?.autoAdvance || manual) return;
-    const t = setTimeout(() => dispatch({ type: 'live/next' }), liveSlide.autoAdvance * 1000);
+    const t = setTimeout(() => dispatch({ type: 'live/next', auto: true }), liveSlide.autoAdvance * 1000);
     return () => clearTimeout(t);
   }, [liveSlide, dispatch, manual]);
 

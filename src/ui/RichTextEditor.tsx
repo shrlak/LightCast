@@ -7,9 +7,10 @@
 // control, such as the font size box).
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ClipboardEvent as RClipboardEvent, type FormEvent, type KeyboardEvent as RKeyboardEvent, type MouseEvent as RMouseEvent } from 'react';
 import type { ListStyle, SlideElement, TextRun } from '../domain/types';
-import { insertLines, normalizeRuns, sliceLines, withBoxFormat, type RunFormat } from '../domain/richText';
+import { emptyBoxFormat, insertLines, normalizeRuns, sliceLines, withBoxFormat, type RunFormat } from '../domain/richText';
+import { patchElement } from '../domain/templates/convert';
 import { CLIP_TYPE, pastedLines, pastesAsObjects, runsHtml } from '../domain/clipboard';
-import { formatSpan, stepFontSize } from '../domain/textFormat';
+import { formatSpan, scriptShortcut, stepFontSize } from '../domain/textFormat';
 import { applyFormat, armedPainter, finishPainter, heldFormat, holdFormat, runFormatOf, textPart, type Painted } from '../domain/formatPainter';
 import { runStyle } from './runStyle';
 import { scriptPieces } from '../domain/fonts';
@@ -341,6 +342,13 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
   const busy = useRef(false);
   /** The list AutoFormat just started (Backspace right after puts the typed lead back), and the text it left. */
   const autoList = useRef<{ para: number; typed: string; text: string } | null>(null);
+  /**
+   * The AutoCorrect just made (a replaced word or a superscripted ordinal): Undo right after it takes back
+   * only the correction, the typed space staying with the caret after it (DeckCraft 2359e5c0, #2184).
+   */
+  /** Formatting given to the box while it had no text (see `emptyBoxFormat`), shown until the box itself has it. */
+  const emptyFormat = useRef<RunFormat>({});
+  const corrected = useRef<{ kind: 'replace' | 'ordinal'; before: TextRun[][]; after: string; caret: number } | null>(null);
 
   useLayoutEffect(() => {
     const root = ref.current!;
@@ -398,6 +406,18 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
       // selectionchange arrives after the keys that moved the selection: read it now while typing here.
       if (document.activeElement === root) remember();
       const cur = readLines(root);
+      // A box with no text yet: the box takes the formatting, so the text typed next has it (DeckCraft 3e221ccb).
+      const setBox = latest.current.painter?.setBox;
+      const box = setBox && cur.every((l) => l.every((r) => !r.text)) ? emptyBoxFormat(fn({ text: '', ...emptyFormat.current } as TextRun)) : null;
+      if (setBox && box) {
+        emptyFormat.current = { ...emptyFormat.current, ...box } as RunFormat;
+        setBox((e) => patchElement(e, box));
+        latest.current.onChange(cur);
+        root.focus();
+        restore();
+        notify();
+        return;
+      }
       // A caret inside a word formats that word; between words, the whole text (DeckCraft's format_range).
       const [a, b] = formatSpan(cur.map((l) => l.map((r) => r.text).join('')).join('\n'), sel.current[0], sel.current[1]);
       const next = formatRange(cur, a, b, fn);
@@ -411,7 +431,7 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
       hasSelection: () => { if (document.activeElement === root) remember(); return sel.current[0] !== sel.current[1]; },
       current: () => {
         if (document.activeElement === root) remember();
-        const r = runAt(readLines(root), sel.current[0]) ?? { text: '' };
+        const r = runAt(readLines(root), sel.current[0]) ?? { text: '', ...emptyFormat.current } as TextRun;
         const b = latest.current.base;
         return { fontSize: r.fontSize ?? b.fontSize, bold: r.bold ?? b.bold, weight: r.weight, italic: r.italic ?? b.italic, underline: r.underline, color: r.color ?? b.color, strike: r.strike, baseline: r.baseline, fontFamilyEa: r.fontFamilyEa };
       },
@@ -581,13 +601,16 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
     const act = autoCorrectAt(prefs, line, ch, typing);
     if (!act) return;
     const base = toOffset(paras, [pi, 0]);
+    const flat = () => parasOf(readLines(root)).join('\n');
     if (act.kind === 'replace') {
       replaceFlat(base + act.start, base + act.end, act.text);
       selectFlat(root, cur.focus + act.text.length - (act.end - act.start));
+      corrected.current = { kind: 'replace', before: lines, after: flat(), caret: cur.focus };
     } else if (act.kind === 'ordinal') {
       if (plain || runAt(lines, base + act.start)?.baseline === 'super') return;
       render(root, formatRange(lines, base + act.start, base + act.end, () => ({ baseline: 'super' })));
       selectFlat(root, cur.focus);
+      corrected.current = { kind: 'ordinal', before: lines, after: flat(), caret: cur.focus };
     } else if (paras.length === 1 && latest.current.onAutoList?.(act.list)) {
       // LightCast's lists belong to the whole box: a box of this one paragraph becomes the list.
       replaceFlat(base, base + act.end, '');
@@ -603,6 +626,7 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
   };
 
   const onMouseDown = (e: RMouseEvent) => {
+    corrected.current = null;
     if (e.button !== 0 || e.detail < 2 || e.shiftKey) return;
     if (pickAt(e.clientX, e.clientY, Math.min(3, e.detail))) e.preventDefault();
   };
@@ -630,7 +654,24 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
     // The input method has the keys while it composes (Korean): nothing here may break its syllable.
     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
     const list = autoList.current;
-    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) autoList.current = null;
+    const fix = corrected.current;
+    if (!['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) { autoList.current = null; corrected.current = null; }
+    // Ctrl+Z right after AutoCorrect: the word as typed comes back, the caret after the space that set it off.
+    if (fix && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+      const root = ref.current!;
+      if (parasOf(readLines(root)).join('\n') === fix.after) {
+        e.preventDefault();
+        if (fix.kind === 'replace') {
+          // The browser's own step for the replacement, so its Redo still brings the correction back.
+          busy.current = true;
+          try { document.execCommand('undo'); } finally { busy.current = false; }
+          if (parasOf(readLines(root)).join('\n') !== parasOf(fix.before).join('\n')) render(root, fix.before);
+        } else render(root, fix.before);
+        selectFlat(root, fix.caret);
+        latest.current.onChange(readLines(root));
+        return;
+      }
+    }
     if (e.key === 'Escape') { e.preventDefault(); latest.current.onDone('escape'); return; }
     // Backspace right after AutoFormat started a list puts the typed lead back.
     if (list && e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
@@ -689,8 +730,7 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
     else if (k === 'i') api.apply({ italic: !cur.italic });
     else if (k === 'u') api.apply({ underline: !cur.underline || undefined });
     // Ctrl+= subscript, Ctrl+Shift+= (Ctrl++) superscript, as in PowerPoint.
-    else if (k === '=' && !e.shiftKey) api.apply({ baseline: cur.baseline === 'sub' ? undefined : 'sub' });
-    else if (k === '+' || (k === '=' && e.shiftKey)) api.apply({ baseline: cur.baseline === 'super' ? undefined : 'super' });
+    else if (scriptShortcut(k, e.shiftKey)) { const b = scriptShortcut(k, e.shiftKey)!; api.apply({ baseline: cur.baseline === b ? undefined : b }); }
     // Ctrl+Space: Clear All Formatting of the selected characters (the word at the caret).
     else if (k === ' ' && !e.shiftKey) api.apply({ fontSize: undefined, bold: undefined, weight: undefined, italic: undefined, underline: undefined, color: undefined, strike: undefined, baseline: undefined, fontFamily: undefined, fontFamilyEa: undefined, fontFamilyCs: undefined, highlight: undefined });
     else if (k === ']' || (e.shiftKey && (k === '>' || k === '.'))) api.step(1);

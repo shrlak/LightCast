@@ -413,6 +413,12 @@ export interface SlideElement {
   gradientFlip?: 'x' | 'y' | 'xy';
   /** Shape Fill › Picture: a media id; the picture fills the outline (cropped to fit). */
   fillImage?: string;
+  /**
+   * Imported a:stretch/a:fillRect: where the fill picture is stretched to, as insets (l, t, r, b) in fractions of the
+   * box, negative reaching outside it; unset = cropped to fit. A group's picture fill (a:grpFill on a member) is one
+   * picture across the group, so each member gets the insets that show its part of it (DeckCraft #1798).
+   */
+  fillImageRect?: [number, number, number, number];
   /** Shape Fill › Pattern: one of PATTERNS, foreground over background colour. */
   pattern?: { kind: string; fg: string; bg: string };
   /** Shape effects. */
@@ -1060,6 +1066,10 @@ export interface LiveState {
   white?: boolean;
   /** After the last slide: the black "슬라이드 쇼 마지막입니다" screen; the next click ends the show. */
   ended?: boolean;
+  /** When the live slide's transition ends (ms, counted from when it went live); null / unset: it had none. */
+  transitionEnds?: number | null;
+  /** A click finished the live slide's transition early (domain/showTransition): screens stop drawing it. */
+  transitionFinished?: boolean;
   /** Ink written on slides during the show (펜 · 형광펜), by `inkKey`. */
   ink?: import('./showScreen').ShowInk;
   /** The live slide's ink key (its presentation and place in the show). */

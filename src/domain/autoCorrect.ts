@@ -175,9 +175,10 @@ export function autoCorrectAt(prefs: AutoCorrectPrefs, line: string, end: number
   let wordEnd = end - 1;
   let start = wordEnd;
   while (start > 0 && !isWs(line[start - 1])) start--;
-  // "word," and "word." also count: the punctuation was typed before the space.
+  // "word," and "word." also count when the text came in one piece. A typed punctuation mark already ran
+  // AutoCorrect on the word, so an Undo of that correction stays undone when the space follows (DeckCraft 0b1399df).
   let word = line.slice(start, wordEnd);
-  if (replacement(prefs, word) === null) {
+  if (!typing && replacement(prefs, word) === null) {
     const trimmed = word.replace(/[.,;:!?]+$/, '');
     if (trimmed && trimmed.length < word.length && !word.endsWith('...')) {
       wordEnd -= word.length - trimmed.length;

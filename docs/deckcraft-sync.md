@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=c405f4005f61c3f914d9abedd8eb870f5de6a92c
+DECKCRAFT_SYNCED=c2e9cb6466b1a5c44cc0c04cdc0318330a0725b5
 ```
 
-(DeckCraft `origin/main` on 2026-12-04, `c405f400`, #2534.)
+(DeckCraft `origin/main` on 2026-12-05, `c2e9cb64`, #2441.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -364,3 +364,101 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Skipped: `75c29c27` (DeckCraft's PPT many-runs import test compares two sizes instead of a 20 s limit; tests only,
     and LightCast has no wall-clock PPT import test — the 20 s limit in `tests/metafile.test.ts` is a fuzz guard for
     the metafile reader, not an import timing).
+- `c405f40..c2e9cb6` (77 non-merge commits, many from October–November branches merged on 2026-12-02 to 2026-12-04),
+  v1.4.2. Ported by behaviour, redesigned for LightCast:
+  - Ported, Morph pairing (`e1738a5b`, `218bf7fa`, `b6c8adba`, `29f90a37`, `7df135e8`, `04588182`, `f51dc225`,
+    `ef4a4f4f`, #2467: `morphPairs` / `sameMorphObject` in `domain/morph.ts`): a forced `!!name` pairs anything; a name
+    pairs only the same object; the same kind and text is unchanged; the same kind and preset shape without text also
+    pairs only the same object. The same object is the same content apart from what LightCast's Morph interpolates or
+    what only identifies an object (id, name, box, rotation, flips, opacity, colour, outline colour, font size, fill,
+    group ids), or a difference only in the outline (`shape` / `adj` / `radius` / `ellipse` / `maskShape`, on shapes and
+    pictures) or only in a picture's `crop`; a same-named object with other text, another picture or another outline
+    style fades in place. Each pass indexes the unused new objects by key plus a content signature (exact, without
+    outline, without crop; key-sorted JSON, which writes -0 as 0), so an incompatible same-named candidate is passed over
+    for the next compatible one and a candidate taken through one signature is retired from all. A duplicated group
+    (flat in LightCast: new member ids and a new `groupId` / `groupName`) pairs member by member, a glued connector being
+    compared by its sites, not by the ids it is glued to. `MorphTransition` now pairs once per transition, not per frame.
+    The vendored `engine/deckcraft/anim/src/morph.rs` and `tests.rs` take DeckCraft's patch as is (`freecast-engine`
+    does not call it; its Morph falls back to a fade).
+  - Ported, slide show (`cf3aa057`, `4dbcf0e6`, `7e3c6d13`, #2084: new `domain/showTransition.ts`): a click, a forward
+    key, a forward wheel event (however many notches), the show toolbar's ▶ and Presenter View's 다음 all reach
+    `live/next`, and while the slide's transition plays that only finishes it; the next click goes on. `goLive` records
+    `transitionEnds` (from when the slide went live, as DeckCraft counts from the key press); `finishTransition` sets
+    `transitionFinished`, which every screen reads through `liveCanvasProps` and which makes `TransitionLayer` stop
+    drawing the transition and start a With / After Previous first animation at once. Auto-advance (`live/next` with
+    `auto`) still moves on.
+  - Ported, engine: animated slide-show frames are prepared faster (`052435f0`, #2584: vendored `anim/src/timeline.rs`
+    with its tests). LightCast has the same cost: `anim.sample` calls `Timeline::state_with` per animated object and
+    paragraph every frame, and each call sorted that object's effects again; the timeline index now keeps them in
+    Animation Pane order and media cues per step are found by binary search. The wasm was rebuilt. Tests:
+    `tests/deckcraftSync10Show.test.ts`, `cargo test -p deckcraft-anim`.
+  - Ported, text tab stops (#1663; `domain/tabStops.ts`, `TabbedLine` in `ui/SlideCanvas.tsx`): a centre or decimal
+    stop past the right margin is moved in by the text after its alignment point, so the whole segment ends at the
+    margin (`fface303`); a right stop past the margin already acted at the edge (`89a2746e`, from `5a6add63`), and stops
+    were already chosen by where they are set, clamping only past the margin (`cbbc3347`). A tab now moves to the next
+    line with its text when its right, centre or decimal stop's text does not fit what is left of the line but fits
+    with the tab on a fresh line, counting the fresh line's tab advance (`e662477f`) and leaving trailing spaces out
+    (`e770e72f`, `55427463`); left and default tabs still wrap between the words after them (`5cc5d9b8`); a tab running
+    past the edge also starts the next line (`1f4a7afc`). `layoutTabLine` takes where wrapped lines start
+    (`wrappedLineStart`) and returns `breaks`; `TabbedLine` breaks the line there. Not for boxes set not to wrap,
+    right-to-left or vertical text, or a tab after text the browser already wrapped. `e3423744` (Rust test signatures)
+    and `ec53a162` (doc comments): nothing to port.
+  - Already in LightCast (test added): 위 첨자 Ctrl+Shift+= and 아래 첨자 Ctrl+= while typing (`39d54845`, `c3deb83e`), now
+    `scriptShortcut` in `domain/textFormat.ts`; DeckCraft's egui zoom-key clash does not apply.
+  - Ported, text: formatting set while typing in an empty shape goes to the shape, so the text typed next has it
+    (`3e221ccb`, `c8b0ea54`: `emptyBoxFormat` in `domain/richText.ts`, `reformat` in `RichTextEditor`; before, Ctrl+B in
+    an empty box did nothing); text set next already kept it (test added). With a table selected, the 글꼴 toggles show
+    the first selected cell's bold, italic, underline, strikethrough and colour and set them on the selected cells, or on
+    every cell when only the table frame is selected, as in PowerPoint (`6b766e8d`: new `domain/tableCellFormat.ts`,
+    `textTarget` in `ui/ppt/editor.ts`; before, 굵게 set the frame's `bold`, which the table drawing ignores). AutoCorrect:
+    Ctrl+Z right after a replaced word, sentence capital or ordinal superscript takes back only the correction, with the
+    caret after the space (`2359e5c0`: `corrected` in `RichTextEditor`), and a space after punctuation does not correct
+    the word again (`0b1399df`: `autoCorrectAt` looks past trailing punctuation only for text that came in one piece).
+    Not applicable: `d4bfc8c8` (Rust paragraph normalisation), `d276e5df` (web smoke test). Left: italic, underline and
+    strikethrough in a table cell are runs, which retyping the cell in the format pane drops (as before). Tests:
+    `tests/deckcraftSync10Text.test.ts`.
+  - Ported, import / export: RTF code-page runs follow DeckCraft's outline reader: a double-byte lead byte takes a raw
+    ASCII trail byte (`\'b0a`, `\'83A`) and an escaped literal (`\'95\\`, `\'93\{`, the same as `\'5c` / `\'7b`), and a
+    group boundary or any control word ends the run, so a lone lead byte decodes as U+FFFD instead of swallowing the
+    next letter (`88151762`, `865198fd`, `1ab27665`, #2556: `rtfToText` in `io/songFormats.ts`; LightCast has no RTF
+    outline import — 개요에서 슬라이드 reads .txt / .md only — so this is the ProPresenter reader; 932 / 936 / 949 / 950
+    decoding itself was there since `ca1cc70a`). The .txt outline export ends every line CRLF, turns a lone CR into a
+    space and does not double an existing CRLF (`d2a4dd03`, `2092cc97`, `cc634de3`, #2387: `crlfText` / `outlineToText`
+    in `domain/outlineExport.ts`; LightCast has one .txt outline target, so `2092cc97`'s explicit-export routing has
+    nothing to route; the tests of `5ee6022a`, `58e0aa3a` are ported). A group's fill reaches members that say
+    `a:grpFill` (before, they came in unfilled), and a group picture fill is one picture across the group: each member
+    gets the stretch insets of its part (new `SlideElement.fillImageRect`; `groupFillFields` / `walk` and
+    `a:stretch/a:fillRect` in `fillFromNode` in `io/drawingml.ts`; drawn stretched in `ui/EngineElements.tsx`; exported
+    as each member's `blipFill` with `fillRect` insets by `fillXml` in `io/shapeXml.ts`, since LightCast groups are
+    flat; a new picture fill clears it). This covers DeckCraft's render and PPTX tests (`949562d9`, `057dba07`,
+    `ad6e1759`, `7ebc2cb9`, `2327905e`, #1798); `e3781b10` only fixes the Rust test's XML lookup. Left: a group gradient
+    is drawn per member, member rotation / flip is ignored in the picture's insets, the format painter does not copy
+    `fillImageRect`.
+  - Not applicable, import / export: MP4 sample tables checked before the probe demuxes for a duration (`0091d8c9`,
+    `65debf46`: LightCast only writes MP4 in `domain/videoMux.ts`, the browser plays media, nothing reads `stsz` /
+    `mvhd`). Tests: `tests/deckcraftSync10Io.test.ts`.
+  - Ported, editor: 구역 및 슬라이드 제거 keeps the current slide by id; when the current slide goes with its section, the
+    slide that takes its place (the last slide when the section ended the deck) becomes current and the object selection
+    is cleared (`700d4dbb`: new `currentAfterSectionEdit` in `domain/sections.ts`, used by the 구역 menu in
+    `ui/ppt/tabsMain.tsx`); the same rule fixes 구역을 위로 / 아래로 이동 and 구역 제거, which kept the old position, so a moved
+    section put a different slide on screen. 도형 모양 변경 goes through the new `changeShape` in `domain/shapeOps.ts`, which
+    reshapes only `kind: 'shape'` objects: an icon from 삽입 › 아이콘 is its own `kind: 'icon'` and never turns into a
+    preset that still counts as an icon (`a01bc8f8`; DeckCraft clears its `DECKCRAFT_INSERTED_ICON` tag, LightCast has no
+    such tag). 사진 앨범 lays out a metafile (EMF / WMF) picture with its own aspect, not 4:3 (`be6c83ac`: new
+    `metafileBlobSize` in `domain/metafile/image.ts`, finding a metafile as `pictureBlob` does; the album dialog's
+    `pixelSize` in `ui/ppt/albumDialog.tsx` uses it before the browser decoder, which cannot size a metafile).
+  - Already in LightCast (test added): slide deletion reports only the slides it deleted (`39fd7ed9`): `deleteSlides` /
+    `deleteSlidesAt` take each slide once, ignore ids and positions that name no slide and return the deck unchanged
+    when nothing matches; `trashSlides`, the cursor fix-up and `pruneCustomShows` count only slides really gone.
+  - Not applicable, editor: table resize errors naming their source (`239f293c`: LightCast's `table.rs` clamps the row
+    and column and has no out-of-range resize error, nor does the vendored model); `smartArt.colors` / `layout` / `style`
+    answering `{id, ids}` (`1fdc52ce`, `46b8dfa2`: LightCast's `smartart_fc.rs` is a layout function with no command
+    layer or shape ids); Save refusing to overwrite files it cannot write (`ad49f99b`, `d1b9662e`: LightCast saves into
+    its library, never in place, and exports always take the chosen format's extension); an already-open presentation
+    coming forward on Open (`ca3b0265`, `51958983`: Open imports a copy into the library, no document is tied to a file
+    path, and 보기 › 새 창 deliberately shows a deck in a second window). Tests: `tests/deckcraftSync10Editor.test.ts`.
+  - Skipped: picture-file-name checks for alt text (`910f4e86`, `6dfad567`, `d7702e74`, `10a319f0`, #2514: the
+    accessibility checker was removed on purpose); interface languages from craft-i18n (`352ecf87`: LightCast's UI is
+    Korean); FreeBSD docs (`0eccc71a`); soak and memory tests (`8519680d`, `dd18f64d`, `bb345f28`, `23f0cd1c`,
+    `9e00c7ae`, `4885a172`, `9e73fef1`); WASM smoke tests (`9c600da8`, `657686d6`); freeform press-cap test hooks
+    (`82c2bf33`, `0cc4e2ab`: test-only, no behaviour); colour-crate lints (`e9dbf104`, `25ea1eb0`).

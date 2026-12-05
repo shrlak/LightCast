@@ -139,6 +139,19 @@ export function insertLines(lines: TextRun[][], a: number, b: number, ins: TextR
   return { lines: [...joined, ...after.slice(1)], caret };
 }
 
+const BOX_KEYS = ['fontSize', 'fontFamily', 'color', 'bold', 'weight', 'italic', 'underline', 'strike', 'letterSpacing', 'highlight', 'caps'] as const;
+
+/**
+ * Character formatting set while a box has no text yet, as the box's own, so the text typed or set next
+ * takes it (DeckCraft 3e221ccb / c8b0ea54: an empty text keeps it on its end mark). Only what a box can
+ * hold: superscript, links and the East Asian / complex-script fonts are left out. Null when none is left.
+ */
+export function emptyBoxFormat(patch: RunFormat): Partial<SlideElement> | null {
+  const out: Partial<SlideElement> = {};
+  for (const k of BOX_KEYS) if (k in patch) (out as Record<string, unknown>)[k] = patch[k];
+  return Object.keys(out).length ? out : null;
+}
+
 /** Every run given the box's own formatting where it has none of its own (for copying it out). */
 export function withBoxFormat(lines: TextRun[][], box: RunFormat): TextRun[][] {
   return lines.map((l) => l.map((r) => {

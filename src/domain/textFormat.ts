@@ -195,6 +195,15 @@ export function mixedState(spans: { fontSize?: number; fontFamily?: string }[]):
 }
 
 /**
+ * PowerPoint's 위 첨자 / 아래 첨자 keys with Ctrl (Cmd): Ctrl+Shift+= superscript (the shifted key arrives as `+`),
+ * Ctrl+= subscript (DeckCraft 39d54845). `key` is the event's key; null for any other key.
+ */
+export function scriptShortcut(key: string, shift: boolean): 'super' | 'sub' | null {
+  if (key === '+' || (key === '=' && shift)) return 'super';
+  return key === '=' ? 'sub' : null;
+}
+
+/**
  * The characters character formatting applies to while typing (DeckCraft's format_range): the
  * selection; with only a caret inside a word, that word (without its trailing spaces); with a
  * caret between words, the whole text of the box.

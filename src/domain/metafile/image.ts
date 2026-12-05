@@ -52,14 +52,36 @@ const PREFIX = 64;
  * .wmf / .emf name) is converted; anything else comes back as it is.
  */
 export async function pictureBlob(blob: Blob, name?: string): Promise<Blob> {
-  const type = blob.type;
-  const maybe = isMetafileName(name) || isMetafileName((blob as File).name) || !type || /emf|wmf|octet-stream|metafile/i.test(type);
-  if (!maybe || blob.size < 18) return blob;
+  if (!(await looksLikeMetafile(blob, name))) return blob;
   try {
-    const head = new Uint8Array(await blob.slice(0, PREFIX).arrayBuffer());
-    if (!isMetafile(head)) return blob;
     return (await metafileToBlob(await blob.arrayBuffer())) ?? blob;
   } catch {
     return blob;
+  }
+}
+
+/** A metafile by its .wmf / .emf name, a metafile or unknown type, and its first bytes. */
+async function looksLikeMetafile(blob: Blob, name?: string): Promise<boolean> {
+  const type = blob.type;
+  const maybe = isMetafileName(name) || isMetafileName((blob as File).name) || !type || /emf|wmf|octet-stream|metafile/i.test(type);
+  if (!maybe || blob.size < 18) return false;
+  try {
+    return isMetafile(new Uint8Array(await blob.slice(0, PREFIX).arrayBuffer()));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The size a picture file that is a metafile (found as `pictureBlob` finds one) is meant to have,
+ * from its frame; null for any other picture. The browser's image decoder can't size an EMF or WMF
+ * (DeckCraft be6c83ac: the photo album lays a metafile out with its own aspect, not 4:3).
+ */
+export async function metafileBlobSize(blob: Blob, name?: string): Promise<{ width: number; height: number } | null> {
+  if (!(await looksLikeMetafile(blob, name))) return null;
+  try {
+    return metafileSize(await blob.arrayBuffer());
+  } catch {
+    return null;
   }
 }

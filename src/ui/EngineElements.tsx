@@ -97,7 +97,10 @@ export function ShapeElement({ el }: { el: SlideElement }) {
         <defs>
           {el.fillImage && imageUrl && (
             <pattern id={`i${gid}`} patternUnits="objectBoundingBox" patternContentUnits="objectBoundingBox" width="1" height="1">
-              <image href={imageUrl} width="1" height="1" preserveAspectRatio="xMidYMid slice" />
+              {el.fillImageRect
+                // Stretched to its fill rectangle, which may reach past the box (a group's picture: this member's part of it).
+                ? <image href={imageUrl} x={el.fillImageRect[0]} y={el.fillImageRect[1]} width={Math.max(0.0001, 1 - el.fillImageRect[0] - el.fillImageRect[2])} height={Math.max(0.0001, 1 - el.fillImageRect[1] - el.fillImageRect[3])} preserveAspectRatio="none" />
+                : <image href={imageUrl} width="1" height="1" preserveAspectRatio="xMidYMid slice" />}
             </pattern>
           )}
           {el.pattern && (
