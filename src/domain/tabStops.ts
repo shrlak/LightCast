@@ -81,8 +81,11 @@ export const tabsPatch = (stops: TabStop[]): Partial<SlideElement> => ({ tabStop
 /** Default tab spacing kept to something usable (1 px … 22 inches). */
 export const clampDefaultTab = (px: number) => (Number.isFinite(px) ? Math.min(3168, Math.max(2, px)) : DEFAULT_TAB);
 
-/** A piece of a line after a tab: its width and its width before the first '.' (decimal stops). */
-export interface TabSegment { w: number; dec: number }
+/**
+ * A piece of a line after a tab: its width, its width before the first '.' (decimal stops) and, for
+ * wrapping, its width without trailing whitespace (`vis`, the whole width when not given).
+ */
+export interface TabSegment { w: number; dec: number; vis?: number }
 
 /**
  * The line a tab is measured on (DeckCraft `tab_advance`'s `hang` and `right`, from `87af3184` /
@@ -90,8 +93,10 @@ export interface TabSegment { w: number; dec: number }
  * - `hang`: a hanging first line (it starts left of the paragraph's margin, LTR only) treats the
  *   margin as an implicit left stop for its first tab, as PowerPoint does. The nearer of it and the
  *   regular stops wins; an explicit stop within half a point of it keeps its own alignment.
- * - `right`: the line's right edge. A stop set past it acts as one at the edge, so right-aligned text
- *   after it ends at the margin.
+ * - `right`: the line's right edge. A stop set past it takes effect at the edge (DeckCraft #1663:
+ *   `89a2746e`, `fface303`, `cbbc3347`): a left or right stop at the edge, so right-aligned text ends
+ *   at the margin; a centre or decimal stop moved in by the text after its alignment point, so the
+ *   whole segment ends at the margin. Stops are still chosen by where they are set.
  */
 export interface TabLine { hang?: number; right?: number }
 
@@ -106,17 +111,23 @@ export function tabAdvance(x: number, stops: readonly TabStop[], defaultTab: num
   const sorted = [...stops].sort((a, b) => a.pos - b.pos);
   const next = Number.isNaN(x) ? undefined : sorted.find((s) => s.pos > x + 1);
   const { hang, right } = line;
-  const atEdge = (pos: number) => (right !== undefined && Number.isFinite(right) && right > 0 ? Math.min(pos, right) : pos);
+  // Where a stop takes effect: as set, or past a real edge at the edge (centre / decimal: so the segment fits).
+  const atEdge = (s: TabStop) => {
+    if (right === undefined || !Number.isFinite(right) || right <= 0 || s.pos <= right) return s.pos;
+    if (s.align === 'center') return Math.max(0, right - seg.w / 2);
+    if (s.align === 'decimal') return Math.max(0, right - Math.max(0, seg.w - seg.dec));
+    return right;
+  };
   const d = defaultTab > 1 ? defaultTab : DEFAULT_TAB;
   if (!Number.isNaN(x) && hang !== undefined && Number.isFinite(hang) && x < hang - HALF_PT) {
     // A stop past the edge is compared where it takes effect, at the edge.
     const explicitWins = next
-      ? atEdge(next.pos) < hang - HALF_PT || Math.abs(atEdge(next.pos) - hang) <= HALF_PT
+      ? atEdge(next) <= hang + HALF_PT
       : hang >= (Math.floor(x / d) + 1) * d - HALF_PT;
     if (!explicitWins) return Math.max(1, hang - x);
   }
   if (next) {
-    const to = Math.max(0, atEdge(next.pos) - x);
+    const to = Math.max(0, atEdge(next) - x);
     switch (next.align) {
       case 'right': return Math.max(0, to - seg.w);
       case 'center': return Math.max(0, to - seg.w / 2);
@@ -128,24 +139,65 @@ export function tabAdvance(x: number, stops: readonly TabStop[], defaultTab: num
   return Math.max(1, (Math.floor(at / d) + 1) * d - at);
 }
 
+/** Whether a tab at `x` takes a right, centre or decimal stop (chosen by where the stops are set). */
+export function takesAlignedStop(x: number, stops: readonly TabStop[]): boolean {
+  if (Number.isNaN(x)) return false;
+  const next = [...stops].sort((a, b) => a.pos - b.pos).find((s) => s.pos > x + 1);
+  return !!next && next.align !== 'left';
+}
+
 /**
  * A line split at its tabs, laid out from `start` (where the line begins in the text area): the x of
  * each segment and the width each tab takes. `line.hang` applies to this line, so pass it for a
  * paragraph's first line only.
+ *
+ * With `wrapAt` (where the paragraph's wrapped lines start) and `line.right`, a tab moves to a new
+ * line with the text after it, as DeckCraft's break_lines (#1663: `1f4a7afc`, `e662477f`, `e770e72f`,
+ * `5cc5d9b8`): when the tab itself runs past the edge, or when it takes a right, centre or decimal
+ * stop and its text (trailing spaces left out) does not fit in what is left of the line but fits with
+ * the tab on a fresh line. `breaks[i]` is true where tab `i` starts a new line. A tab that is the
+ * first thing on its line stays, and so does one after text that already ran past the edge (the
+ * browser wrapped that text, so where the tab starts is not known here).
  */
-export function layoutTabLine(start: number, segs: readonly TabSegment[], stops: readonly TabStop[], defaultTab: number, line: TabLine = {}): { x: number[]; gaps: number[] } {
-  const x: number[] = [], gaps: number[] = [];
+export function layoutTabLine(start: number, segs: readonly TabSegment[], stops: readonly TabStop[], defaultTab: number, line: TabLine = {}, wrapAt?: number): { x: number[]; gaps: number[]; breaks: boolean[] } {
+  const x: number[] = [], gaps: number[] = [], breaks: boolean[] = [];
+  const right = line.right !== undefined && Number.isFinite(line.right) && line.right > 0 ? line.right : undefined;
+  const wraps = right !== undefined && wrapAt !== undefined && Number.isFinite(wrapAt) && wrapAt < right;
   let cur = start;
+  let lineAt = line;
+  let empty = true; // nothing on the current line yet
   segs.forEach((s, i) => {
     if (i > 0) {
-      const gap = tabAdvance(cur, stops, defaultTab, s, line);
+      let gap = tabAdvance(cur, stops, defaultTab, s, lineAt);
+      let broke = false;
+      if (wraps && !empty && cur <= right! + 0.01) {
+        const vis = s.vis ?? s.w;
+        const fresh = { right };
+        const freshFit = () => tabAdvance(wrapAt!, stops, defaultTab, s, fresh) + vis <= right! - wrapAt! + 0.01;
+        if (cur + gap > right! + 0.01 || (vis > 0 && takesAlignedStop(cur, stops) && cur + gap + vis > right! + 0.01 && freshFit())) {
+          broke = true;
+          cur = wrapAt!;
+          lineAt = fresh; // the hanging-indent stop is for the first line only
+          gap = tabAdvance(cur, stops, defaultTab, s, lineAt);
+        }
+      }
+      breaks.push(broke);
       gaps.push(gap);
       cur += gap;
+      empty = false;
     }
     x.push(cur);
     cur += s.w;
+    if (s.w > 0) empty = false;
   });
-  return { x, gaps };
+  return { x, gaps, breaks };
+}
+
+/** Where the wrapped lines of paragraph `i` start in a text box (its margin: box indent and paragraph margin). */
+export function wrappedLineStart(el: Pick<SlideElement, 'margins' | 'indent' | 'paragraphs'>, i: number, level = 0): number {
+  const p = el.paragraphs?.[i];
+  const outer = el.margins ? 0 : (el.indent ?? 0) * INDENT_PX;
+  return outer + (p ? p.marginLeft ?? level * INDENT_PX : 0);
 }
 
 /**
@@ -160,8 +212,7 @@ export function firstLineTabs(
   i: number, marker: boolean, level = 0,
 ): { start: number } & TabLine {
   const p = el.paragraphs?.[i];
-  const outer = el.margins ? 0 : (el.indent ?? 0) * INDENT_PX;
-  const margin = outer + (p ? p.marginLeft ?? level * INDENT_PX : 0);
+  const margin = wrappedLineStart(el, i, level);
   // The box's first-line indent is inherited by a paragraph that sets none (CSS text-indent).
   const first = p?.firstIndent ?? el.firstIndent ?? 0;
   const start = marker && first < 0 ? margin : margin + first;

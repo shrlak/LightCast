@@ -59,7 +59,7 @@ export function SmartArtDesignTab({ ed }: { ed: Ed }) {
       const id = uid('m');
       void putMedia(id, f).then(() => {
         ed.dispatch({ type: 'media/add', media: { id, name: f.name, type: 'image', backgroundHidden: true } });
-        ed.setElements((els) => els.map((e) => (e.id === ed.sel[0] ? { ...e, fillImage: id, pattern: undefined, gradient: undefined } : e)));
+        ed.setElements((els) => els.map((e) => (e.id === ed.sel[0] ? { ...e, fillImage: id, fillImageRect: undefined, pattern: undefined, gradient: undefined } : e)));
       });
     };
     inp.click();

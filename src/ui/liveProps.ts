@@ -19,6 +19,7 @@ export function liveCanvasProps(live: LiveState, screen?: Screen): CanvasProps {
     outputTimerId: live.outputTimerId,
     copyright: live.copyright,
     transition: live.transition,
+    transitionFinished: !!live.transitionFinished,
     screen,
     video: live.video,
     logo: live.logo,

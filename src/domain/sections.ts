@@ -67,6 +67,21 @@ export const removeSectionAndSlides = (slides: Slide[], id: string): Slide[] => 
   return r ? slides.filter((_, i) => i < r[0] || i >= r[1]) : slides;
 };
 
+/**
+ * The current slide after a section edit turned `before` into `after` (DeckCraft section.remove
+ * {slides}): the current slide keeps its place by id, wherever it moved; when it was deleted with
+ * its section, the slide that took the place of the first deleted one (the last slide when the
+ * section ended the deck) becomes current, and `removed` says the selection goes with it.
+ */
+export function currentAfterSectionEdit(before: Slide[], after: Slide[], currentId: string | null | undefined): { id: string | null; index: number; removed: boolean } {
+  const at = currentId ? after.findIndex((s) => s.id === currentId) : -1;
+  if (at >= 0) return { id: currentId!, index: at, removed: false };
+  const kept = new Set(after.map((s) => s.id));
+  const first = before.findIndex((s) => !kept.has(s.id));
+  const index = Math.min(Math.max(first, 0), after.length - 1);
+  return { id: after[index]?.id ?? null, index, removed: true };
+}
+
 /** Remove All Sections: every slide in one section, named after the first. */
 export const removeAllSections = (slides: Slide[]): Slide[] => slides.map((s) => ({ ...s, group: slides[0]?.group ?? s.group, label: undefined }));
 

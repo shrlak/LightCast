@@ -26,7 +26,7 @@ import { orderSelection, rotateSelection, flipSelection, groupSelection, ungroup
 import { shapeToPath, smoothCorners, warpCatalog, warpGuides } from '../../engine';
 import { WARP_LABEL, polyD, warpPreset } from '../../domain/textWarp';
 import { smartArtOwner } from '../../domain/smartArt';
-import { aspectLocked, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
+import { aspectLocked, changeShape, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
 import { applyBorders, CELL_MARGINS, editCells, setTrackSize, trackSizes, widthAfterColumnEdit, type BorderMode } from '../../domain/tableBorders';
 import type { CellBorder, TableCell } from '../../engine';
 import { layoutTable } from '../../engine';
@@ -151,7 +151,7 @@ export function ShapeFormatTab({ ed }: { ed: Ed }) {
               }}>{v}%</button>
             ))}</div>
             <MenuHead>도형 모양 변경</MenuHead>
-            <ShapeGallery compact onPick={(n) => { ed.setElements((els) => els.map((e) => (shapes.some((s) => s.id === e.id) ? { ...e, shape: n, adj: undefined, ellipse: undefined, radius: undefined, path: undefined, pathW: undefined, pathH: undefined } : e))); close(); }} />
+            <ShapeGallery compact onPick={(n) => { ed.setElements((els) => els.map((e) => (shapes.some((s) => s.id === e.id) ? changeShape(e, n) : e))); close(); }} />
           </>
         )} />
         <DropButton icon="◒" label="도형 병합" title="선택한 순서대로: 첫 도형의 서식이 남습니다" disabled={!canMerge(ed.elements, ed.sel)} render={(close) => (

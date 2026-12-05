@@ -34,14 +34,19 @@ export function buildOutline(p: Presentation, o: OutlineOptions): OutlineSlide[]
 }
 
 const INDENT = '    ';
-/** Plain-text outline: `1. 제목`, then body lines indented per level, notes marked `[메모]`. */
+/**
+ * A `.txt` line's text with CRLF line ends only (DeckCraft #2387: d2a4dd03, cc634de3): an existing CRLF is not
+ * doubled, and a lone CR — an in-paragraph character, not a break — becomes a space instead of a stray line end.
+ */
+export const crlfText = (t: string): string => t.replace(/\r\n/g, '\n').replace(/\r/g, ' ').replace(/\n/g, '\r\n');
+/** Plain-text outline: `1. 제목`, then body lines indented per level, notes marked `[메모]`; lines end CRLF. */
 export function outlineToText(slides: OutlineSlide[]): string {
   const out: string[] = [];
   for (const s of slides) {
     out.push(`${s.number}. ${s.title}`.trimEnd());
     for (const l of s.lines) out.push(`${INDENT.repeat(l.level)}${l.note ? '[메모] ' : ''}${l.text}`);
   }
-  return out.join('\r\n') + (out.length ? '\r\n' : '');
+  return crlfText(out.join('\n') + (out.length ? '\n' : ''));
 }
 
 /** Markdown: characters that would turn into formatting are escaped, and so is a line start that would read as a heading, list or quote. */

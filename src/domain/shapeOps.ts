@@ -20,6 +20,17 @@ const KEEP_ASPECT = new Set(['image', 'icon', 'qr', 'camera', 'video']);
 /** 가로 세로 비율 고정: the object's own setting, or on for pictures. */
 export const aspectLocked = (el: SlideElement) => el.lockAspect ?? KEEP_ASPECT.has(el.kind);
 
+/**
+ * 도형 편집 › 도형 모양 변경 (Change Shape): a shape takes preset `name`, dropping its adjustments,
+ * corner rounding and point-edited outline. Only shapes change: an icon from 삽입 › 아이콘 is its
+ * own kind of object (`kind: 'icon'`, DeckCraft's gallery icon tag), so it is never reshaped into a
+ * preset that still claims to be an icon (DeckCraft a01bc8f8 clears the tag on Change Shape).
+ */
+export function changeShape(el: SlideElement, name: string): SlideElement {
+  if (el.kind !== 'shape') return el;
+  return { ...el, shape: name, adj: undefined, ellipse: undefined, radius: undefined, path: undefined, pathW: undefined, pathH: undefined };
+}
+
 // ── Drawing a new shape ─────────────────────────────────────────────────────────────────────────
 
 /** The end of a line from `a` towards `b`, turned to the nearest 45° (Shift while drawing a line). */

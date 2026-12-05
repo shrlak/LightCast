@@ -14,6 +14,7 @@ import type { RunFormat } from '../../domain/richText';
 import { changeCase, clearTextFormat, mixedState, stepElementFont, stepFontSize, textSpans, type CaseKind } from '../../domain/textFormat';
 import { sizeOf, textValue } from './ElementFormat';
 import type { TextFormatValue } from './TextFormatPanel';
+import { cellFont, firstSelectedCell, formatCells, isCellFontKey, type CellFont } from '../../domain/tableCellFormat';
 
 export type TaskPane = 'format' | 'animation' | 'selection' | 'comments' | 'designer' | 'spelling' | 'revisions' | 'smartart' | 'ai' | null;
 
@@ -140,6 +141,9 @@ export function textTarget(ed: Ed): TextTarget | null {
       const c = editor.current();
       value = { ...base, fontSize: c.fontSize ?? base.fontSize, weight: c.weight ?? base.weight, bold: !!c.bold, italic: !!c.italic, underline: !!c.underline, strike: !!c.strike, color: (c.color ?? base.color).slice(0, 7), baseline: c.baseline, charSel: true };
     }
+    // A table: the toggles read its first selected cell (DeckCraft 6b766e8d) and set the selected cells.
+    const table = texty.length === 1 && first.kind === 'table' && first.table ? first.table : null;
+    if (table && !editor) value = { ...value, ...cellFont(firstSelectedCell(table, ed.cell)) };
     // PowerPoint's mixed state: a blank size box / font name when the selection mixes them.
     const mixed = mixedState(editor && typing ? editor.spans().map((r) => ({ fontSize: r.fontSize, fontFamily: r.fontFamily })) : texty.flatMap((e) => textSpans(e, baseSize(e))));
     value = { ...value, sizeMixed: mixed.fontSize === null, fontMixed: mixed.fontFamily === null };
@@ -152,6 +156,15 @@ export function textTarget(ed: Ed): TextTarget | null {
         if (editor && keys.every((k) => RUN_KEYS.has(k))) {
           editor.apply(runPatch(patch));
           return;
+        }
+        if (table) {
+          const cellKeys = keys.filter(isCellFontKey);
+          if (cellKeys.length) {
+            const cellPatch = Object.fromEntries(cellKeys.map((k) => [k, patch[k]])) as CellFont;
+            const rest = Object.fromEntries(keys.filter((k) => !isCellFontKey(k) && k !== 'weight').map((k) => [k, patch[k as keyof TextFormatValue]])) as Partial<TextFormatValue>;
+            ed.setElements((els) => els.map((e) => (e.id === first.id && e.table ? { ...(Object.keys(rest).length ? patchElement(e, toEl(rest)) : e), table: formatCells(e.table, ed.cell, cellPatch) } : e)));
+            return;
+          }
         }
         patchEls(() => toEl(patch));
       },

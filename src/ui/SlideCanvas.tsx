@@ -5,8 +5,8 @@ import type { Background, ListStyle, Prop, Screen, Slide, SlideElement, TextDire
 import { lineRuns, slideLineRuns } from '../domain/richText';
 import { drawnFamily } from '../domain/fonts';
 import { BOLD_WEIGHT, REGULAR_WEIGHT } from '../domain/fontWeight';
-import { morphFrame, smooth } from '../domain/morph';
-import { DEFAULT_TAB, decimalAt, firstLineTabs, layoutTabLine, splitRunsAtTabs } from '../domain/tabStops';
+import { morphFrame, morphPairs, smooth } from '../domain/morph';
+import { DEFAULT_TAB, decimalAt, firstLineTabs, layoutTabLine, splitRunsAtTabs, wrappedLineStart } from '../domain/tabStops';
 import { FRAME_PLACEHOLDERS, PLACEHOLDER_PROMPT } from '../domain/master';
 import { warpGuides } from '../engine';
 import { bandOfLine, fillGlyphs, polyD, warpPreset } from '../domain/textWarp';
@@ -77,6 +77,8 @@ export interface CanvasProps {
   outputTimerId?: string | null;
   copyright?: string | null;
   transition?: Transition;
+  /** A click finished the live slide's transition (LiveState.transitionFinished): stop drawing it. */
+  transitionFinished?: boolean;
   screen?: Screen;
   video?: { playing: boolean; restart: number; seek?: { t: number; n: number }; loop?: boolean };
   logo?: boolean;
@@ -532,7 +534,7 @@ import { runStyle, runText, linkColorFor } from './runStyle';
 import { RunChars, RunSpan } from './RunSpan';
 
 /** Home › Paragraph › Tabs: a line whose tabs go to the box's tab stops (domain/tabStops). */
-function TabbedLine({ el, runs, size, line }: { el: SlideElement; runs: TextRun[]; size: number; line: ReturnType<typeof firstLineTabs> }) {
+function TabbedLine({ el, runs, size, line, wrapAt }: { el: SlideElement; runs: TextRun[]; size: number; line: ReturnType<typeof firstLineTabs>; wrapAt?: number }) {
   const segs = splitRunsAtTabs(runs);
   const font = (r?: TextRun) => `${(r?.italic ?? el.italic) ? 'italic ' : ''}${(r?.bold ?? el.bold) ? BOLD_WEIGHT : REGULAR_WEIGHT} ${r?.fontSize ?? size}px ${drawnFamily(r?.fontFamily ?? el.fontFamily) ?? 'Inter, "Noto Sans KR", sans-serif'}`;
   const measured = segs.map((seg) => {
@@ -541,12 +543,22 @@ function TabbedLine({ el, runs, size, line }: { el: SlideElement; runs: TextRun[
     const dot = decimalAt(text);
     let dec = 0, n = 0;
     seg.forEach((r, k) => { const take = Math.max(0, Math.min(r.text.length, dot - n)); dec += take === r.text.length ? ws[k] : glyphWidths([...r.text.slice(0, take)], font(r)).reduce((a, b) => a + b, 0); n += r.text.length; });
-    return { w: ws.reduce((a, b) => a + b, 0), dec };
+    // Its width without trailing spaces, for whether a tab and its text move to a new line.
+    let vis = ws.reduce((a, b) => a + b, 0);
+    for (let k = seg.length - 1; k >= 0; k--) {
+      const r = seg[k], kept = r.text.replace(/\s+$/u, '');
+      if (kept.length === r.text.length) break;
+      vis -= ws[k] - (kept ? glyphWidths([...kept], font(r)).reduce((a, b) => a + b, 0) : 0);
+      if (kept) break;
+    }
+    return { w: ws.reduce((a, b) => a + b, 0), dec, vis: Math.max(0, vis) };
   });
-  // Measured from where the first line starts, with its hanging-indent stop and the right edge.
-  const { gaps } = layoutTabLine(line.start, measured, el.tabStops ?? [], el.defaultTab ?? DEFAULT_TAB, line);
+  // Measured from where the first line starts, with its hanging-indent stop and the right edge; a tab
+  // whose aligned text does not fit what is left of the line starts the next line (DeckCraft #1663).
+  const { gaps, breaks } = layoutTabLine(line.start, measured, el.tabStops ?? [], el.defaultTab ?? DEFAULT_TAB, line, wrapAt);
   return <>{segs.map((seg, i) => (
     <span key={i}>
+      {i > 0 && breaks[i - 1] && <br />}
       {i > 0 && <span style={{ display: 'inline-block', width: gaps[i - 1] }} />}
       {seg.map((r, k) => <span key={k} style={runStyle(r)}><RunChars r={r} text={r.text} /></span>)}
     </span>
@@ -630,7 +642,7 @@ function TextElement({ el: stored, box }: { el: SlideElement; box: CSSProperties
   const styled = !!(el.list || perPara || el.highlight || runs.some(Boolean) || tabbed) || byPara;
   const lineBody = (text: string, i: number) => (
     <ListLine marker={markers[i]} picture={bulletPictureOf(el)} hang={hangOf(el, i)} highlight={text.trim() ? el.highlight : undefined} markerStyle={markers[i] ? bulletCss(el.paragraphs?.[i]?.bulletStyle ?? el.bulletStyle, runs[i]?.find((r) => r.text)?.fontSize ?? el.paragraphs?.[i]?.fontSize ?? base) : undefined}>
-      {tabbedAt(text, i) ? <TabbedLine el={el} runs={runs[i] ?? [{ text }]} size={base} line={tabLine(text, i)!} />
+      {tabbedAt(text, i) ? <TabbedLine el={el} runs={runs[i] ?? [{ text }]} size={base} line={tabLine(text, i)!} wrapAt={el.wrap === false || el.rtl || el.vertical ? undefined : wrappedLineStart(el, i, levels[i] ?? 0)} />
         : runs[i] ? runs[i]!.map((r, k) => <RunSpan key={k} r={r} />) : TOKEN.test(text) ? <DynamicText text={text} /> : runText(text)}
     </ListLine>
   );
@@ -774,7 +786,8 @@ const sameSlide = (a: Slide, b: Slide) => a === b || (a.id === b.id && JSON.stri
 /** Transitions › Morph: paired objects travel from the old slide to the new one (domain/morph). */
 function MorphTransition({ from, to, duration, onDone }: { from: { slide: Slide; theme: Theme }; to: { slide: Slide; theme: Theme }; duration: number; onDone: () => void }) {
   const t = useTransitionProgress(duration, onDone);
-  const f = morphFrame(from.slide.elements ?? [], to.slide.elements ?? [], t);
+  const pairs = useMemo(() => morphPairs(from.slide.elements ?? [], to.slide.elements ?? []), [from.slide, to.slide]);
+  const f = morphFrame(from.slide.elements ?? [], to.slide.elements ?? [], t, pairs);
   const e = smooth(t);
   // The slides' own text cross-fades unless it stays the same.
   const sameText = from.slide.text === to.slide.text && from.slide.title === to.slide.title && from.slide.subtext === to.slide.subtext;
@@ -792,7 +805,7 @@ function MorphTransition({ from, to, duration, onDone }: { from: { slide: Slide;
 }
 
 /** Keeps the outgoing slide on screen while the new one transitions in. */
-function TransitionLayer({ slide, theme, transition, animate, build }: { slide: Slide | null; theme: Theme; transition?: Transition; animate: boolean; build?: LiveBuild | null }) {
+function TransitionLayer({ slide, theme, transition, animate, build, finished }: { slide: Slide | null; theme: Theme; transition?: Transition; animate: boolean; build?: LiveBuild | null; finished?: boolean }) {
   const [prev, setPrev] = useState<{ slide: Slide; theme: Theme } | null>(null);
   const last = useRef<{ slide: Slide | null; theme: Theme }>({ slide, theme });
   const kind = animate ? transition?.kind ?? 'cut' : 'cut';
@@ -808,6 +821,8 @@ function TransitionLayer({ slide, theme, transition, animate, build }: { slide: 
     const t = setTimeout(() => setPrev(null), fx ? duration + 400 : duration);
     return () => clearTimeout(t);
   }, [slide, theme, kind, duration]);
+  // A click during the transition finishes it (domain/showTransition, DeckCraft #2084).
+  useEffect(() => { if (finished) setPrev(null); }, [finished]);
   const style = { ['--tr' as string]: `${duration}ms` } as CSSProperties;
   // One element each for the outgoing and incoming slide, so the frames of an engine transition
   // re-place them without drawing them again.
@@ -825,7 +840,7 @@ function TransitionLayer({ slide, theme, transition, animate, build }: { slide: 
         <div className={`layer tr-out tr-${kind}`} style={style} key={`out-${prev.slide.id}`}>{oldBody}</div>
       )}
       {slide && (
-        <div className={`layer ${kind !== 'cut' && !fx ? `tr-in tr-${kind}` : ''}`} style={style} key={`in-${slide.id}-${slide.text.length}`}>
+        <div className={`layer ${kind !== 'cut' && !fx && !finished ? `tr-in tr-${kind}` : ''}`} style={style} key={`in-${slide.id}-${slide.text.length}`}>
           {newBody}
         </div>
       )}
@@ -937,7 +952,7 @@ export function SlideCanvas(p: CanvasProps) {
           </div>
         )}
         {layers.background && !matte && fx?.dim ? <div className="layer" style={{ background: `rgba(0,0,0,${fx.dim})` }} /> : null}
-        {layers.slide && <TransitionLayer slide={frame.slide} theme={frame.theme} transition={p.transition} animate={!!p.animate} build={p.build} />}
+        {layers.slide && <TransitionLayer slide={frame.slide} theme={frame.theme} transition={p.transition} animate={!!p.animate} build={p.build} finished={p.transitionFinished} />}
         {ghost && (
           <>
             {layers.background && !matte && <div className="layer bg-layer"><BackgroundLayer background={ghost.background} animate={false} /></div>}

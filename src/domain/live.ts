@@ -197,6 +197,7 @@ export function goLive<S extends NavState>(s: S, c: Cursor, now: number = Date.n
   const first = c.seq === 0 || s.cursor?.presentationId !== p.id;
   const entering = s.cursor?.presentationId !== p.id;
   const transition = p.showSetup?.noTransitions ? { kind: 'cut' as const, duration: 1 } : slide.transition ?? p.transition ?? s.live.transition;
+  const hold = transitionHold(s.live.slide, slide, transition);
   return {
     ...s,
     cursor,
@@ -213,7 +214,10 @@ export function goLive<S extends NavState>(s: S, c: Cursor, now: number = Date.n
       background: resolveBackground(slide, p),
       bgEffect: p.bgEffect ?? null,
       // The slide's animations wait for its transition (DeckCraft #2089).
-      build: p.showSetup?.noAnimation ? undefined : initialBuild(slide, now, transitionHold(s.live.slide, slide, transition)),
+      build: p.showSetup?.noAnimation ? undefined : initialBuild(slide, now, hold),
+      // A click before it ends only finishes it (domain/showTransition, DeckCraft #2084).
+      transitionEnds: hold > 0 ? now + hold : null,
+      transitionFinished: false,
       number: c.seq + 1,
       mediaControls: !p.showSetup?.noMediaControls,
       inkKey: inkKey(p.id, c.seq),

@@ -29,7 +29,7 @@ import { seedSmartArt } from './dialogsMore';
 import { PATTERNS, patternPath } from '../../domain/patterns';
 import { SYMBOL_GROUPS } from '../../domain/insertTools';
 import { applyLayout, resetSlide, slideFromLayout, withMaster } from '../../domain/master';
-import { moveSection, removeAllSections, removeSection, removeSectionAndSlides, renameSection, slidesPatch } from '../../domain/sections';
+import { currentAfterSectionEdit, moveSection, removeAllSections, removeSection, removeSectionAndSlides, renameSection, slidesPatch } from '../../domain/sections';
 import { shapeCatalog } from '../../engine';
 import { slideTheme } from '../SlideCanvas';
 import { isMetafileName, metafileToBlob } from '../../domain/metafile/image';
@@ -192,7 +192,7 @@ export function ShapeStyleButtons({ ed, big }: { ed: Ed; big?: boolean }) {
   );
 }
 
-const NO_FILL_EXTRAS: Partial<SlideElement> = { gradient: undefined, gradientStops: undefined, gradientType: undefined, fillImage: undefined, pattern: undefined };
+const NO_FILL_EXTRAS: Partial<SlideElement> = { gradient: undefined, gradientStops: undefined, gradientType: undefined, fillImage: undefined, fillImageRect: undefined, pattern: undefined };
 const GRADIENTS: [string, string, string][] = [['#ffffff', '#7f7f7f', '회색'], ['#9cc3e6', '#1f4e79', '파랑'], ['#ffe699', '#c55a11', '주황'], ['#c5e0b4', '#375623', '녹색'], ['#f4b183', '#843c0c', '갈색'], ['#d9b3ff', '#4b0082', '보라']];
 
 /** Shape Fill ▾ › 그림… / 그라데이션 / 패턴 (DeckCraft's picture, gradient and pattern fills). */
@@ -359,7 +359,18 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
           <Small icon={RI.reset} label="다시 설정" title="개체 틀의 위치 · 서식과 이 슬라이드의 배경 · 글꼴 · 전환 설정을 레이아웃대로" disabled={!ed.slide || !ed.canEdit} onClick={() => { if (ed.slide) ed.updateSlide(resetSlide(ed.slide, ed.p?.master?.layouts, ed.p?.master?.elements ?? [])); }} />
           <DropButton icon={RI.section} label="구역" disabled={!ed.slide || !ed.canEdit} render={(close) => {
             const p = ed.p, id = ed.slide?.id;
-            const run = (fn: (slides: import('../../domain/types').Slide[], id: string) => import('../../domain/types').Slide[]) => { if (p && id) ed.updatePres({ ...slidesPatch(p, fn(p.slides, id)), ...(p.arrangementId ? { arrangementId: null } : {}) }); close(); };
+            const run = (fn: (slides: import('../../domain/types').Slide[], id: string) => import('../../domain/types').Slide[]) => {
+              if (p && id) {
+                const slides = fn(p.slides, id);
+                ed.updatePres({ ...slidesPatch(p, slides), ...(p.arrangementId ? { arrangementId: null } : {}) });
+                // The current slide stays current by id (a moved section takes it along); when it went with its
+                // section, the slide in its place becomes current and the selection goes (DeckCraft section.remove).
+                const cur = currentAfterSectionEdit(p.slides, slides, id);
+                ed.cmd.setSlideId(cur.id, cur.id ? cur.index : undefined);
+                if (cur.removed) ed.setSel([]);
+              }
+              close();
+            };
             return (
               <>
                 <MenuItem label="구역 추가" onClick={() => { ed.makeSection(); close(); }} />

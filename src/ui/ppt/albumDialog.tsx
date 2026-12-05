@@ -12,11 +12,15 @@ import {
 import { Check, Dialog, Field } from './dialogs';
 import type { Ed } from './editor';
 import { adjustPicture } from './pictureTools';
+import { metafileBlobSize } from '../../domain/metafile/image';
 
 const FRAMES: [string, string][] = [['', '없음'], ['rect', '사각형'], ['rounded', '둥근 사각형'], ['simpleFrame', '단순형 프레임, 흰색'], ['softEdge', '부드러운 가장자리 사각형'], ['shadowRect', '그림자 사각형']];
 type Layout = 'fit' | '1' | '2' | '4';
 
-async function pixelSize(file: Blob): Promise<{ w: number; h: number } | null> {
+async function pixelSize(file: File): Promise<{ w: number; h: number } | null> {
+  // A metafile's frame gives its aspect; the browser's decoder can't size an EMF or WMF.
+  const meta = await metafileBlobSize(file, file.name);
+  if (meta) return { w: meta.width, h: meta.height };
   try { const b = await createImageBitmap(file); const s = { w: b.width, h: b.height }; b.close(); return s; } catch { return null; }
 }
 

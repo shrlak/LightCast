@@ -96,7 +96,9 @@ function rtfDecoder(cp: number): TextDecoder | null {
  * character; the skip ends at a group boundary; `\*` marks an ignorable destination wherever it appears.
  * `\'hh` bytes are read in the code page `\ansicpg` names (DeckCraft ca1cc70a: 1250, 1251, …; and here also the
  * double-byte ones, 949 한국어 EUC-KR / CP949, 932, 936, 950): a run of them is decoded together, so the two bytes of
- * a Hangul syllable make one letter, even when the second byte is written as a plain character (`\'b0A`).
+ * a Hangul syllable make one letter, even when the second byte is written as a plain character (`\'b0A`) or an
+ * escaped literal (`\'95\\`, `\'93\{`). A group boundary or any control word ends the run, so a lead byte left
+ * without its trail there decodes as U+FFFD (DeckCraft 88151762, 865198fd, 1ab27665).
  */
 export function rtfToText(rtf: string): string {
   type St = { skip: boolean; uc: number };
@@ -127,6 +129,8 @@ export function rtfToText(rtf: string): string {
     else if (brace === '}') { pending = 0; flush(); st = stack.pop() ?? { skip: false, uc: 1 }; }
     else if (word !== undefined) {
       const w = word.toLowerCase();
+      // A control word ends a run of code-page bytes (DeckCraft 88151762 / 1ab27665): `\'83\b B` is not one letter.
+      flush();
       if (w === 'bin') { re.lastIndex += Math.max(0, Number(param ?? 0)); pending = 0; continue; }
       if (pending > 0 && w !== 'u') { pending--; continue; }
       if (w === 'u') {
@@ -143,6 +147,8 @@ export function rtfToText(rtf: string): string {
       const h = parseInt(hex, 16);
       if (!st.skip && h) bytes.push(h);
     } else if (sym !== undefined) {
+      // Only an escaped literal `\\` `\{` `\}` can be a trail byte; any other control symbol ends the run.
+      if (!'\\{}'.includes(sym)) flush();
       if (sym === '*') { pending = 0; st.skip = true; continue; }
       if (pending > 0) { pending--; continue; }
       if (st.skip) continue;
