@@ -144,3 +144,19 @@ export function deleteSlides(p: Presentation, slideIds: string[], at: number): P
     ...(p.songSource || p.lyricsLayout ? { songSource: { sections, order } } : {}),
   };
 }
+
+/**
+ * The slide-pane menu's 슬라이드 숨기기 row acts on every selected slide (DeckCraft 6fc7c0a7, e1e0e010):
+ * it reads 슬라이드 숨기기 취소 only when every slide it targets is already hidden, and a mixed selection
+ * hides. `ids` naming no slide are ignored.
+ */
+export function allSlidesHidden(slides: readonly Slide[], ids: readonly string[]): boolean {
+  const targets = slides.filter((s) => ids.includes(s.id));
+  return targets.length > 0 && targets.every((s) => !!s.disabled);
+}
+
+/** Hide every slide in `ids`, or show them all again when every one is already hidden (one edit). */
+export function toggleSlidesHidden(slides: readonly Slide[], ids: readonly string[]): Slide[] {
+  const show = allSlidesHidden(slides, ids);
+  return slides.map((s) => (!ids.includes(s.id) || !!s.disabled === !show ? s : { ...s, disabled: show ? undefined : true }));
+}

@@ -563,6 +563,14 @@ export interface SlideAnimation {
    * first-level paragraph its own step, deeper paragraphs going with the one above them.
    */
   sequence?: 'one' | 'paragraph';
+  /**
+   * Effect Options › 부드럽게 시작 / 부드럽게 종료 / 바운스 종료, as fractions (0–1) of the effect's duration
+   * (DeckCraft's `smooth_start`, `smooth_end`, `bounce_end`; PPTX `accel`, `decel`, `p14:bounceEnd`).
+   * Unset: 0. 부드럽게 시작 and 부드럽게 종료 together never pass the whole duration.
+   */
+  smoothStart?: number;
+  smoothEnd?: number;
+  bounceEnd?: number;
 }
 
 /** A review comment on a slide (Review › New Comment). */

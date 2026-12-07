@@ -6,7 +6,7 @@ import { putMedia } from '../../domain/media';
 import { uid } from '../../domain/lyrics';
 import { adjustPicture, colorAt, pictureSize, storeCutout } from './pictureTools';
 import { BackgroundRemovalDialog } from './backgroundRemoval';
-import { PICTURE_STYLES, REMOVE_BACKGROUND_LEVELS, SATURATION_STEPS, TRANSPARENCY_STEPS, naturalSize, pictureStylePatch, recolorLabel, resetPicturePatch } from '../../domain/pictureFormat';
+import { CORRECTION_FIELDS, PICTURE_STYLES, REMOVE_BACKGROUND_LEVELS, SATURATION_STEPS, TRANSPARENCY_STEPS, correctionPercent, naturalSize, opacityChanges, parseCorrection, pictureAdjustChanges, pictureStylePatch, recolorLabel, resetPicturePatch, type CorrectionField } from '../../domain/pictureFormat';
 import { lookCss } from '../pictureStyles';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
 import { EffectsMenu } from './tabsMain';
@@ -229,17 +229,49 @@ const ARTISTIC_LABEL: Record<string, string> = {
 };
 const PIC_STYLE_TILE: CSSProperties = { width: 46, height: 34 };
 
+/**
+ * A picture correction typed as a number (DeckCraft's Format Shape slider boxes, c0fb0778): the value
+ * is applied on Enter or when the box is left, never per keystroke; Esc puts the shown value back.
+ */
+function CorrectionBox({ field, value, disabled, onCommit }: { field: CorrectionField; value: number; disabled?: boolean; onCommit: (v: number) => void }) {
+  const [text, setText] = useState<string | null>(null);
+  const commit = () => {
+    if (text === null) return;
+    const v = parseCorrection(field, text);
+    setText(null);
+    if (v !== null) onCommit(v);
+  };
+  return (
+    <label className="rb-field" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px 8px' }}>
+      <span style={{ minWidth: 44 }}>{field.label}</span>
+      <input type="number" aria-label={field.label} min={field.min} max={field.max} step={1} disabled={disabled} style={{ width: 64 }}
+        value={text ?? String(value)} onChange={(e) => setText(e.target.value)} onBlur={commit}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commit(); else if (e.key === 'Escape') setText(null); }} />
+      <span>%</span>
+    </label>
+  );
+}
+
 export function PictureFormatTab({ ed }: { ed: Ed }) {
   const pics = ed.selEls.filter((e) => e.kind === 'image');
   const set = (patch: Partial<SlideElement>) => ed.setElements((els) => els.map((e) => (pics.some((p) => p.id === e.id) ? { ...e, ...patch } : e)));
   const p = pics[0];
+  /** 투명도 for every selected picture; nothing when none of them would change (no undo step). */
+  const setOpacity = (opacity: number | undefined) => { if (pics.some((x) => opacityChanges(x.opacity, opacity))) set({ opacity }); };
+  /** A value typed into a correction field (DeckCraft's Format Shape slider boxes). */
+  const typed = (key: CorrectionField['key'], v: number) => {
+    if (key === 'transparency') setOpacity(v >= 1 - 1e-9 ? undefined : v);
+    else void adjust({ [key]: Math.abs(v) < 1e-9 ? undefined : v });
+  };
+  const field = (key: CorrectionField['key']) => p && <CorrectionBox key={key} field={CORRECTION_FIELDS.find((f) => f.key === key)!} value={correctionPercent(p, key)} disabled={busy} onCommit={(v) => typed(key, v)} />;
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [marking, setMarking] = useState(false);
   const a = p?.picture;
   /** Re-make the selected picture from its original with these adjustments (through the engine). */
   const adjust = async (patch: Partial<PictureAdjust> | null, extra?: PictureSteps) => {
-    if (!p) return;
+    // A correction that changes nothing (picked again, or typed again within the field's round-off) is no edit.
+    if (!p || (!extra && !pictureAdjustChanges(p.picture, patch))) return;
     setBusy(true);
     try {
       const r = await adjustPicture(p, patch, ed.dispatch, ed.p?.colorScheme, extra);
@@ -308,12 +340,15 @@ export function PictureFormatTab({ ed }: { ed: Ed }) {
             <div className="adj-grid">{pcts.flatMap((c) => pcts.map((b) => (
               <button key={`${b}${c}`} type="button" className={`mini-btn ${Math.round((a?.brightness ?? 0) * 100) === b && Math.round((a?.contrast ?? 0) * 100) === c ? 'on' : ''}`} title={`밝기 ${b}% 대비 ${c}%`} onClick={() => { void adjust({ brightness: b / 100 || undefined, contrast: c / 100 || undefined }); close(); }}>{b}/{c}</button>
             )))}</div>
+            <MenuHead>그림 수정 옵션</MenuHead>
+            {field('sharpness')}{field('brightness')}{field('contrast')}
           </>
         )} />
         <DropButton big icon="🎨" label="색" disabled={!p || busy} wide render={(close) => (
           <>
             <MenuHead>채도</MenuHead>
             <div className="adj-grid">{SATURATION_STEPS.map((m) => { const v = Math.round((m - 1) * 100) / 100; return <button key={m} type="button" className={`mini-btn ${Math.round((a?.saturation ?? 0) * 100) === Math.round(v * 100) ? 'on' : ''}`} onClick={() => { void adjust({ saturation: v || undefined }); close(); }}>채도: {Math.round(m * 100)}%</button>; })}</div>
+            {field('saturation')}
             <MenuHead>색조</MenuHead>
             <div className="adj-grid">{[-0.6, -0.3, 0, 0.3, 0.6].map((v) => <button key={v} type="button" className={`mini-btn ${(a?.temperature ?? 0) === v ? 'on' : ''}`} onClick={() => { void adjust({ temperature: v || undefined }); close(); }}>{v < 0 ? '차갑게' : v > 0 ? '따뜻하게' : '그대로'} {v ? Math.abs(v * 100) : ''}</button>)}</div>
             <MenuHead>다시 칠하기</MenuHead>
@@ -329,7 +364,7 @@ export function PictureFormatTab({ ed }: { ed: Ed }) {
             {(cat?.artistic ?? []).map((x) => <MenuItem key={x} label={ARTISTIC_LABEL[x] ?? x} on={a?.artistic === x} onClick={() => { void adjust({ artistic: x }); close(); }} />)}
           </>
         )} />
-        <DropButton big icon="◐" label="투명도" disabled={!p} render={(close) => <>{TRANSPARENCY_STEPS.map((t) => <MenuItem key={t} label={`투명도: ${t}%`} on={Math.round((1 - (p?.opacity ?? 1)) * 100) === t} onClick={() => { set({ opacity: t ? 1 - t / 100 : undefined }); close(); }} />)}</>} />
+        <DropButton big icon="◐" label="투명도" disabled={!p} render={(close) => <>{TRANSPARENCY_STEPS.map((t) => <MenuItem key={t} label={`투명도: ${t}%`} on={Math.round((1 - (p?.opacity ?? 1)) * 100) === t} onClick={() => { setOpacity(t ? 1 - t / 100 : undefined); close(); }} />)}<MenuSep />{field('transparency')}</>} />
         <Col>
           <Small icon="🗜" label="그림 압축" title="보여 주는 크기에 맞는 해상도로 줄이고 잘린 부분을 지웁니다" disabled={!ed.p || busy} onClick={() => ed.setDialog('compress')} />
           <DropButton icon="🔁" label="그림 바꾸기" disabled={!p} split onMain={() => fileRef.current?.click()} render={(close) => <MenuItem label="파일에서…" onClick={() => { fileRef.current?.click(); close(); }} />} />

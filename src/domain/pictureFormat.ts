@@ -2,7 +2,7 @@
 // compress,recolor,picture_style,shape/picture}.rs, MIT OR Apache-2.0): Remove Background levels,
 // the Color menu's saturation steps, Compress Pictures' sizing, Reset Picture, the 24 Picture
 // Styles and where a click lands in a picture (Set Transparent Color).
-import type { SlideElement } from './types';
+import type { PictureAdjust, SlideElement } from './types';
 
 /** Remove Background's menu: DeckCraft's three tolerances (how far a colour may drift from the edge's). */
 export const REMOVE_BACKGROUND_LEVELS: [label: string, tolerance: number][] = [['배경 제거', 20], ['더 많이 제거', 35], ['덜 제거', 10]];
@@ -185,3 +185,62 @@ export function pictureStylePatch(id: string): Partial<SlideElement> | null {
 
 /** The patch for 그림 원래대로 on one picture: its own file again (the original behind the adjustments), and all adjustments — the 배경 제거 marks too — gone. */
 export const resetPicturePatch = (el: Pick<SlideElement, 'picture'>): Partial<SlideElement> => ({ ...RESET_PICTURE, ...(el.picture?.original ? { mediaId: el.picture.original } : {}) });
+
+// ── Typed corrections and no-op edits (DeckCraft c0fb0778, 5fcaad19, 68a03baf, 68e25c02) ──────────
+/**
+ * A correction field shows a percentage, so a value typed back can differ from the stored fraction by
+ * less than the field shows (20 % → 0.2 vs a stored 0.2000000001). Below this they count as the same.
+ */
+const SAME = 1e-9;
+const numberOf = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+const plainOf = (v: unknown) => (v === undefined || v === 0 || v === 'none' ? undefined : v);
+
+/**
+ * Would applying `patch` to the picture's adjustments change anything? An unchanged correction (the
+ * same value picked again, or typed again with percentage round-off) is not applied, so it neither
+ * re-makes the picture nor leaves an undo step. `null` is 그림 원래대로 (changes only an adjusted picture).
+ */
+export function pictureAdjustChanges(current: PictureAdjust | undefined, patch: Partial<PictureAdjust> | null): boolean {
+  if (patch === null) return !!current && Object.entries(current).some(([k, v]) => k !== 'original' && plainOf(v) !== undefined);
+  return Object.entries(patch).some(([k, v]) => {
+    if (k === 'original') return false;
+    const was = current?.[k as keyof PictureAdjust];
+    if (typeof v === 'number' || typeof was === 'number') return Math.abs(numberOf(v) - numberOf(was)) > SAME;
+    return JSON.stringify(plainOf(v) ?? null) !== JSON.stringify(plainOf(was) ?? null);
+  });
+}
+
+/** Would setting this opacity (unset: opaque) change the picture's? */
+export const opacityChanges = (current: number | undefined, next: number | undefined) => Math.abs((current ?? 1) - (next ?? 1)) > SAME;
+
+/** A correction typed into its field: the picture's fields and how a typed percentage maps to the stored value. */
+export interface CorrectionField { key: 'sharpness' | 'brightness' | 'contrast' | 'saturation' | 'transparency'; label: string; min: number; max: number }
+/** 그림 수정 옵션 (선명도, 밝기, 대비), 그림 색 옵션 (채도) and 투명도, in PowerPoint's Format Picture pane ranges. */
+export const CORRECTION_FIELDS: CorrectionField[] = [
+  { key: 'sharpness', label: '선명도', min: -100, max: 100 },
+  { key: 'brightness', label: '밝기', min: -100, max: 100 },
+  { key: 'contrast', label: '대비', min: -100, max: 100 },
+  { key: 'saturation', label: '채도', min: 0, max: 400 },
+  { key: 'transparency', label: '투명도', min: 0, max: 100 },
+];
+
+/** The percentage a correction field shows for a picture. */
+export function correctionPercent(el: Pick<SlideElement, 'picture' | 'opacity'>, key: CorrectionField['key']): number {
+  const a = el.picture;
+  const v = key === 'transparency' ? 1 - (el.opacity ?? 1) : key === 'saturation' ? 1 + (a?.saturation ?? 0) : a?.[key] ?? 0;
+  return Math.round(v * 1000) / 10;
+}
+
+/**
+ * Text typed into a correction field, as the stored value (`transparency` as an opacity), or null when
+ * it is not a number. Out-of-range values are clamped to the field's range, as the pane's spin boxes do;
+ * a trailing % is allowed.
+ */
+export function parseCorrection(field: CorrectionField, text: string): number | null {
+  const n = Number(text.trim().replace(/%$/, '').trim().replace(',', '.'));
+  if (!text.trim() || !Number.isFinite(n)) return null;
+  const pct = Math.min(field.max, Math.max(field.min, n)) / 100;
+  if (field.key === 'transparency') return 1 - pct;
+  if (field.key === 'saturation') return pct - 1;
+  return pct;
+}

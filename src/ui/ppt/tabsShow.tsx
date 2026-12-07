@@ -6,7 +6,7 @@ import { SlideCanvas, assetUrl } from '../SlideCanvas';
 import { useMediaUrl } from '../hooks';
 import { animationCatalog, colorSchemes, transitionCatalog, type AnimEffectInfo } from '../../engine';
 import { moveAnimation, setAnimation, addAnimation } from '../../domain/editOps';
-import { REPEAT_UNTIL_CLICK, canBuildByParagraph, paintAnimations, slideTimeline } from '../../domain/animations';
+import { REPEAT_UNTIL_CLICK, canBuildByParagraph, easingOf, easingPatch, paintAnimations, slideTimeline, type EasingKey } from '../../domain/animations';
 import { elementName } from './panes';
 import type { Ed } from './editor';
 import { useEffect, useRef, useState } from 'react';
@@ -320,6 +320,13 @@ export function AnimationsTab({ ed, onPreview }: { ed: Ed; onPreview: () => void
   const can = !!slide && ed.canEdit && ids.length > 0;
   const setList = (animations: SlideAnimation[] | undefined) => ed.updateSlide({ animations: animations?.length ? animations : undefined });
   const patchMine = (patch: Partial<SlideAnimation>) => slide && setList((slide.animations ?? []).map((a) => (mine.some((m) => m.id === a.id) ? { ...a, ...patch } : a)));
+  /** 부드럽게 시작 / 부드럽게 종료 / 바운스 종료 typed in seconds: each selected effect takes it as a share of its own duration. */
+  const setEasing = (key: EasingKey, seconds: number) => slide && Number.isFinite(seconds) && setList((slide.animations ?? []).map((a) => {
+    if (!mine.some((m) => m.id === a.id)) return a;
+    const patch = easingPatch(a, key, Math.min(1, Math.max(0, (seconds * 1000) / Math.max(1, a.durationMs))));
+    return patch ? { ...a, ...patch } : a;
+  }));
+  const easingSeconds = (key: EasingKey) => (first ? ((easingOf(first)[key] ?? 0) * first.durationMs) / 1000 : 0);
   const pick = (e: AnimEffectInfo | null) => slide && setList(setAnimation(slide, ids, e));
   const quick = [...ENTRANCE_QUICK, ...EMPHASIS_QUICK, ...EXIT_QUICK].map((id) => cat.find((c) => c.id === id)).filter((e): e is AnimEffectInfo => !!e);
   const steps = slide ? slideTimeline(slide)?.steps ?? 0 : 0;
@@ -415,6 +422,12 @@ export function AnimationsTab({ ed, onPreview }: { ed: Ed; onPreview: () => void
             <option value="1">(없음)</option>{[2, 3, 4, 5, 10].map((n) => <option key={n} value={n}>{n}</option>)}<option value="click">다음 클릭할 때까지</option>
           </select></label>
           <label className="rb-check" title="효과가 끝나면 개체가 효과 전 모습으로 돌아갑니다"><input type="checkbox" disabled={!first} checked={!!first?.rewind} onChange={(e) => patchMine({ rewind: e.target.checked || undefined })} /> 재생 후 되감기</label>
+        </Col>
+        <Col>
+          {([['smoothStart', '부드럽게 시작'], ['smoothEnd', '부드럽게 종료'], ['bounceEnd', '바운스 종료']] as const).map(([key, label]) => (
+            <label key={key} className="rb-field" title={`${label} (초) — 재생 시간 중 이만큼 ${key === 'bounceEnd' ? '끝에서 튀어 오르며 멈춥니다' : key === 'smoothStart' ? '천천히 빨라집니다' : '천천히 멈춥니다'}`}>{label}: <input type="number" min={0} step={0.1} disabled={!first} aria-label={`${label} (초)`}
+              value={+easingSeconds(key).toFixed(2)} onChange={(e) => setEasing(key, Number(e.target.value))} />초</label>
+          ))}
         </Col>
         <Col>
           <span className="rb-note">애니메이션 순서 바꾸기</span>

@@ -4,6 +4,7 @@
 // Every structure here was checked against what LibreOffice 24.2 writes from PowerPoint's own timing XML
 // (tests/fixtures/real/odp/build_animations2.py), and what LibreOffice reads back from what is written here.
 import type { SlideAnimation } from '../types';
+import { easingOf } from '../animEasing';
 import { elementsOf, type XNode } from './miniXml';
 import { uid } from '../lyrics';
 
@@ -143,6 +144,7 @@ export function readAnimations(pg: XNode, ids: Map<string, string>): SlideAnimat
         start: node === 'with-previous' ? 'with' : node === 'after-previous' ? 'after' : 'click',
         durationMs: durOf(eff), delayMs: beginMs(eff.attrs['smil:begin']),
         ...(repeat ? { repeat } : {}), ...(e.path ? { path: e.path } : {}), ...(trigger ? { trigger } : {}),
+        ...easingOf({ smoothStart: Number(eff.attrs['smil:accelerate']), smoothEnd: Number(eff.attrs['smil:decelerate']) }),
       });
     }
   }
@@ -245,7 +247,9 @@ export function animationsXml(list: SlideAnimation[] | undefined, ids: Map<strin
     const rep = a.repeat === UNTIL_CLICK ? 'indefinite' : a.repeat && a.repeat > 1 ? String(a.repeat) : undefined;
     const lc = EXACT.has(a.effect) && a.class !== 'path' ? '' : ` lc:effect="${a.effect}"`;
     const lcOpt = a.option && lc ? ` lc:option="${a.option}"` : '';
-    return `<anim:par smil:begin="${secs(a.delayMs)}" smil:fill="hold"${rep ? ` smil:repeatCount="${rep}"` : ''} presentation:node-type="${node}" presentation:preset-class="${b.cls}" presentation:preset-id="${b.preset}"${b.sub ? ` presentation:preset-sub-type="${b.sub}"` : ''}${lc}${lcOpt}>${b.body}</anim:par>`;
+    const ease = easingOf(a);
+    const easeXml = `${ease.smoothStart ? ` smil:accelerate="${+ease.smoothStart.toFixed(4)}"` : ''}${ease.smoothEnd ? ` smil:decelerate="${+ease.smoothEnd.toFixed(4)}"` : ''}`;
+    return `<anim:par smil:begin="${secs(a.delayMs)}" smil:fill="hold"${rep ? ` smil:repeatCount="${rep}"` : ''}${easeXml} presentation:node-type="${node}" presentation:preset-class="${b.cls}" presentation:preset-id="${b.preset}"${b.sub ? ` presentation:preset-sub-type="${b.sub}"` : ''}${lc}${lcOpt}>${b.body}</anim:par>`;
   };
   /** Steps of effects: a click starts a step; with / after effects go into it ("after" begins when the effects before end). */
   const stepsOf = (items: Made[], begin: (step: string) => string) => {

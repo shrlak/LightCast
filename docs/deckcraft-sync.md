@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=c2e9cb6466b1a5c44cc0c04cdc0318330a0725b5
+DECKCRAFT_SYNCED=d87969e9a684b614055d478f090955eb4ebe17ef
 ```
 
-(DeckCraft `origin/main` on 2026-12-05, `c2e9cb64`, #2441.)
+(DeckCraft `origin/main` on 2026-12-07, `d87969e9`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -462,3 +462,42 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     Korean); FreeBSD docs (`0eccc71a`); soak and memory tests (`8519680d`, `dd18f64d`, `bb345f28`, `23f0cd1c`,
     `9e00c7ae`, `4885a172`, `9e73fef1`); WASM smoke tests (`9c600da8`, `657686d6`); freeform press-cap test hooks
     (`82c2bf33`, `0cc4e2ab`: test-only, no behaviour); colour-crate lints (`e9dbf104`, `25ea1eb0`).
+- `c2e9cb6..d87969e` (26 non-merge commits, some from November branches merged on 2026-12-05 to 2026-12-07), v1.4.3:
+  - Ported, picture format: a correction that changes nothing adds no edit and no undo step, also when a typed
+    percentage differs from the stored fraction only by round-off (`68a03baf`, `68e25c02`, `d87969e9`, `5fcaad19`:
+    `pictureAdjustChanges` / `opacityChanges` in `domain/pictureFormat.ts`, checked by `adjust` and the 투명도 menu in
+    `PictureFormatTab`, `ui/ppt/tabsContext.tsx`; before, picking the same 밝기/대비, 채도 or 다시 칠하기 again made a new
+    picture and an undo step). Numbers can be typed for 선명도, 밝기, 대비 (수정 › 그림 수정 옵션), 채도 (색) and 투명도, applied
+    on Enter or when the box is left, clamped to PowerPoint's ranges (`c0fb0778`: `CORRECTION_FIELDS`, `parseCorrection`,
+    `correctionPercent`, `CorrectionBox`). LightCast has no Format Shape slider pane; the boxes sit in the ribbon menus.
+  - Ported, slide pane: the thumbnail menu's 슬라이드 숨기기 acts on every selected slide in one edit, reads
+    슬라이드 숨기기 취소 only when all of them are hidden (a mixed selection hides) and carries no single-slide mark
+    (`6fc7c0a7`, `e1e0e010`: `allSlidesHidden` / `toggleSlidesHidden` in `domain/slideEditing.ts`, `hideTargets` in
+    `ui/ppt/PptLayout.tsx`). The ribbon's 슬라이드 숨기기 still acts on the current slide.
+  - Ported, animations: easing (`886ba4b7`, `82ce5caf`): `SlideAnimation.smoothStart` / `smoothEnd` / `bounceEnd`
+    (fractions of the duration, new `domain/animEasing.ts`: `easingOf`, `easingPatch` — an omitted value is kept, out of
+    range is refused, start + end never pass the duration), sent to the engine (`AnimIn` in
+    `freecast-engine/src/animation.rs`, which the vendored timeline already eased by), set in 애니메이션 › 타이밍 as
+    부드럽게 시작 / 부드럽게 종료 / 바운스 종료 in seconds (`ui/ppt/tabsShow.tsx`), read from PPTX `accel` / `decel` /
+    `p14:bounceEnd` (`io/pptxTiming.ts`) and ODP `smil:accelerate` / `smil:decelerate`, and written to ODP
+    (`io/odpAnim.ts`). LightCast's PPTX export does not write object animations, so easing is not exported to PPTX.
+  - Ported, animations: Desaturate grays the text of a text box, placeholder or shape with text, and the fill only of a
+    shape (not a text box) with a solid fill of its own, or of an object with no text (`bed4db6f`, `8667029f`,
+    `669aa15c`, `11f10a85`: vendored `anim/src/{effects,lib,timeline}.rs` take DeckCraft's `has_text`, `grays_own_fill`,
+    `text_desaturation`, `desaturate_color` and its test; LightCast adds `fill_desaturation`, the amount behind the
+    tint). The app sends `text` / `textBox` / `fill` for objects with emphasis (`boxLook` in `domain/animations.ts`) and,
+    since its show ignores `tint`, draws the grays itself: `grayscale()` on the object wrapper for `fillGray`, on the
+    text lines (`[data-text-element] > *`, `[data-shape-text] > *`, a paragraph's own state) for `textGray`
+    (`ui/ShowEffects.tsx`). Before, Desaturate showed nothing at all in LightCast. Left: the other colour emphases
+    (어둡게, 밝게, 개체 색, 보색 …) still only produce an engine `tint` that the show does not draw. The wasm was rebuilt.
+  - Already in LightCast (test added): paragraph animations honour triggers (`9b2c47f3`): `anim.sample` gives paragraph
+    states the trigger playheads as it does objects. DeckCraft's click-order stamps (an exit and an entrance on two
+    triggers played in the order clicked) are not modelled in LightCast for objects or paragraphs.
+  - Not applicable: preferred fallback font families pre-checked by cmap (`49079879`: the browser picks fallback glyphs,
+    LightCast has no font database); AutoRecover folder made owner-only (`053061d8`: LightCast saves into its library
+    and has no AutoRecover folder); a compound's first part before a hyphen ending in a linking s (`c4e10cd8`: German
+    Hunspell compounds; LightCast ships only en_US and checks Hangul with its own list).
+  - Skipped: accessibility reports of media names (`616d5645`, `e3b6e501`: the checker was removed on purpose);
+    MCP / automation / agents / ArtCraft Launcher (`108ee6be`, `b495f9dd`, `cae5964a`, `a6f0cacc`, `bbf4ecdf`,
+    `9152ba1e`); macOS packaging of deckcraft-cli (`6c1eb280`). Tests: `tests/deckcraftSync11.test.ts`,
+    `cargo test -p deckcraft-anim`, `cargo test -p freecast-engine`.

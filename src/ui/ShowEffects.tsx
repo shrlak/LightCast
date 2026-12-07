@@ -127,6 +127,19 @@ function applyState(node: HTMLElement, el: SlideElement, s: AnimState | undefine
   st.clipPath = s.clip
     ? `inset(${el.y + s.clip[1] * el.h}px ${CANVAS_W - (el.x + s.clip[2] * el.w)}px ${CANVAS_H - (el.y + s.clip[3] * el.h)}px ${el.x + s.clip[0] * el.w}px)`
     : '';
+  // Desaturate: the whole object when it grays its own fill, else only its text (a text box keeps its fill).
+  const { fill, text } = grayOf(s);
+  st.filter = fill ? `grayscale(${fill})` : '';
+  node.querySelectorAll<HTMLElement>(TEXT_LINES).forEach((line) => { line.style.filter = text > fill ? `grayscale(${text})` : ''; });
+}
+
+/** The lines of an object's text: a text box's (`data-text-element`) and a shape's (`data-shape-text`). */
+const TEXT_LINES = '[data-text-element] > *, [data-shape-text] > *';
+
+/** How far Desaturate has grayed an object itself and its text (0–1 each). */
+export function grayOf(s: AnimState | undefined): { fill: number; text: number } {
+  const g = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0);
+  return { fill: g(s?.fillGray), text: g(s?.textGray) };
 }
 
 /**
@@ -142,9 +155,11 @@ const pct = (v: number) => `${+(v * 100).toFixed(4)}%`;
  * wrapper carries the object's own state): it turns about its own centre, and a reveal clip is cut
  * in the paragraph's own box. No state: the paragraph is left as the text draws it.
  */
-export function paragraphStyle(s: AnimState | undefined): { visibility: string; opacity: string; transform: string; clipPath: string } {
+export function paragraphStyle(s: AnimState | undefined): { visibility: string; opacity: string; transform: string; clipPath: string; filter?: string } {
   if (!s) return { visibility: '', opacity: '', transform: '', clipPath: '' };
+  const { text } = grayOf(s);
   return {
+    ...(text ? { filter: `grayscale(${text})` } : {}),
     visibility: s.visible ? 'visible' : 'hidden',
     opacity: String(s.opacity),
     transform: `translate(${s.dx}px, ${s.dy}px) rotate(${s.rotate}deg) scale(${s.sx}, ${s.sy})`,
@@ -159,6 +174,8 @@ function applyParagraphs(node: HTMLElement, id: string, states: Record<string, A
     p.style.opacity = css.opacity;
     p.style.transform = css.transform;
     p.style.clipPath = css.clipPath;
+    // A paragraph's own Desaturate; without one the object's text gray (applyState) stays.
+    if (css.filter) p.style.filter = css.filter;
   });
 }
 

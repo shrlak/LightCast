@@ -175,11 +175,13 @@ export interface AnimEffectInfo { id: string; label: string; class: AnimClass; d
 export const animationCatalog = () => (once('anims', () => engineCall<AnimEffectInfo[]>('anim.catalog')) as AnimEffectInfo[] | null) ?? [];
 export interface AnimSpec {
   /** `sequence: 'paragraph'`: a by-paragraph build (DeckCraft's TextBuild::ByParagraph). */
-  anims: { elementId: string; effect: string; class: AnimClass; option?: string; start: 'click' | 'with' | 'after'; durationMs: number; delayMs: number; repeat?: number; rewind?: boolean; sequence?: 'one' | 'paragraph'; path?: string; trigger?: string }[];
+  anims: { elementId: string; effect: string; class: AnimClass; option?: string; start: 'click' | 'with' | 'after'; durationMs: number; delayMs: number; repeat?: number; rewind?: boolean; sequence?: 'one' | 'paragraph'; path?: string; trigger?: string; smoothStart?: number; smoothEnd?: number; bounceEnd?: number }[];
   /** `paras`: the paragraphs (outline level, shows text) of an object built by paragraph. */
-  boxes: (EBox & { paras?: AnimPara[] })[];
+  boxes: (EBox & { paras?: AnimPara[] } & AnimBoxLook)[];
 }
 export interface AnimPara { level: number; filled: boolean }
+/** What colour emphasis needs of an object: it shows text, it is a text box, its own solid fill. */
+export interface AnimBoxLook { text?: boolean; textBox?: boolean; fill?: string }
 export interface PreparedTimeline {
   key: string;
   /** Click steps. */
@@ -196,7 +198,8 @@ export interface PreparedTimeline {
 }
 /** Where a triggered sequence is: clicks on its object fully played, seconds into the one playing. */
 export interface TriggerPlayhead { elementId: string; step: number; t: number }
-export interface AnimState { visible: boolean; opacity: number; dx: number; dy: number; sx: number; sy: number; rotate: number; clip: [number, number, number, number] | null; tint: string | null }
+/** `textGray` / `fillGray`: Desaturate's progress (0–1) on the object's text / on the object itself (DeckCraft 8667029f, 11f10a85). */
+export interface AnimState { visible: boolean; opacity: number; dx: number; dy: number; sx: number; sy: number; rotate: number; clip: [number, number, number, number] | null; tint: string | null; textGray?: number; fillGray?: number }
 export const prepareTimeline = (spec: AnimSpec) => engineCall<PreparedTimeline>('anim.prepare', { ...spec, ...SLIDE });
 /** States by element id, and by `elementId#paragraph` for the paragraphs of a by-paragraph build. */
 export const sampleTimeline = (spec: AnimSpec, step: number, t: number, triggers: TriggerPlayhead[] = []) => engineCall<Record<string, AnimState>>('anim.sample', { spec: { ...spec, ...SLIDE }, step, t, triggers });

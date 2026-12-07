@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use deckcraft_model::anim::{ANIMATIONS, TRANSITIONS, TextBuild};
 use deckcraft_model::{
-    AnimClass, AnimStart, Animation, ColorRef, CustomShow, Presentation, Rgba, Shape, ShapeId, Slide, SlideId, TextBody, Transition, Xfrm,
+    AnimClass, AnimStart, Animation, ColorRef, CustomShow, Fill, PhType, Placeholder, Presentation, Rgba, Shape, ShapeId, Slide, SlideId, TextBody, Transition, Xfrm,
 };
 
 use crate::{
@@ -169,6 +169,66 @@ fn color_emphasis_tints() {
     a.color = Some(ColorRef::rgb(Rgba::rgb(255, 0, 0)));
     let tl = Timeline::new(&slide_with(vec![a]), W, H);
     assert_eq!(tl.state(ShapeId(1), None, 1, 0.0).tint, Some(Rgba::rgb(255, 0, 0)));
+}
+
+#[test]
+fn desaturate_grays_the_text_of_a_placeholder_or_a_shape_with_text() {
+    // #2740: text outside a `txBox` (a title placeholder, an autoshape with text) desaturates that
+    // text; the fill branch used to tint it instead, painting a gray box behind a placeholder that
+    // has no fill.
+    let title = Shape {
+        ph: Some(Placeholder { kind: PhType::Title, ..Default::default() }),
+        text: Some(TextBody::from_text("Title")),
+        ..shape(1, "Title 1")
+    };
+    let labelled = Shape { text: Some(TextBody::from_text("Hi")), ..shape(2, "Box") };
+    let plain = shape(3, "Plain");
+    // Placeholders with nothing to gray: a picture placeholder with no body at all and a body
+    // placeholder holding an empty body.
+    let picture = Shape { ph: Some(Placeholder { kind: PhType::Picture, ..Default::default() }), ..shape(4, "Picture") };
+    let empty = Shape { ph: Some(Placeholder { kind: PhType::Body, ..Default::default() }), text: Some(TextBody::from_text("")), ..shape(5, "Body") };
+    let red = Rgba::rgb(255, 0, 0);
+    let filled = Shape { fill: Some(Fill::solid(ColorRef::rgb(red))), text: Some(TextBody::from_text("Hi")), ..shape(6, "Red box") };
+    let animations = [1, 2, 3, 4, 5, 6].map(|id| anim(id, AnimClass::Emphasis, "desaturate", AnimStart::OnClick)).to_vec();
+    let slide = Slide { shapes: vec![title, labelled, plain, picture, empty, filled], animations, ..Default::default() };
+    let tl = Timeline::new(&slide, W, H);
+    let done = |id| tl.state(ShapeId(id), None, 6, 0.0);
+    for id in [1, 2] {
+        let s = done(id);
+        assert!((s.text_desaturation - 1.0).abs() < 1e-9, "shape {id} grays its text: {s:?}");
+        assert!(s.tint.is_none(), "shape {id} keeps its fill: {s:?}");
+    }
+    // A shape with text and a solid fill of its own grays both.
+    let s = done(6);
+    assert!((s.text_desaturation - 1.0).abs() < 1e-9, "the filled shape grays its text: {s:?}");
+    assert!(s.tint.is_some_and(|c| c != red && c.r == c.g && c.g == c.b), "the filled shape grays its fill: {s:?}");
+    // A shape or placeholder with no text still desaturates its fill.
+    for id in [3, 4, 5] {
+        let s = done(id);
+        assert_eq!(s.text_desaturation, 0.0, "shape {id} has no text to gray: {s:?}");
+        assert!(s.tint.is_some(), "shape {id} with no text desaturates its fill: {s:?}");
+    }
+}
+
+
+/// A text box grays only its text (bed4db6f, 11f10a85), even with a solid fill of its own; LightCast's
+/// `fill_desaturation` follows the fill tint.
+#[test]
+fn desaturate_keeps_a_text_box_fill_and_reports_how_far_it_grays() {
+    let red = Rgba::rgb(255, 0, 0);
+    let text_box = Shape { text_box: true, fill: Some(Fill::solid(ColorRef::rgb(red))), text: Some(TextBody::from_text("Hi")), ..shape(1, "TextBox") };
+    let filled = Shape { fill: Some(Fill::solid(ColorRef::rgb(red))), text: Some(TextBody::from_text("Hi")), ..shape(2, "Red box") };
+    let plain = shape(3, "Plain");
+    let animations = [1, 2, 3].map(|id| anim(id, AnimClass::Emphasis, "desaturate", AnimStart::WithPrevious)).to_vec();
+    let slide = Slide { shapes: vec![text_box, filled, plain], animations, ..Default::default() };
+    let tl = Timeline::new(&slide, W, H);
+    let half = |id| tl.state(ShapeId(id), None, 0, 0.5);
+    let s = half(1);
+    assert!((s.text_desaturation - 0.5).abs() < 0.05 && s.tint.is_none() && s.fill_desaturation == 0.0, "a text box grays only its text: {s:?}");
+    let s = half(2);
+    assert!(s.text_desaturation > 0.4 && (s.fill_desaturation - s.text_desaturation).abs() < 1e-9, "a filled shape grays text and fill alike: {s:?}");
+    let s = half(3);
+    assert!(s.text_desaturation == 0.0 && s.fill_desaturation > 0.4, "a shape without text grays itself: {s:?}");
 }
 
 #[test]
