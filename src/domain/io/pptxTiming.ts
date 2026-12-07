@@ -4,6 +4,7 @@
 // nearest one and are counted for the import report.
 import type { MediaPlayback, SlideAnimation, Transition } from '../types';
 import { uid } from '../lyrics';
+import { easingOf } from '../animEasing';
 import { child, find, kids, local, path, type MNode } from './markup';
 
 const SPD: Record<string, number> = { fast: 500, med: 750, slow: 1000 };
@@ -107,12 +108,15 @@ export function readAnimations(slide: MNode, targets: Map<string, string[]>): An
         a = { effect, class: cls === 'entr' ? 'entrance' : cls === 'exit' ? 'exit' : 'emphasis', durationMs: Math.max(...durs, cls === 'entr' && effect === 'appear' ? 0 : 500), delayMs: delay, ...(option ? { option } : {}) };
       }
       const repeat = attrNum(e.attrs.repeatCount);
+      // Effect Options › 부드럽게 시작 / 종료 / 바운스 종료: accel, decel and p14:bounceEnd in thousandths of a percent.
+      const ease = easingOf({ smoothStart: share(e.attrs.accel), smoothEnd: share(e.attrs.decel), bounceEnd: share(e.attrs['p14:bounceEnd'] ?? e.attrs.bounceEnd) });
       const triggerIds = triggerSp ? targets.get(triggerSp) : undefined;
       els.forEach((elementId, i) => out.animations.push({
         id: uid('an'), elementId, start: i === 0 ? start : 'with', ...a!,
         ...(repeat && repeat > 1000 ? { repeat: Math.round(repeat / 1000) } : {}),
         ...(byPara.has(tgt!.attrs.spid) && a!.class !== 'path' ? { sequence: 'paragraph' as const } : {}),
         ...(triggerIds?.[0] ? { trigger: triggerIds[0] } : {}),
+        ...ease,
       }));
     }
   }
@@ -226,4 +230,10 @@ export function readMediaTiming(slide: MNode, targets: Map<string, string[]>): M
     }
   }
   return out;
+}
+
+/** A PPTX percentage attribute (thousandths of a percent: 50000 = 50 %) as a fraction. */
+function share(v: string | undefined): number | undefined {
+  const n = attrNum(v);
+  return n === undefined ? undefined : n / 100000;
 }

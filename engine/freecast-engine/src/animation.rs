@@ -10,7 +10,8 @@ use std::hash::{Hash, Hasher};
 use deckcraft_anim::{AnimState, Sequence, Timeline, TriggerPlay};
 use deckcraft_model::anim::{ANIMATIONS, TextBuild};
 use deckcraft_model::text::{Paragraph, TextBody};
-use deckcraft_model::{AnimClass, AnimStart, Animation, Shape, ShapeId, Slide, Xfrm};
+use deckcraft_model::style::{ColorRef, Fill};
+use deckcraft_model::{AnimClass, AnimStart, Animation, Rgba, Shape, ShapeId, Slide, Xfrm};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -77,6 +78,23 @@ pub struct AnimIn {
     /// interactive sequence of its own, outside the slide's click steps).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trigger: Option<String>,
+    /// Effect Options › 부드럽게 시작 / 부드럽게 종료 / 바운스 종료, fractions (0–1) of the duration
+    /// (DeckCraft 886ba4b7). Out of range or not finite: 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub smooth_start: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub smooth_end: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bounce_end: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// An easing fraction as the timeline takes it: 0–1, anything else 0.
+fn easing(v: f64) -> f64 {
+    if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }
 }
 
 /// One paragraph of an object's text, as much as a by-paragraph build needs: its outline level and
@@ -90,6 +108,7 @@ pub struct ParaRef {
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BoxRef {
     pub id: String,
     pub x: f64,
@@ -101,6 +120,20 @@ pub struct BoxRef {
     /// The object's paragraphs, sent for objects with a by-paragraph build.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub paras: Vec<ParaRef>,
+    /// The object shows text (Desaturate grays its text, DeckCraft 8667029f).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub text: bool,
+    /// The object is a text box (Desaturate never grays a text box's own fill, 11f10a85).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub text_box: bool,
+    /// The object's own solid fill, `#rrggbb` (the base colour of colour emphasis; Desaturate grays
+    /// it on a shape other than a text box, 669aa15c).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 #[derive(Deserialize, Serialize)]
@@ -133,6 +166,10 @@ fn build(r: &PrepareReq) -> Prepared {
     // Only the paragraph structure matters to the timeline (DeckCraft's `paragraph_build_roles`):
     // a level per paragraph and a stand-in run for one that shows text.
     let text_of = |b: &BoxRef| {
+        // An object that shows text but is not built by paragraph: one paragraph standing in for it.
+        if b.paras.is_empty() && b.text {
+            return Some(TextBody { paragraphs: vec![Paragraph::new("x")], ..Default::default() });
+        }
         (!b.paras.is_empty()).then(|| TextBody {
             paragraphs: b
                 .paras
@@ -147,7 +184,14 @@ fn build(r: &PrepareReq) -> Prepared {
         .iter()
         .zip(&r.boxes)
         .enumerate()
-        .map(|(i, (x, b))| Shape { id: ShapeId(i as u32 + 1), xfrm: Some(*x), text: text_of(b), ..Default::default() })
+        .map(|(i, (x, b))| Shape {
+            id: ShapeId(i as u32 + 1),
+            xfrm: Some(*x),
+            text: text_of(b),
+            text_box: b.text_box,
+            fill: b.fill.as_deref().and_then(Rgba::from_hex).map(|c| Fill::Solid { color: ColorRef::rgb(c) }),
+            ..Default::default()
+        })
         .collect();
     let animations: Vec<Animation> = r
         .anims
@@ -179,6 +223,10 @@ fn build(r: &PrepareReq) -> Prepared {
                 },
                 // A trigger on the object itself, or on one not on the slide, plays with the clicks.
                 trigger: a.trigger.as_deref().and_then(shape_of).filter(|t| *t != shape),
+                smooth_start: easing(a.smooth_start),
+                // Smooth start and end together never pass the whole duration.
+                smooth_end: easing(a.smooth_end).min(1.0 - easing(a.smooth_start)),
+                bounce_end: easing(a.bounce_end),
                 ..Default::default()
             })
         })
@@ -267,6 +315,10 @@ struct StateOut {
     /// Reveal clip in the object's unit square: l, t, r, b.
     clip: Option<[f64; 4]>,
     tint: Option<String>,
+    /// Desaturate: how far (0–1) the object's text is grayed.
+    text_gray: f64,
+    /// Desaturate: how far (0–1) the object itself (its fill, and any text on it) is grayed.
+    fill_gray: f64,
 }
 
 impl From<AnimState> for StateOut {
@@ -281,6 +333,8 @@ impl From<AnimState> for StateOut {
             rotate: fin(s.rotate, 0.0),
             clip: s.clip,
             tint: s.tint.map(|c| format!("#{}", c.hex())),
+            text_gray: fin(s.text_desaturation, 0.0).clamp(0.0, 1.0),
+            fill_gray: fin(s.fill_desaturation, 0.0).clamp(0.0, 1.0),
         }
     }
 }

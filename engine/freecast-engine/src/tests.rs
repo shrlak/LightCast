@@ -128,6 +128,45 @@ fn animations_build_click_steps() {
     assert!(cat.as_array().unwrap().len() > 60);
 }
 
+/// Effect Options › 부드럽게 시작 / 종료 (DeckCraft 886ba4b7): an eased fade is behind a linear one early on.
+#[test]
+fn animations_take_their_easing() {
+    let at = |ease: Value| {
+        let mut a = json!({"elementId": "t", "effect": "fade", "class": "entrance", "start": "with", "durationMs": 1000});
+        if let (Some(a), Some(e)) = (a.as_object_mut(), ease.as_object()) {
+            a.extend(e.clone());
+        }
+        let spec = json!({"anims": [a], "boxes": [{"id": "t", "x": 0, "y": 0, "w": 100, "h": 100}], "slideW": 1440, "slideH": 1080});
+        ok(json!({"op": "anim.sample", "spec": spec, "step": 0, "t": 0.2}))["t"]["opacity"].as_f64().unwrap()
+    };
+    let linear = at(json!({}));
+    let eased = at(json!({"smoothStart": 0.5, "smoothEnd": 0.5}));
+    assert!(eased < linear - 0.02, "smooth start holds the fade back: {eased} vs {linear}");
+    // Out of range is taken as no easing.
+    assert!((at(json!({"smoothStart": 7.0, "bounceEnd": -1.0})) - at(json!({"smoothStart": 1.0}))).abs() < 1e-9);
+}
+
+/// Desaturate (DeckCraft 8667029f, 669aa15c, 11f10a85, bed4db6f): a text box grays its text only, a
+/// filled shape with text grays both, a shape without text grays itself.
+#[test]
+fn desaturate_grays_text_and_fill_as_the_object_has_them() {
+    let anim = |id: &str| json!({"elementId": id, "effect": "desaturate", "class": "emphasis", "start": "with", "durationMs": 500});
+    let spec = json!({
+        "anims": [anim("box"), anim("shape"), anim("plain")],
+        "boxes": [
+            {"id": "box", "x": 0, "y": 0, "w": 100, "h": 100, "text": true, "textBox": true, "fill": "#ff0000"},
+            {"id": "shape", "x": 0, "y": 0, "w": 100, "h": 100, "text": true, "fill": "#ff0000"},
+            {"id": "plain", "x": 0, "y": 0, "w": 100, "h": 100}
+        ],
+        "slideW": 1440, "slideH": 1080
+    });
+    let s = ok(json!({"op": "anim.sample", "spec": spec, "step": 1, "t": 0.0}));
+    let g = |id: &str, k: &str| s[id][k].as_f64().unwrap();
+    assert_eq!((g("box", "textGray"), g("box", "fillGray")), (1.0, 0.0));
+    assert_eq!((g("shape", "textGray"), g("shape", "fillGray")), (1.0, 1.0));
+    assert_eq!((g("plain", "textGray"), g("plain", "fillGray")), (0.0, 1.0));
+}
+
 #[test]
 fn a_by_paragraph_build_takes_a_click_per_paragraph() {
     // Three top paragraphs, the second with a deeper one under it and a blank line after.

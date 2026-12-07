@@ -26,6 +26,7 @@ import { PROTECTED_MESSAGE } from '../../domain/materialProtection';
 import { SUNDAY_STEPS } from '../../domain/sunday/wizardSteps';
 import { AddToPlaylistMenu } from '../AddToPlaylist';
 import { isPdfSlide } from '../../domain/importedSlides';
+import { allSlidesHidden, toggleSlidesHidden } from '../../domain/slideEditing';
 import { animationBadges } from '../../domain/animations';
 import { canGroup, canUngroup, deleteSelection, groupSelection, orderSelection, pasteStyle, ungroupSelection } from '../../domain/editOps';
 import { selectedEls, type Ed, type TableRange, type TaskPane, type DialogKind } from './editor';
@@ -437,6 +438,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
     return () => ro.disconnect();
   }, [cmd.view, zoom]);
 
+  /** The slides the pane menu's 슬라이드 숨기기 row acts on: the selection when the menu opened on one of it. */
+  const hideTargets = (id: string) => { const rows = picked(); return rows.some((r) => r.slide.id === id) ? rows.map((r) => r.slide.id) : [id]; };
   const slideMenu = (id: string, action: 'dup' | 'up' | 'down' | 'skip' | 'live') => {
     if (!p) return;
     const i = p.slides.findIndex((s) => s.id === id);
@@ -445,7 +448,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
     if (action === 'dup') slides.splice(i + 1, 0, { ...s, id: uid('s') });
     if (action === 'up' && i > 0) [slides[i - 1], slides[i]] = [slides[i], slides[i - 1]];
     if (action === 'down' && i < slides.length - 1) [slides[i + 1], slides[i]] = [slides[i], slides[i + 1]];
-    if (action === 'skip') slides[i] = { ...s, disabled: s.disabled ? undefined : true };
+    if (action === 'skip') { updateSlides(toggleSlidesHidden(p.slides, hideTargets(id))); setMenu(null); return; }
     if (action === 'live') {
       const seq = menu?.seq ?? selected?.seq ?? sequence(p).findIndex((x) => x.slide.id === s.id);
       if (seq >= 0) dispatch({ type: 'live/go', presentationId: p.id, seq });
@@ -672,7 +675,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
           <button type="button" onClick={() => { addSlideAfter(); setMenu(null); }}>＋ 새 슬라이드</button>
           <button type="button" onClick={() => slideMenu(menu.id, 'dup')}>⧉ 슬라이드 복제</button>
           <button type="button" onClick={() => { const ids = picked(); setMenu(null); makeSection(ids.map((r) => r.slide.id)); }}>📑 구역 추가{multi.length > 1 ? ` (${multi.length}장)` : ''}</button>
-          <button type="button" onClick={() => slideMenu(menu.id, 'skip')}>⏭ 슬라이드 숨기기/해제</button>
+          <button type="button" onClick={() => slideMenu(menu.id, 'skip')}>⏭ {p && allSlidesHidden(p.slides, hideTargets(menu.id)) ? '슬라이드 숨기기 취소' : '슬라이드 숨기기'}</button>
           <button type="button" onClick={() => slideMenu(menu.id, 'up')}>↑ 위로 이동</button>
           <button type="button" onClick={() => slideMenu(menu.id, 'down')}>↓ 아래로 이동</button>
           <button type="button" onClick={() => slideMenu(menu.id, 'live')}>▶ 지금 화면에 표시</button>

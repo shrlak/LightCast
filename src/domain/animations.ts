@@ -4,7 +4,8 @@
 // which step, how long each step runs, what every object looks like at a moment — comes from the
 // engine (DeckCraft's timeline).
 import type { Slide, SlideAnimation, SlideElement, Transition } from './types';
-import { prepareTimeline, sampleTimeline, type AnimPara, type AnimSpec, type AnimState, type PreparedTimeline, type TriggerPlayhead } from '../engine';
+import { easingOf } from './animEasing';
+import { prepareTimeline, sampleTimeline, type AnimBoxLook, type AnimPara, type AnimSpec, type AnimState, type PreparedTimeline, type TriggerPlayhead } from '../engine';
 
 /** Timing › Repeat › Until Next Click (DeckCraft stores it as `u32::MAX`). */
 export const REPEAT_UNTIL_CLICK = 4294967295;
@@ -46,15 +47,17 @@ export function animSpec(slide: Slide, elements: SlideElement[] = slide.elements
   if (!anims.length) return null;
   const byId = new Map(elements.map((e) => [e.id, e]));
   const paraIds = new Set(anims.filter((a) => byParagraph(a, byId.get(a.elementId))).map((a) => a.elementId));
+  const colored = new Set(anims.filter((a) => a.class === 'emphasis').map((a) => a.elementId));
   return {
     anims: anims.map((a) => ({
       elementId: a.elementId, effect: a.effect, class: a.class, option: a.option ?? '', start: a.start, durationMs: a.durationMs, delayMs: a.delayMs, repeat: a.repeat ?? 1, ...(a.path ? { path: a.path } : {}),
       ...(a.rewind ? { rewind: true } : {}),
+      ...easingOf(a),
       // A trigger counts only while its object is on the slide and shown.
       ...(a.trigger && a.trigger !== a.elementId && byId.get(a.trigger) && !byId.get(a.trigger)!.hidden ? { trigger: a.trigger } : {}),
       ...(byParagraph(a, byId.get(a.elementId)) ? { sequence: 'paragraph' as const } : {}),
     })),
-    boxes: elements.map((e) => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h, rot: e.rotation ?? 0, ...(paraIds.has(e.id) ? { paras: paragraphLevels(e) } : {}) })),
+    boxes: elements.map((e) => ({ id: e.id, x: e.x, y: e.y, w: e.w, h: e.h, rot: e.rotation ?? 0, ...(paraIds.has(e.id) ? { paras: paragraphLevels(e) } : {}), ...(colored.has(e.id) ? boxLook(e) : {}) })),
   };
 }
 
@@ -225,4 +228,18 @@ export function animationClicks(slide: Slide): Record<string, { clicks: number[]
     r.paragraphs.push(e.paragraph);
   }
   return out;
+}
+
+export { easingOf, easingPatch, type EasingKey } from './animEasing';
+
+/**
+ * What colour emphasis needs to know of an object (DeckCraft's Desaturate, 8667029f / 669aa15c / 11f10a85):
+ * whether it shows text (a text box, a placeholder or a shape with text), whether it is a text box (whose
+ * own fill Desaturate leaves alone) and its own solid fill (a gradient, pattern or picture fill is not one).
+ */
+export function boxLook(el: SlideElement): AnimBoxLook {
+  const text = !!(el.paragraphs?.some((p) => p.text.length) ?? el.text?.length);
+  const textBox = el.kind === 'text' && !el.placeholder;
+  const solid = el.kind !== 'image' && typeof el.fill === 'string' && /^#[0-9a-f]{6}$/i.test(el.fill) && !el.gradient && !el.pattern && !el.fillImage ? el.fill : undefined;
+  return { ...(text ? { text } : {}), ...(textBox ? { textBox } : {}), ...(solid ? { fill: solid } : {}) };
 }
