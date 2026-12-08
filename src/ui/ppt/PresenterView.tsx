@@ -18,6 +18,7 @@ import type { Commands } from './commands';
 import { resolveBackground } from '../../domain/autoBackground';
 import { CaptionHost } from './captionTools';
 import { NarrationHost } from './showTools';
+import { slideAsEntered } from '../../domain/mediaPlayback';
 
 interface Props {
   state: AppState;
@@ -165,7 +166,7 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
           <div className="pv-next">
             {nextSlide && nextPres ? (
               <button type="button" className="pv-next-btn" onClick={c.next} title="클릭하여 다음 슬라이드 표시">
-                <SlideCanvas slide={nextSlide} theme={nextTheme} background={resolveBackground(nextSlide, nextPres)} />
+                <SlideCanvas slide={slideAsEntered(nextSlide)} theme={nextTheme} background={resolveBackground(nextSlide, nextPres)} />
               </button>
             ) : <div className="pv-end">슬라이드 쇼 끝</div>}
           </div>

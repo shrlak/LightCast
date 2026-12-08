@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=d87969e9a684b614055d478f090955eb4ebe17ef
+DECKCRAFT_SYNCED=680f2bb980a4557024b2441359c66e34adc877c2
 ```
 
-(DeckCraft `origin/main` on 2026-12-07, `d87969e9`.)
+(DeckCraft `origin/main` on 2026-12-08, `680f2bb9`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -501,3 +501,32 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     MCP / automation / agents / ArtCraft Launcher (`108ee6be`, `b495f9dd`, `cae5964a`, `a6f0cacc`, `bbf4ecdf`,
     `9152ba1e`); macOS packaging of deckcraft-cli (`6c1eb280`). Tests: `tests/deckcraftSync11.test.ts`,
     `cargo test -p deckcraft-anim`, `cargo test -p freecast-engine`.
+- `d87969e..680f2bb` (28 non-merge commits; the show-media and Preferences ones are November branches merged on
+  2026-12-07 / 2026-12-08), v1.4.4:
+  - Ported, slide show media set to 쇼 동안 숨기기 (`68184a20`, `0bdb5a18`, `9bfb5852`, `1509fd6e`, `a4a1e4eb`,
+    `0992527d`, `8f340777`): a video set to hide shows from its start until it ends, so a paused video stays visible
+    and clickable (before, LightCast hid it again on pause); one not started yet or played to its end stays hidden
+    (`VideoObject` in `ui/SlideCanvas.tsx` keeps a started state, reported to the window's `activeShowVideos` in
+    `domain/mediaPlayback.ts`); a hidden video draws no 미디어 컨트롤 bar; hidden media are not click or pointing
+    targets, so the object below gets the click (`hiddenInShow`, used by `actionAt` / `hoverAt` in
+    `domain/showActions.ts`); 발표자 보기's 다음 preview leaves media hidden on entry out (`hiddenOnEntry`,
+    `slideAsEntered`, `ui/ppt/PresenterView.tsx`).
+  - Already in LightCast: hidden audio stays hidden while it plays, in the show and in transition pictures (the
+    departing slide is drawn by the same show canvas, which leaves a hidden audio icon out); `8f340777`'s Fade texture
+    guard has no counterpart.
+  - Ported, 모든 애니메이션 popup (`27dd4570`): its tiles already stood at the ribbon strip's size; they now have one fixed
+    height and the popup is capped at eight rows (`ANIM_POPUP_ROWS`, `animPopupMaxHeight` in `ui/ppt/tabsShow.tsx`,
+    never more than 70 % of the window), scrolling the rest.
+  - Not ported, Preferences (`eceecf1f`, `8c3fa192`, `1ca9ba8c`, `fb85aaf5`, `eaa2df55`, `2be3237c`, `a04a7cb0`,
+    `8fd8d1f3`): LightCast's ⚙ 설정 is a page of the console, not a modal with OK / Cancel, and Esc and Enter do not close
+    it, so a dialog closed above it with Esc or Enter already leaves it open; a separate modeless window would mean a new
+    Electron window for the console's settings, which is not done. The typed interface size (화면 크기, %, 다시 설정) was
+    left out on purpose: the desktop app would have to use Chromium page zoom, which is per origin, and the console,
+    projector, stage and mixer windows share one origin, so it would also resize the projector output. 보기 › 확대 /
+    축소 / 실제 크기 in the app menu already sizes the window. Port it once the console's zoom can be kept to its own window.
+  - Not applicable: the macOS status bar moving the window (`22fab7d0`, `e50a459f`, `8628ae7e`, `a229dd3f`,
+    `e349383f`, `7e31f9d7`, `6815a888`; `ace39457` reverted by `2b029336`): DeckCraft draws its macOS window under an
+    inset title bar, LightCast's windows keep the system title bar (no `titleBarStyle`), which already moves the
+    window, and `-webkit-app-region: drag` works only in frameless windows.
+  - Skipped: automation `engine.key` reaching a modal dialog's Escape (`e81c726c`, `529d6003`). No Rust changed, so the
+    wasm was not rebuilt. Tests: `tests/deckcraftSync12.test.ts`.

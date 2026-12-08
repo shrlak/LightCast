@@ -292,10 +292,17 @@ function AnimButton({ e, on, onClick }: { e: AnimEffectInfo; on?: boolean; onCli
   return <button type="button" className={`rb-anim ${on ? 'on' : ''}`} onClick={onClick}><span className="anim-star" style={{ color: COLORS[e.class] }}>★</span><span>{ANIMATION[e.id] ?? e.label}</span></button>;
 }
 
+/** The 모든 애니메이션 popup shows at most this many rows of tiles and scrolls the rest (DeckCraft `27dd4570`). */
+export const ANIM_POPUP_ROWS = 8;
+/** One row of popup tiles: a tile's fixed height (`.anim-all .rb-anim`, the ribbon strip's size) plus the grid gap. */
+export const ANIM_TILE_ROW_PX = 66;
+/** The popup's height cap: eight tile rows (plus its padding), and never taller than the window allows. */
+export const animPopupMaxHeight = (rows = ANIM_POPUP_ROWS) => `min(70vh, ${rows * ANIM_TILE_ROW_PX + 8}px)`;
+
 export function AnimGallery({ onPick, current }: { onPick: (e: AnimEffectInfo | null) => void; current?: string }) {
   const cat = animationCatalog();
   return (
-    <div className="anim-all">
+    <div className="anim-all" style={{ maxHeight: animPopupMaxHeight() }}>
       <MenuItem label="없음" onClick={() => onPick(null)} />
       {(['entrance', 'emphasis', 'exit', 'path'] as const).map((c) => (
         <div key={c}>
