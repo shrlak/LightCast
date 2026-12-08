@@ -4,6 +4,7 @@ import type { ElementAction, Slide, SlideElement } from './types';
 import type { Action, AppState } from './reducer';
 import { sequence } from './arrangement';
 import { findPres } from './live';
+import { activeShowVideos, hiddenInShow } from './mediaPlayback';
 
 /** What an action's object is, so the console (which only receives the action) can play its own audio. */
 export interface ShowTarget { id: string; kind: string; mediaId?: string }
@@ -11,16 +12,20 @@ export type ShowAction = (ElementAction & { target?: ShowTarget }) | { kind: 'zo
   /** 모든 슬라이드 보기: show this slide of the playlist (any item's, not only the live presentation's). */
   | { kind: 'page'; presentationId: string; seq: number; playlistIndex: number | null };
 
-/** The object with a click action (Action Settings, a link or a slide zoom) under a canvas point. */
-export function actionAt(slide: Slide | null | undefined, x: number, y: number): SlideElement | null {
+/**
+ * The object with a click action (Action Settings, a link or a slide zoom) under a canvas point. Media the
+ * show keeps hidden (쇼 동안 숨기기: audio always, a video until it starts) is not there to click
+ * (DeckCraft `0bdb5a18`, `9bfb5852`); `active` is the window's started videos.
+ */
+export function actionAt(slide: Slide | null | undefined, x: number, y: number, active: ReadonlySet<string> = activeShowVideos): SlideElement | null {
   const els = [...(slide?.elements ?? [])].reverse();
-  return els.find((e) => !e.hidden && (e.action || e.href || (e.kind === 'zoom' && e.targetSlideId)) && x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + Math.max(e.h, 1)) ?? null;
+  return els.find((e) => !e.hidden && !hiddenInShow(e, active) && (e.action || e.href || (e.kind === 'zoom' && e.targetSlideId)) && x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + Math.max(e.h, 1)) ?? null;
 }
 
 /** The object under a canvas point that does something when pointed at (Action › Mouse Over) or shows a ScreenTip. */
-export function hoverAt(slide: Slide | null | undefined, x: number, y: number): SlideElement | null {
+export function hoverAt(slide: Slide | null | undefined, x: number, y: number, active: ReadonlySet<string> = activeShowVideos): SlideElement | null {
   const els = [...(slide?.elements ?? [])].reverse();
-  return els.find((e) => !e.hidden && (e.hoverAction || e.tooltip) && x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + Math.max(e.h, 1)) ?? null;
+  return els.find((e) => !e.hidden && !hiddenInShow(e, active) && (e.hoverAction || e.tooltip) && x >= e.x && x <= e.x + e.w && y >= e.y && y <= e.y + Math.max(e.h, 1)) ?? null;
 }
 
 /** The address of a link inside text (Insert › Link on characters) under a click, if the click is on one. */

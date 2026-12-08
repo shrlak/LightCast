@@ -51,7 +51,7 @@ export function InkLayer({ strokes }: { strokes: ShowStroke[] }) {
 import { pictureLookCss } from './pictureStyles';
 import { formatDateField } from '../domain/insertTools';
 import { patternPath } from '../domain/patterns';
-import { atEnd, fadeGain, hiddenDuringShow, playStart, playVolume } from '../domain/mediaPlayback';
+import { activeShowVideos, atEnd, fadeGain, hiddenDuringShow, playStart, playVolume } from '../domain/mediaPlayback';
 import { useAutoTextBoxes, useFontEpoch } from './textBoxLayout';
 import { autoFitMode, drawnText } from '../domain/textFit';
 import { elementTextStyle } from '../domain/textBoxLayout';
@@ -381,10 +381,19 @@ function VideoObject({ el, url, style, live }: { el: SlideElement; url: string; 
   const ref = useRef<HTMLVideoElement>(null);
   const pb = el.playback ?? {};
   const [playing, setPlaying] = useState(false);
+  // Started and not played to its end: playing, loading or paused. 쇼 동안 숨기기 hides a video only
+  // before it starts and after it ends, so a paused one stays visible and clickable (DeckCraft `1509fd6e`).
+  const [started, setStartedState] = useState(false);
+  const setStarted = (on: boolean) => {
+    setStartedState(on);
+    if (on && live) activeShowVideos.add(el.id); else activeShowVideos.delete(el.id);
+  };
+  useEffect(() => () => { activeShowVideos.delete(el.id); }, [el.id]);
   const [gain, setGain] = useState(1);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
+    setStarted(false);
     v.volume = playVolume(pb, v.currentTime, v.duration || 0);
     v.currentTime = live ? playStart(pb) : pb.poster ?? playStart(pb);
     if (!live) { v.pause(); return; }
@@ -401,13 +410,14 @@ function VideoObject({ el, url, style, live }: { el: SlideElement; url: string; 
       setGain(pb.fadeIn || pb.fadeOut ? fadeGain(v.currentTime, pb, d) : 1);
       const end = atEnd(v.currentTime, pb, d);
       if (end === 'loop') v.currentTime = playStart(pb);
-      else if (end !== 'play') { v.pause(); if (end === 'rewind') v.currentTime = pb.poster ?? playStart(pb); }
+      else if (end !== 'play') { v.pause(); setStarted(false); if (end === 'rewind') v.currentTime = pb.poster ?? playStart(pb); }
       // Animations › Trigger › On Bookmark: tell the show how far the clip has played.
       if (live && pb.bookmarks?.length) window.dispatchEvent(new CustomEvent('lightcast-mediatime', { detail: { id: el.id, t: v.currentTime, marks: pb.bookmarks } }));
       if (!v.paused) raf = requestAnimationFrame(tick);
     };
-    const onPlay = () => { setPlaying(true); raf = requestAnimationFrame(tick); };
+    const onPlay = () => { setPlaying(true); setStarted(true); raf = requestAnimationFrame(tick); };
     const onPause = () => { setPlaying(false); cancelAnimationFrame(raf); };
+    const onEnded = () => setStarted(false);
     // Action › Play Media and the Playback tab's Play / Pause reach the video by its id.
     const onCmd = (e: Event) => {
       const d = (e as CustomEvent<{ id: string; action: 'toggle' | 'play' | 'pause' }>).detail;
@@ -417,12 +427,14 @@ function VideoObject({ el, url, style, live }: { el: SlideElement; url: string; 
     };
     v.addEventListener('play', onPlay);
     v.addEventListener('pause', onPause);
+    v.addEventListener('ended', onEnded);
     window.addEventListener('lightcast-media', onCmd);
-    return () => { cancelAnimationFrame(raf); v.removeEventListener('play', onPlay); v.removeEventListener('pause', onPause); window.removeEventListener('lightcast-media', onCmd); };
+    return () => { cancelAnimationFrame(raf); v.removeEventListener('play', onPlay); v.removeEventListener('pause', onPause); v.removeEventListener('ended', onEnded); window.removeEventListener('lightcast-media', onCmd); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url, el.id, pb.start, pb.end, pb.loop, pb.rewind, pb.fadeIn, pb.fadeOut, pb.volume, pb.muted, pb.poster]);
   const full = live && playing && pb.fullScreen ? { left: 0, top: 0, width: CANVAS_W, height: CANVAS_H, transform: 'none', zIndex: 5, background: '#000' } : {};
-  const hidden = live && hiddenDuringShow('video', pb, playing) ? { visibility: 'hidden' as const } : {};
+  const concealed = live && hiddenDuringShow('video', pb, started);
+  const hidden = concealed ? { visibility: 'hidden' as const } : {};
   const faded = gain < 1 ? { opacity: ((style.opacity as number | undefined) ?? 1) * gain } : {};
   // Insert › Action › Play Media: a click (or pointing) at the object in the output window starts and pauses it.
   useEffect(() => {
@@ -434,7 +446,8 @@ function VideoObject({ el, url, style, live }: { el: SlideElement; url: string; 
     window.addEventListener('lightcast:media', on);
     return () => window.removeEventListener('lightcast:media', on);
   }, [el.id]);
-  const controls = useContext(MediaControlsContext) && live && !pb.fullScreen;
+  // A hidden video has no play bar to point at (DeckCraft `9bfb5852`).
+  const controls = useContext(MediaControlsContext) && live && !pb.fullScreen && !concealed;
   // Output windows play without sound unless the video's sound is turned on (the room hears one copy).
   const video = <video ref={ref} src={url} style={{ ...style, objectFit: el.fit ?? 'cover', ...faded, ...full, ...hidden }} muted={live && pb.muted !== false} playsInline preload="metadata" />;
   return controls ? <>{video}<MediaBar el={el} video={ref} playing={playing} /></> : video;

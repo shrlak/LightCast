@@ -1,7 +1,7 @@
 // Playback (재생) of audio and video objects, after DeckCraft's media.options and Trim Media
 // dialog (crates/engine/src/cmd/shape/picture.rs, crates/ui-egui/src/dialogs/trim.rs): the trimmed
 // span, fades and what happens at the end.
-import type { MediaPlayback } from './types';
+import type { MediaPlayback, Slide, SlideElement } from './types';
 
 /** Where playback starts (the trimmed start). */
 export const playStart = (pb: MediaPlayback | undefined) => Math.max(0, pb?.start ?? 0);
@@ -61,3 +61,30 @@ export function cleanPlayback(pb: MediaPlayback): MediaPlayback | undefined {
  */
 export const hiddenDuringShow = (kind: 'audio' | 'video', pb: MediaPlayback | undefined, playing: boolean) =>
   !!pb?.hideDuringShow && (kind === 'audio' || !playing);
+
+/**
+ * Videos of the open slide show that have started and not reached their end: playing, loading or paused
+ * (DeckCraft `1509fd6e`: a paused video stays visible and can be clicked again; one not started yet or
+ * played to its end stays hidden when set to 쇼 동안 숨기기). Each window keeps its own, filled by the
+ * show's video objects, and read by the click targets (`actionAt`, `hoverAt`).
+ */
+export const activeShowVideos = new Set<string>();
+
+/** Whether an object is a media frame the slide show keeps out of sight now (its `active` videos show). */
+export function hiddenInShow(el: Pick<SlideElement, 'id' | 'kind' | 'playback'>, active: ReadonlySet<string> = activeShowVideos): boolean {
+  if (el.kind !== 'audio' && el.kind !== 'video') return false;
+  return hiddenDuringShow(el.kind, el.playback, el.kind === 'video' && active.has(el.id));
+}
+
+/** Media on a slide hidden when the slide is entered, before anything plays (DeckCraft `hidden_on_entry`). */
+export const hiddenOnEntry = (slide: Pick<Slide, 'elements'>): string[] =>
+  (slide.elements ?? []).filter((e) => hiddenInShow(e, new Set())).map((e) => e.id);
+
+/**
+ * A slide as the show enters it, for pictures of a slide that is not playing yet (발표자 보기's 다음 preview):
+ * media set to 쇼 동안 숨기기 left out, so a hidden audio icon does not appear there (DeckCraft `68184a20`).
+ */
+export function slideAsEntered<S extends Pick<Slide, 'elements'>>(slide: S): S {
+  const hidden = hiddenOnEntry(slide);
+  return hidden.length ? { ...slide, elements: (slide.elements ?? []).filter((e) => !hidden.includes(e.id)) } : slide;
+}

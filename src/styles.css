@@ -1588,6 +1588,8 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .anim-star { font-size: 26px; line-height: 30px; }
 .tr-all, .anim-all { width: 560px; max-height: 70vh; overflow-y: auto; padding: 4px; }
 .tr-grid, .anim-grid { display: flex; flex-wrap: wrap; gap: 2px; }
+/* 모든 애니메이션: tiles at the ribbon strip's size, one fixed height, so the popup's eight-row cap (animPopupMaxHeight) holds. */
+.anim-all .rb-anim { height: 64px; box-sizing: border-box; overflow: hidden; }
 .ppt-text-format.part-font, .ppt-text-format.part-paragraph { padding: 0; gap: 2px; }
 .ribbon.pp .ppt-text-format .ppt-row { gap: 1px; flex-wrap: nowrap; }
 .ribbon.pp .rb-font .ppt-font { width: 140px; }
