@@ -337,6 +337,25 @@ fn find_and_replace_in_korean() {
     assert_eq!(whole.as_array().unwrap().len(), 1);
 }
 
+/// Whole-word search keeps combining marks inside the word (DeckCraft ce733bef): "cafe" is not a whole word of
+/// "cafe\u{301}ine", nor "사랑" of "사랑\u{302E}" (a Hangul tone mark), and Replace follows Find.
+#[test]
+fn whole_word_find_keeps_combining_marks_in_the_word() {
+    let items = json!([{"key": "a", "text": "cafe\u{301}ine cafe! café"}, {"key": "b", "text": "사랑\u{302E} 사랑"}]);
+    let hits = ok(json!({"op": "find.search", "items": items, "query": "cafe", "wholeWord": true}));
+    assert_eq!(hits.as_array().unwrap().len(), 1);
+    assert_eq!((hits[0]["key"].as_str(), hits[0]["start"].as_u64(), hits[0]["end"].as_u64()), (Some("a"), Some(9), Some(13)));
+    let ko = ok(json!({"op": "find.search", "items": items, "query": "사랑", "wholeWord": true}));
+    assert_eq!(ko.as_array().unwrap().len(), 1);
+    assert_eq!(ko[0]["start"], 4);
+    let hebrew = ok(json!({"op": "find.search", "items": [{"key": "h", "text": "אבְג אב!"}], "query": "אב", "wholeWord": true}));
+    assert_eq!(hebrew.as_array().unwrap().len(), 1);
+    assert_eq!(hebrew[0]["start"], 5);
+    let rep = ok(json!({"op": "find.replace", "items": items, "query": "cafe", "replacement": "tea", "wholeWord": true}));
+    assert_eq!(rep["count"], 1);
+    assert_eq!(rep["items"][0]["text"], "cafe\u{301}ine tea! café");
+}
+
 #[test]
 fn ink_smooths_and_turns_into_shapes() {
     let mut pts = vec![];
@@ -658,6 +677,41 @@ fn charts_are_laid_out_as_deckcraft_lays_them_out() {
     // As many major units as fit: a wide, low chart gets fewer gridlines than a tall one.
     let lines = |w: u32, h: u32| svg_of(json!({"kind": "column", "w": w, "h": h, "fontSize": 20, "categories": ["가"], "legend": false, "series": [{"name": "값", "values": [90]}]})).matches("<line").count();
     assert!(lines(800, 200) < lines(800, 600), "{} vs {}", lines(800, 200), lines(800, 600));
+}
+
+/// A long chart title wraps, the plot starts under its last line, and in a chart too small for it the title is clipped
+/// so the axis labels and a plot keep their room (DeckCraft 4d961fea, 9195d752, 327877a7, 40f0c445).
+#[test]
+fn long_chart_titles_wrap_reserve_their_height_and_leave_the_plot_room() {
+    use crate::chart::{Area, auto_plot_bottom, title_advance, wrap_title};
+    let two = wrap_title("A chart title wrapping onto two lines", 260.0, 18.0);
+    let three = wrap_title("A much longer chart title that should wrap into three lines at this width", 260.0, 18.0);
+    assert!(two.len() >= 2 && three.len() > two.len(), "{two:?} {three:?}");
+    assert!(two.iter().chain(&three).all(|l| crate::chart::tw(l, 18.0) <= 260.0));
+    // Hangul with no spaces still breaks, and a line break in the title starts a line.
+    let ko = wrap_title("이번주청년부예배출석인원과새가족등록현황", 200.0, 20.0);
+    assert!(ko.len() >= 2 && ko.concat() == "이번주청년부예배출석인원과새가족등록현황", "{ko:?}");
+    assert_eq!(wrap_title("출석\n현황", 500.0, 20.0), vec!["출석", "현황"]);
+
+    // The plot sits under the wrapped title: its top gridline is below the title's last line.
+    let req = |title: &str, w: u32, h: u32| svg_of(json!({"kind": "column", "title": title, "w": w, "h": h, "legend": false, "categories": ["가"], "series": [{"name": "값", "values": [90]}]}));
+    let short = req("출석", 400, 300);
+    assert!(!short.contains("<tspan") && !short.contains("clipPath"));
+    let long = req("2026년 상반기 청년부 주일 예배 출석 인원과 새가족 등록 현황 그리고 소그룹 참여율 비교", 400, 300);
+    assert!(long.matches("<tspan").count() >= 2, "{long}");
+    let last_line = long.split("<tspan").skip(1).filter_map(|t| t.split(" y=\"").nth(1)?.split('"').next()?.parse::<f64>().ok()).fold(0.0, f64::max);
+    let first_grid = long.split("<line").skip(1).filter_map(|t| t.split(" y1=\"").nth(1)?.split('"').next()?.parse::<f64>().ok()).fold(f64::INFINITY, f64::min);
+    assert!(first_grid > last_line, "grid {first_grid} under title line {last_line}");
+    assert!(!long.contains("clipPath"));
+
+    // Too small for the whole title: it is clipped, and a plot keeps a positive height.
+    let tiny = req("아주 긴 차트 제목이 이 작은 차트에 다 들어가지 않을 때 그림 영역이 남는지 확인합니다 정말 깁니다", 160, 120);
+    assert!(tiny.contains("<clipPath") && tiny.contains("clip-path=\"url(#ct"), "{tiny}");
+    let (fs, free) = (13.0, 80.0);
+    let advance = title_advance(free, 6, 18.0, fs);
+    assert!(free - advance >= fs * 3.7 + 1.0 - 1e-9);
+    let area = Area { x0: 0.0, y0: 0.0, x1: 20.0, y1: 4.0 };
+    assert!(auto_plot_bottom(area, 18.0) - (area.y0 + 18.0 * 0.4) >= 1.0 - 1e-9);
 }
 
 #[test]

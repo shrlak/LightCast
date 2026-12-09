@@ -1,8 +1,10 @@
 //! Home › Editing › Find and Replace across a presentation: match case, whole words only (Hangul,
-//! letters and digits are word characters). Offsets are UTF-16 code units, as JavaScript counts.
+//! letters, digits and combining marks are word characters). Offsets are UTF-16 code units, as JavaScript counts.
 
 use serde::Deserialize;
 use serde_json::json;
+
+use unicode_properties::{GeneralCategoryGroup, UnicodeGeneralCategory};
 
 use crate::Res;
 
@@ -24,8 +26,10 @@ pub struct SearchReq {
     pub whole_word: bool,
 }
 
+/// A combining mark (U+0301 after "cafe", Hebrew niqqud, a Hangul tone mark U+302E) belongs to the word it
+/// follows, so whole-word search does not end a word inside it (DeckCraft ce733bef).
 fn word_char(c: char) -> bool {
-    c.is_alphanumeric() || c == '_'
+    c.is_alphanumeric() || c == '_' || c.general_category_group() == GeneralCategoryGroup::Mark
 }
 
 fn fold(c: char, match_case: bool) -> char {

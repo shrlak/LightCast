@@ -59,6 +59,36 @@ function mediaKindOf(rels: Map<string, Rel>, target: string): 'audio' | 'video' 
   return audio !== video ? (audio ? 'audio' : 'video') : AUDIO_EXT.test(target) ? 'audio' : 'video';
 }
 const IMAGE_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', jpe: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp', tif: 'image/tiff', tiff: 'image/tiff', ico: 'image/x-icon' };
+
+/**
+ * A part's content type as the package's [Content_Types].xml declares it: its Override by part name, else the
+ * Default for its extension (both compared without case, as OPC says). Undefined when nothing is declared.
+ */
+export function declaredContentType(types: MNode | null, part: string): string | undefined {
+  if (!types) return undefined;
+  const name = `/${part.replace(/^\/+/, '')}`.toLowerCase();
+  const over = find(types, 'Override').find((o) => (o.attrs.PartName ?? '').toLowerCase() === name)?.attrs.ContentType;
+  if (over?.trim()) return over.trim();
+  const ext = /\.([^./]+)$/.exec(name)?.[1];
+  const def = ext ? find(types, 'Default').find((d) => (d.attrs.Extension ?? '').toLowerCase() === ext)?.attrs.ContentType : undefined;
+  return def?.trim() || undefined;
+}
+
+/** A declared metafile type (EMF / WMF, under any of the names Office writes). */
+const METAFILE_TYPE = /^image\/(x-)?(emf|wmf)$|^application\/x-msmetafile$/i;
+
+/**
+ * The type a picture part is stored as (DeckCraft 66276498, e0d910b9): the package's declared image type when it has
+ * one, so a picture named without its file type (`image1`, `image1.bin`) still shows; else its extension's; else PNG.
+ */
+export function pictureMime(part: string, declared: string | undefined): string {
+  const d = declared?.trim().toLowerCase();
+  if (d && d.startsWith('image/') && !METAFILE_TYPE.test(d)) return d === 'image/jpg' || d === 'image/pjpeg' ? 'image/jpeg' : d;
+  return IMAGE_MIME[part.split('/').pop()?.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/png';
+}
+
+/** Whether a picture part is a Windows metafile: by its extension, or by the type the package declares for it. */
+export const isMetafilePart = (part: string, declared: string | undefined): boolean => /\.(emf|wmf)$/i.test(part) || METAFILE_TYPE.test(declared?.trim() ?? '');
 const MEDIA_MIME: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', wmv: 'video/x-ms-wmv', avi: 'video/x-msvideo', mpg: 'video/mpeg', mpeg: 'video/mpeg', mkv: 'video/x-matroska', ogv: 'video/ogg', asf: 'video/x-ms-asf', mp3: 'audio/mpeg', weba: 'audio/webm', mka: 'audio/x-matroska', opus: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', wma: 'audio/x-ms-wma', aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', mid: 'audio/midi', midi: 'audio/midi', aif: 'audio/aiff', aiff: 'audio/aiff', flac: 'audio/flac' };
 
 interface Rel { type: string; target: string; external: boolean }
@@ -178,6 +208,7 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
   };
 
   // ── Media, stored once per package part ──
+  const contentTypes = await readXml('[Content_Types].xml');
   let mediaTotal = 0;
   const stored = new Map<string, Promise<string | undefined>>();
   const storePart = (target: string, type: 'image' | 'video' | 'audio'): Promise<string | undefined> => {
@@ -192,14 +223,19 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
       const name = target.split('/').pop() ?? 'media';
       const ext = name.split('.').pop()?.toLowerCase() ?? '';
       try {
-        if (type === 'image' && (ext === 'emf' || ext === 'wmf')) {
+        const declared = type === 'image' ? declaredContentType(contentTypes, target) : undefined;
+        if (type === 'image' && isMetafilePart(target, declared)) {
           const blob = await metafileToBlob(await f.async('arraybuffer'));
           if (!blob) { note(report, 'WMF/EMF 그림', 'dropped', 0, '읽을 수 없어'); return undefined; }
-          return await opts.store(blob, name.replace(/\.(emf|wmf)$/i, blob.type === 'image/png' ? '.png' : '.svg'), 'image');
+          const png = blob.type === 'image/png' ? '.png' : '.svg';
+          return await opts.store(blob, /\.(emf|wmf)$/i.test(name) ? name.replace(/\.(emf|wmf)$/i, png) : name + png, 'image');
         }
-        const mime = type === 'image' ? IMAGE_MIME[ext] ?? 'image/png' : clipMime(MEDIA_MIME[ext] ?? (type === 'video' ? 'video/mp4' : 'audio/mpeg'), type);
-        if (type === 'image' && (ext === 'tif' || ext === 'tiff')) note(report, 'TIFF 그림', 'approximated', 0, '브라우저가 표시하지 못할 수 있는 형식으로');
-        return await opts.store(new Blob([await f.async('arraybuffer')], { type: mime }), name, type);
+        const mime = type === 'image' ? pictureMime(target, declared) : clipMime(MEDIA_MIME[ext] ?? (type === 'video' ? 'video/mp4' : 'audio/mpeg'), type);
+        if (mime === 'image/tiff') note(report, 'TIFF 그림', 'approximated', 0, '브라우저가 표시하지 못할 수 있는 형식으로');
+        // A picture whose name does not say its type gets the declared type's extension (the GIF tools look for it).
+        const retype = type === 'image' && IMAGE_MIME[ext] !== mime;
+        const ext2 = retype ? Object.entries(IMAGE_MIME).find(([, m]) => m === mime)?.[0] : undefined;
+        return await opts.store(new Blob([await f.async('arraybuffer')], { type: mime }), ext2 ? `${name}.${ext2}` : name, type);
       } catch { return undefined; }
     })();
     stored.set(target, hit);
@@ -233,7 +269,7 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
         if (/\/image$/.test(t)) {
           if (bulletIds.has(id)) {
             const f = zip.file(rel.target);
-            const blob = f && sizeOf(f) < 4 * 1024 * 1024 ? new Blob([await f.async('arraybuffer')], { type: IMAGE_MIME[rel.target.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/png' }) : null;
+            const blob = f && sizeOf(f) < 4 * 1024 * 1024 ? new Blob([await f.async('arraybuffer')], { type: pictureMime(rel.target, declaredContentType(contentTypes, rel.target)) }) : null;
             const url = blob ? await shrinkBulletPicture(blob).catch(() => null) : null;
             if (url) ctx.bullets.set(id, url);
           }

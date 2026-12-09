@@ -248,6 +248,64 @@ impl Ink {
     }
 }
 
+/// Line spacing of a wrapped chart title, in title sizes.
+const TITLE_LINE: f64 = 1.2;
+
+/// Height a title of `lines` lines at `ts` takes with the gap under it: 1.7 title sizes for one line, as before.
+fn title_height(lines: usize, ts: f64) -> f64 {
+    lines.max(1) as f64 * ts * TITLE_LINE + ts * 0.5
+}
+
+/// How far the plot moves down for the title: its height, but never so far that `free` (the height between the top
+/// margin and the legend) has less than the axis-label band (3.7 label sizes) and a 1 px plot left.
+pub(crate) fn title_advance(free: f64, lines: usize, ts: f64, fs: f64) -> f64 {
+    title_height(lines, ts).min((free - fs * 3.7 - 1.0).max(0.0))
+}
+
+/// The plot's bottom edge in `area`: above the category labels, but at least 1 px under the plot's top.
+pub(crate) fn auto_plot_bottom(area: Area, fs: f64) -> f64 {
+    (area.y1 - fs * 1.6).max(area.y0 + fs * 0.4 + 1.0)
+}
+
+/// `title` broken into lines at most `max` wide at `ts`: at spaces where it can, inside a word too long for a line,
+/// and at its own line breaks.
+pub(crate) fn wrap_title(title: &str, max: f64, ts: f64) -> Vec<String> {
+    let mut out = vec![];
+    for para in title.split('\n') {
+        let mut line = String::new();
+        for word in para.split(' ').filter(|w| !w.is_empty()) {
+            let joined = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if tw(&joined, ts) <= max {
+                line = joined;
+                continue;
+            }
+            if !line.is_empty() {
+                out.push(std::mem::take(&mut line));
+            }
+            for c in word.chars() {
+                if !line.is_empty() && tw(&format!("{line}{c}"), ts) > max {
+                    out.push(std::mem::take(&mut line));
+                }
+                line.push(c);
+            }
+        }
+        out.push(line);
+    }
+    while out.len() > 1 && out.last().is_some_and(String::is_empty) {
+        out.pop();
+    }
+    out
+}
+
+/// A clip-path id for one chart's title, the same for the same title and size (charts share one page's ids).
+fn title_hash(title: &str, w: f64, h: f64, ts: f64) -> u64 {
+    let mut x: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in title.bytes().chain(format!("|{w}|{h}|{ts}").bytes()) {
+        x = (x ^ b as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    x
+}
+
 /// The free rectangle left by the title and legend.
 #[derive(Clone, Copy)]
 pub(crate) struct Area {
@@ -360,14 +418,8 @@ pub fn svg(r: ChartReq) -> Res {
     let mut s = String::new();
     let _ = write!(s, r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {} {}" width="{}" height="{}" font-family="{}" font-size="{}" fill="{}">"#, n(w), n(h), n(w), n(h), ink.font, n(fs), ink.tc);
     // As DeckCraft lays a chart out (render/src/chart.rs): a 4 % margin all round, the title in regular weight at
-    // the file's size or 1.4 × the labels, the plot below 1.7 title heights.
+    // the file's size or 1.4 × the labels, the plot below it (placed after the legend, which it leaves room for).
     let (mx, my) = (w * 0.04, h * 0.04);
-    let mut top = my;
-    if !r.title.is_empty() {
-        let ts = if r.title_size > 0.0 { r.title_size } else { fs * 1.4 };
-        let _ = write!(s, r#"<text x="{}" y="{}" text-anchor="middle" font-size="{}">{}</text>"#, n(w / 2.0), n(my + ts), n(ts), esc(&r.title));
-        top = my + ts * 1.7;
-    }
     let pie_like = matches!(kind, Kind::Pie | Kind::Doughnut);
     // Legend: one row at the bottom (pies list categories, hierarchies their top groups, others series).
     // A line series' key is a stretch of its line (with its marker when the series has them), as
@@ -411,6 +463,30 @@ pub fn svg(r: ChartReq) -> Res {
         }
     }
     let plot_bottom = h - bottom_legend.max(my) - fs * 0.4;
+    // A long title wraps onto as many lines as it needs and the plot starts under the last one; it never takes the
+    // room the axis labels and a 1 px plot need, and lines past that are clipped (DeckCraft 4d961fea, 9195d752,
+    // 327877a7, 40f0c445).
+    let mut top = my;
+    if !r.title.is_empty() {
+        let ts = if r.title_size > 0.0 { r.title_size } else { fs * 1.4 };
+        let lines = wrap_title(&r.title, w - 2.0 * mx, ts);
+        let advance = title_advance(plot_bottom - my, lines.len(), ts, fs);
+        let clip = advance < title_height(lines.len(), ts);
+        let id = format!("ct{:x}", title_hash(&r.title, w, h, ts));
+        if clip {
+            let _ = write!(s, r#"<clipPath id="{}"><rect x="0" y="{}" width="{}" height="{}"/></clipPath>"#, id, n(my), n(w), n(advance));
+        }
+        if lines.len() == 1 && !clip {
+            let _ = write!(s, r#"<text x="{}" y="{}" text-anchor="middle" font-size="{}">{}</text>"#, n(w / 2.0), n(my + ts), n(ts), esc(&lines[0]));
+        } else {
+            let _ = write!(s, r#"<text text-anchor="middle" font-size="{}"{}>"#, n(ts), if clip { format!(r#" clip-path="url(#{id})""#) } else { String::new() });
+            for (i, line) in lines.iter().enumerate() {
+                let _ = write!(s, r#"<tspan x="{}" y="{}">{}</tspan>"#, n(w / 2.0), n(my + ts + i as f64 * ts * TITLE_LINE), esc(line));
+            }
+            s.push_str("</text>");
+        }
+        top = my + advance;
+    }
     if pie_like {
         draw_pie(&mut s, &r, kind, &ink, w, top, plot_bottom, &series, ncat);
         s.push_str("</svg>");
@@ -738,9 +814,9 @@ fn draw_cart(s: &mut String, r: &ChartReq, ink: &Ink, area: Area, cart: Cart) {
     let label_w2 = if has_sec { [vmin2, vmax2].iter().map(|v| fmt_axis(*v, cart.pct2).chars().count()).max().unwrap_or(1) as f64 * fs * 0.62 + fs * 0.6 } else { 0.0 };
     let cat_label_w = cart.cats.iter().map(|c| tw(c, fs)).fold(1.0, f64::max) + fs * 0.6;
     let (left, right, ptop, pbottom) = if horizontal {
-        (area.x0 + cat_label_w.min(area.w() * 0.35), area.x1 - fs * 0.4, area.y0 + fs * 0.4, area.y1 - fs * 1.6)
+        (area.x0 + cat_label_w.min(area.w() * 0.35), area.x1 - fs * 0.4, area.y0 + fs * 0.4, auto_plot_bottom(area, fs))
     } else {
-        (area.x0 + label_w, area.x1 - fs * 0.4 - label_w2, area.y0 + fs * 0.4, area.y1 - fs * 1.6)
+        (area.x0 + label_w, area.x1 - fs * 0.4 - label_w2, area.y0 + fs * 0.4, auto_plot_bottom(area, fs))
     };
     let (pw, ph) = ((right - left).max(1.0), (pbottom - ptop).max(1.0));
     let val_pos = |sec: bool, v: f64| -> f64 {

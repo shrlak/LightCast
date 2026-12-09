@@ -1633,6 +1633,7 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .icon-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; max-height: 50vh; overflow-y: auto; }
 .icon-cell { padding: 4px !important; border: 1px solid transparent !important; background: transparent !important; display: grid; place-items: center; }
 .icon-cell:hover { border-color: #c8c6c4 !important; background: #f3f2f1 !important; }
+.layout-gallery { overflow-y: auto; overscroll-behavior: contain; }
 .layout-grid { display: grid; grid-template-columns: repeat(3, 110px); gap: 6px; padding: 6px 10px; }
 .layout-cell { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; padding: 4px !important; border: 1px solid transparent !important; background: transparent !important; }
 .layout-cell:hover { border-color: #c8c6c4 !important; background: #f3f2f1 !important; }
