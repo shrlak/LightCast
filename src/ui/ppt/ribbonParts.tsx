@@ -3,6 +3,7 @@
 // the ribbon's icons (drawn in the manner of Office's: outline in grey, accents in colour).
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { colorPalette } from '../../engine';
+import { menuRoom } from './galleryHeight';
 
 const G = '#444', B = '#2b78c5', R = '#c43e1c', Y = '#e8a200', GR = '#2e8b57', P = '#7a4fb5';
 const S = (p: { children: ReactNode; vb?: number }) => <svg className="rbi" viewBox={`0 0 ${p.vb ?? 32} ${p.vb ?? 32}`} aria-hidden>{p.children}</svg>;
@@ -140,8 +141,10 @@ export function Menu({ anchor, onClose, children, wide }: { anchor: DOMRect; onC
 }
 
 /** A button that opens a menu (`render` gets a close function). */
-export function DropButton({ big, icon, label, title, disabled, active, render, wide, split, onMain }: { big?: boolean; icon?: ReactNode; label?: string; title?: string; disabled?: boolean; active?: boolean; render: (close: () => void) => ReactNode; wide?: boolean; split?: boolean; onMain?: () => void }) {
+export function DropButton({ big, icon, label, title, disabled, active, render, wide, split, onMain }: { big?: boolean; icon?: ReactNode; label?: string; title?: string; disabled?: boolean; active?: boolean; render: (close: () => void, room: number) => ReactNode; wide?: boolean; split?: boolean; onMain?: () => void }) {
   const [at, setAt] = useState<DOMRect | null>(null);
+  // The height the open menu has, for a gallery inside it that scrolls on its own (galleryHeight.ts).
+  const room = at ? menuRoom(at, window.innerHeight) : 0;
   const open = (e: MouseEvent<HTMLButtonElement>) => setAt(at ? null : e.currentTarget.getBoundingClientRect());
   const close = () => setAt(null);
   // A split button: the top does the command, the caret opens its options (Paste, Bullets…).
@@ -152,14 +155,14 @@ export function DropButton({ big, icon, label, title, disabled, active, render, 
           <span className="rb-icon">{icon}</span>{!big && label && <span className="rb-label">{label}</span>}
         </button>
         <button type="button" className="rb-split-caret" title={`${label ?? title ?? ''} 옵션`} disabled={disabled} onClick={open}>{big && <span className="rb-label">{label}</span>}<span className="rb-caret">▾</span></button>
-        {at && <Menu anchor={at} onClose={close} wide={wide}>{render(close)}</Menu>}
+        {at && <Menu anchor={at} onClose={close} wide={wide}>{render(close, room)}</Menu>}
       </span>
     );
   }
   return (
     <>
       {big ? <Big icon={icon} label={label ?? ''} title={title} disabled={disabled} active={active} onClick={open} menu /> : <Small icon={icon} label={label} title={title} disabled={disabled} active={active} onClick={open} menu />}
-      {at && <Menu anchor={at} onClose={close} wide={wide}>{render(close)}</Menu>}
+      {at && <Menu anchor={at} onClose={close} wide={wide}>{render(close, room)}</Menu>}
     </>
   );
 }

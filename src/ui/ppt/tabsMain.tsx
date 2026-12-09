@@ -22,6 +22,7 @@ import { armPainter, armedPainter, finishPainter, holdFormat, painterButtonEnabl
 import { SLIDE_TEXT, copyObjects, objectClipboard } from './CanvasEditor';
 import { clipboardToElements, readSystemClipboard, type PasteMode } from './pasteObjects';
 import { Big, Col, ColorButton, DropButton, Gallery, Group, MenuHead, MenuItem, MenuSep, RI, Small } from './ribbonParts';
+import { galleryMaxHeight, NEW_SLIDE_ACTIONS_HEIGHT } from './galleryHeight';
 import { ARROW_KINDS, BEVELS, CAMERAS, CAPS, COMPOUNDS, DASHES, JOINS, NO_EFFECTS, REFLECTIONS, SHADOW_PRESETS, shadowOf } from '../../domain/shapeEffects';
 import { IconGallery, QUICK_SHAPES, ShapeGallery, ShapeThumb } from './galleries';
 import { shapeLabel } from './ko';
@@ -55,8 +56,10 @@ export function NewSlideButton({ ed, big = true }: { ed: Ed; big?: boolean }) {
     ed.cmd.setSlideId(n.id);
   };
   return (
-    <DropButton big={big} icon={RI.newSlide} label="새 슬라이드" title="새 슬라이드 (Ctrl+M)" disabled={!p} wide render={(close) => (
+    <DropButton big={big} icon={RI.newSlide} label="새 슬라이드" title="새 슬라이드 (Ctrl+M)" disabled={!p} wide render={(close, room) => (
       <>
+        {/* Many layouts: the gallery scrolls, the commands under it stay in sight (DeckCraft fc0af2c6, e48e0349). */}
+        <div className="layout-gallery" style={{ maxHeight: galleryMaxHeight(room, NEW_SLIDE_ACTIONS_HEIGHT) }}>
         <MenuHead>레이아웃</MenuHead>
         <div className="layout-grid">
           <button type="button" className="layout-cell" onClick={() => { insert(() => ({ id: uid('s'), group: slide?.group ?? 'Slide', text: '' })); close(); }}><span className="layout-thumb blank" />빈 화면</button>
@@ -70,6 +73,7 @@ export function NewSlideButton({ ed, big = true }: { ed: Ed; big?: boolean }) {
             </div>
           </>
         )}
+        </div>
         <MenuSep />
         <MenuItem icon="⧉" label="선택한 슬라이드 복제" hint="Ctrl+D" disabled={!slide} onClick={() => { if (slide) insert(() => ({ ...slide, id: uid('s') })); close(); }} />
         <MenuItem icon="☰" label="개요에서 슬라이드…" disabled={!p} onClick={() => { ed.setDialog('outline'); close(); }} />

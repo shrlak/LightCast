@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=680f2bb980a4557024b2441359c66e34adc877c2
+DECKCRAFT_SYNCED=d7f914861e6f9ac2f4b2886033734f38bc6fa08c
 ```
 
-(DeckCraft `origin/main` on 2026-12-08, `680f2bb9`.)
+(DeckCraft `origin/main` on 2026-12-09, `d7f91486`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -530,3 +530,34 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     window, and `-webkit-app-region: drag` works only in frameless windows.
   - Skipped: automation `engine.key` reaching a modal dialog's Escape (`e81c726c`, `529d6003`). No Rust changed, so the
     wasm was not rebuilt. Tests: `tests/deckcraftSync12.test.ts`.
+- `680f2bb..d7f9148` (33 non-merge commits; many are October–November branches merged on 2026-12-08 to 2026-12-09), v1.4.5:
+  - Ported, long chart titles (`4d961fea`, `9195d752`, `327877a7`, `40f0c445`): a title wider than the chart wraps at
+    spaces (inside a word, e.g. unspaced Hangul, when one word is too long; at its own line breaks), the plot starts under
+    its last line, and the title never takes the axis-label band (3.7 label sizes) and a 1 px plot; lines past that are
+    clipped (`wrap_title`, `title_advance`, `auto_plot_bottom` in `engine/freecast-engine/src/chart.rs`; a one-line title
+    is drawn as before). The plot's bottom edge stays at least 1 px under its top in a tiny chart.
+  - Ported, whole-word Find / Replace keeps combining marks in the word (`ce733bef`): `word_char` in
+    `engine/freecast-engine/src/find.rs` counts Unicode marks (U+0301, Hebrew niqqud, the Hangul tone marks U+302E/F) as
+    word characters, via the `unicode-properties` crate DeckCraft uses. Hangul syllables and conjoining jamo were already
+    letters.
+  - Ported, a picture part's declared content type (`66276498`, `e0d910b9`): `[Content_Types].xml` is read
+    (`declaredContentType` in `domain/io/pptxDeck.ts`, Override by part name then Default by extension) and every picture
+    part, VML previews of OLE objects included, is stored as its declared image type (`pictureMime`), a declared EMF / WMF
+    is converted as a metafile whatever its name (`isMetafilePart`), and a name without its type gets the extension
+    (so 움직이는 GIF tools still find it). The extension fallback already covered jpe, bmp, tif/tiff and webp.
+  - Ported, the 새 슬라이드 layout gallery scrolls on its own (`fc0af2c6`, `e48e0349`): whole 104 px rows of the room the
+    menu has below (or above) its button, minus the three commands under it, at most seven rows; under two rows the menu
+    scrolls as before (`ui/ppt/galleryHeight.ts`; `DropButton`'s `render` gets the room). 레이아웃 (apply a layout) is a
+    plain list with nothing under it, and the menu already scrolls within the window: already present.
+  - Already in LightCast: animated GIFs play every frame (`2963c30b`, `63166e78`): the editor and the show draw a GIF with
+    the browser's own `<img>`, which has no frame budget, and Compress Pictures leaves GIFs alone (`compressElement`).
+  - Not applicable: export formats that conflict with the path (`800267db`): LightCast's exports name the file from the
+    format chosen, there is no path + format command; Quick Access Toolbar labels staying literal (`60502905`,
+    `b209c54c`): LightCast's UI is Korean only, its 빠른 실행 도구 모음 labels are never translated; audio output retry
+    (`4aabe125`): LightCast plays media in the browser, it has no native audio output; FreeBSD / PulseAudio / CPAL audio
+    backends and nightlies (`e18e5180`, `b240d28c`, `208e4440`, `1fd47b7b`, `d2f47ffb`); wgpu on Intel Macs (`64830ac6`).
+  - Skipped: craft-i18n interface languages and their follow-ups (`82dabedd`, `0497b826`, `87e51745`, `e12c30e9`,
+    `ac37d8c8`, `aa695875`, `20870af1`, `7d138e0e`, `5c1f35f2`, `e90bbb1a`, `abd0f5d8`; LightCast's UI is Korean),
+    formatting only (`5b50cc8c`). Rust changed, so the wasm was rebuilt. Tests: `tests/deckcraftSync13.test.ts`, engine
+    tests `long_chart_titles_wrap_reserve_their_height_and_leave_the_plot_room`,
+    `whole_word_find_keeps_combining_marks_in_the_word`.
