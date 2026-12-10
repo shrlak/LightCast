@@ -13,6 +13,7 @@ import { CLIP_TYPE, pastedLines, pastesAsObjects, runsHtml } from '../domain/cli
 import { formatSpan, scriptShortcut, stepFontSize } from '../domain/textFormat';
 import { applyFormat, armedPainter, finishPainter, heldFormat, holdFormat, runFormatOf, textPart, type Painted } from '../domain/formatPainter';
 import { runStyle } from './runStyle';
+import { fileViewOpen } from './ppt/canvasFocus';
 import { scriptPieces } from '../domain/fonts';
 import { deleteWord, paraDown, paraUp, paragraphRange, tabLevelParas, toOffset, toPos, wordMove, wordRange, type Pos } from '../domain/textEditing';
 import { autoCorrectAt, autoCorrectPrefs, smartQuote } from '../domain/autoCorrect';
@@ -719,6 +720,8 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
     }
     const mod = e.ctrlKey || e.metaKey;
     if (!mod || e.altKey || plain) return;
+    // With the File view (파일) open, its keys format nothing in the slide's text behind it (DeckCraft cb4851ae).
+    if (fileViewOpen(document)) return;
     const k = e.key.toLowerCase();
     const api = active;
     if (!api) return;
