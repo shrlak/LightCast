@@ -1,6 +1,6 @@
 // The tabs PowerPoint adds while an object is selected: 도형 서식, 그림 서식, 테이블 디자인,
 // 레이아웃 (표) and 차트 디자인.
-import { useRef, useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { PictureAdjust, SlideElement } from '../../domain/types';
 import { putMedia } from '../../domain/media';
 import { uid } from '../../domain/lyrics';
@@ -16,6 +16,8 @@ import { applyChartStyle, CHART_LABEL, CHART_PALETTES, CHART_STYLES, chartTraits
 import { ChartMenu } from './chartMenu';
 import { ChartKindOptions } from './ElementFormat';
 import type { Ed } from './editor';
+import { dialogTarget, editAtTarget, pickFile } from './dialogTarget';
+import { changePictures } from '../../domain/pasteRequest';
 import { PlaybackTab } from './tabPlayback';
 import { SmartArtDesignTab } from './tabSmartArt';
 import { HandoutMasterTab, NotesMasterTab, SlideMasterTab } from './masterMode';
@@ -264,7 +266,6 @@ export function PictureFormatTab({ ed }: { ed: Ed }) {
     else void adjust({ [key]: Math.abs(v) < 1e-9 ? undefined : v });
   };
   const field = (key: CorrectionField['key']) => p && <CorrectionBox key={key} field={CORRECTION_FIELDS.find((f) => f.key === key)!} value={correctionPercent(p, key)} disabled={busy} onCommit={(v) => typed(key, v)} />;
-  const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [marking, setMarking] = useState(false);
   const a = p?.picture;
@@ -290,12 +291,16 @@ export function PictureFormatTab({ ed }: { ed: Ed }) {
     if (cur > target) { const cut = fw * (1 - target / cur) / 2; set({ crop: [l + cut, t, r + cut, b], w: Math.round(p.h * target), x: Math.round(p.x + (p.w - p.h * target) / 2), fit: 'fill' }); }
     else { const cut = fh * (1 - cur / target) / 2; set({ crop: [l, t + cut, r, b + cut], h: Math.round(p.w / target), y: Math.round(p.y + (p.h - p.w / target) / 2), fit: 'fill' }); }
   };
-  const replace = async (file: File | undefined) => {
-    if (!file || !p) return;
+  // 그림 바꾸기: the pictures selected when the dialog opened take the file, wherever the selection is by then (DeckCraft abf5990c).
+  const changePicture = async () => {
+    const at = dialogTarget(ed, pics.map((x) => x.id));
+    if (!at || !at.ids.length) return;
+    const file = await pickFile('image/*,.wmf,.emf,.svgz');
+    if (!file) return;
     const id = uid('m');
     await putMedia(id, file);
     ed.dispatch({ type: 'media/add', media: { id, name: file.name, type: 'image' } });
-    set({ mediaId: id, picture: undefined, crop: undefined });
+    editAtTarget(at, (els) => changePictures(els, at.ids, id));
   };
   // 그림 원래대로: the picture's own file again, with its adjustments — and the 배경 제거 marks kept with them — gone.
   const resetPicture = () => ed.setElements((els) => els.map((e) => (pics.some((x) => x.id === e.id) ? { ...e, ...resetPicturePatch(e) } : e)));
@@ -367,7 +372,7 @@ export function PictureFormatTab({ ed }: { ed: Ed }) {
         <DropButton big icon="◐" label="투명도" disabled={!p} render={(close) => <>{TRANSPARENCY_STEPS.map((t) => <MenuItem key={t} label={`투명도: ${t}%`} on={Math.round((1 - (p?.opacity ?? 1)) * 100) === t} onClick={() => { setOpacity(t ? 1 - t / 100 : undefined); close(); }} />)}<MenuSep />{field('transparency')}</>} />
         <Col>
           <Small icon="🗜" label="그림 압축" title="보여 주는 크기에 맞는 해상도로 줄이고 잘린 부분을 지웁니다" disabled={!ed.p || busy} onClick={() => ed.setDialog('compress')} />
-          <DropButton icon="🔁" label="그림 바꾸기" disabled={!p} split onMain={() => fileRef.current?.click()} render={(close) => <MenuItem label="파일에서…" onClick={() => { fileRef.current?.click(); close(); }} />} />
+          <DropButton icon="🔁" label="그림 바꾸기" disabled={!p} split onMain={() => void changePicture()} render={(close) => <MenuItem label="파일에서…" onClick={() => { close(); void changePicture(); }} />} />
           <DropButton icon="↺" label="그림 원래대로" disabled={!p} split onMain={resetPicture} render={(close) => (
             <>
               <MenuItem label="그림 원래대로" onClick={() => { resetPicture(); close(); }} />
@@ -376,7 +381,6 @@ export function PictureFormatTab({ ed }: { ed: Ed }) {
           )} />
           {gif && <Small icon={p?.gifPaused ? '▶' : '❚❚'} label={p?.gifPaused ? 'GIF 재생' : 'GIF 일시 중지'} title="움직이는 GIF를 멈추거나 다시 재생" onClick={() => set({ gifPaused: p?.gifPaused ? undefined : true })} />}
         </Col>
-        <input ref={fileRef} type="file" accept="image/*,.wmf,.emf,.svgz" hidden onChange={(e) => { void replace(e.target.files?.[0]); e.target.value = ''; }} />
       </Group>
       <Group label="그림 스타일">
         <DropButton big icon="🖼" label="빠른 스타일" disabled={!p} wide render={(close) => (

@@ -13,11 +13,11 @@ import { uid } from '../../domain/lyrics';
 import { isMetafileName, pictureBlob } from '../../domain/metafile/image';
 import { svgPictureBox } from './svgInsert';
 import { SVG_MIME, isSvgzName, looksLikeSvg } from '../../domain/svgPicture';
+import { CLIPBOARD_READ_MS, clipFromEntries, withTimeout, type PasteMode } from '../../domain/pasteRequest';
 
 /** What a paste found on the clipboard. */
 export interface ClipSource { custom?: string; html?: string; text?: string; images: Blob[] }
-/** Paste Options: 원본 서식 유지 / 대상 테마 사용 / 텍스트만 유지. */
-export type PasteMode = 'source' | 'dest' | 'text';
+export type { PasteMode };
 export interface PasteResult { elements: SlideElement[]; media: MediaMeta[]; from: 'freecast' | 'powerpoint' | 'html' | 'picture' | 'text' }
 
 /** The last objects copied in this window (used when the system clipboard cannot be read). */
@@ -76,8 +76,8 @@ export function sourceOf(data: DataTransfer): ClipSource {
   };
 }
 
-/** The system clipboard (Home › Paste); null when the browser does not allow reading it. */
-export async function readSystemClipboard(): Promise<ClipSource | null> {
+/** The browser's Clipboard API: everything a paste can use. */
+async function browserClipboard(): Promise<ClipSource> {
   try {
     const items = await navigator.clipboard.read();
     const src: ClipSource = { images: [] };
@@ -91,9 +91,21 @@ export async function readSystemClipboard(): Promise<ClipSource | null> {
     }
     return src;
   } catch {
-    const text = await navigator.clipboard?.readText().catch(() => null);
-    return text == null ? null : { text, images: [] };
+    const text = await navigator.clipboard.readText();
+    return { text, images: [] };
   }
+}
+
+/**
+ * The system clipboard for a paste from the ribbon, a menu or the Quick Access Toolbar (as Ctrl+V reads it);
+ * null when it cannot be read. A read the system never answers ends (DeckCraft ab466cda): the desktop app then
+ * reads it through its own clipboard scan.
+ */
+export async function readSystemClipboard(): Promise<ClipSource | null> {
+  const src = navigator.clipboard ? await withTimeout(browserClipboard(), desktop ? CLIPBOARD_READ_MS.desktop : CLIPBOARD_READ_MS.browser) : null;
+  if (src) return src;
+  const scanned = await withTimeout(desktop?.scanClipboard?.() ?? Promise.resolve(null), CLIPBOARD_READ_MS.desktop);
+  return scanned ? clipFromEntries(scanned.entries) : null;
 }
 
 /** Remove the formatting that comes from the source's theme (Paste Options › 대상 테마 사용). */

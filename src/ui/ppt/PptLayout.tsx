@@ -61,7 +61,9 @@ import { withMaster } from '../../domain/master';
 import { Backstage, type BackstagePage, FindReplaceDialog, NotesPageView, OutlineView, PlayPreview, ReadingView, SlideSorter } from './views';
 import { zoomStep } from '../../domain/viewOptions';
 import { anchoredScroll, toolEndsOnDocumentSwitch, wheelZoom } from '../../domain/canvasGestures';
-import { Menu, MenuItem, MenuSep } from './ribbonParts';
+import { Menu, MenuHead, MenuItem, MenuSep } from './ribbonParts';
+import { PASTE_OPTIONS, runPasteOption } from './pasteCommand';
+import { noteEditor } from './dialogTarget';
 import { isMetafileName } from '../../domain/metafile/image';
 import { MissingFontsNotice } from './FontImport';
 
@@ -256,6 +258,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
       select: (at) => { setSel([]); setMasterMode({ kind: 'slide', at }); },
     },
   };
+  // A file dialog's answer arriving later acts on the slide it opened on (dialogTarget).
+  noteEditor(ed);
   // Every way into a master view (보기 tab, 어떤 작업을 원하시나요?, 인쇄 › 유인물 마스터) opens it in the editor.
   useEffect(() => {
     if (dialog === 'master' || dialog === 'handoutMaster' || dialog === 'notesMaster') {
@@ -606,7 +610,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
             <div className={`ppt-stage ${zoom !== null ? 'zoomed' : ''}`} ref={stageRef}>
               {p && slide ? (
                 <div className={`ppt-canvas ${view.grayscale ? 'grayscale' : ''}`} style={zoom !== null ? { width: ACTUAL_W * zoom } : undefined}
-                  onContextMenu={(e) => { if (!ed.selEls.length) return; e.preventDefault(); setObjMenu(new DOMRect(e.clientX, e.clientY, 0, 0)); }}>
+                  onContextMenu={(e) => { if (!ed.selEls.length && !canEdit) return; e.preventDefault(); setObjMenu(new DOMRect(e.clientX, e.clientY, 0, 0)); }}>
                   <CanvasEditor key={masterMode ? `${p.id}:master:${slide.id}` : `${p.id}:${selected?.key}`} readOnly={p.protected} slide={slide} theme={theme} background={background} bgEffect={p.bgEffect}
                     selected={sel} onSelect={setSel} tool={tool} onToolDone={() => setTool(null)} view={view} badges={badges} defaultShape={p.defaultShape} customGuides={view.guides ? p.guides : undefined} onGuidesChange={p.protected ? undefined : (g) => ed.updatePres({ guides: g.v.length || g.h.length ? g : undefined })}
                     pickPicture={() => pickPictureFile(dispatch)} onPasteSlides={async (snap) => { if (!canPasteSlides()) return true; return (await pasteDeck(snap, { preferShapes: true })) !== 'none'; }} motionPaths onAddMedia={(m) => dispatch({ type: 'media/add', media: m })}
@@ -691,8 +695,12 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
       )}
       {objMenu && slide && (
         <Menu anchor={objMenu} onClose={() => setObjMenu(null)}>
-          <MenuItem label="잘라내기" hint="Ctrl+X" disabled={!canEdit} onClick={() => { copyObjects(ed.selEls); updateSlide(deleteSelection(slide, selIds)); setSel([]); setObjMenu(null); }} />
-          <MenuItem label="복사" hint="Ctrl+C" onClick={() => { copyObjects(ed.selEls); setObjMenu(null); }} />
+          <MenuItem label="잘라내기" hint="Ctrl+X" disabled={!canEdit || !ed.selEls.length} onClick={() => { copyObjects(ed.selEls); updateSlide(deleteSelection(slide, selIds)); setSel([]); setObjMenu(null); }} />
+          <MenuItem label="복사" hint="Ctrl+C" disabled={!ed.selEls.length} onClick={() => { copyObjects(ed.selEls); setObjMenu(null); }} />
+          {/* 붙여넣기 옵션: the system clipboard, as Ctrl+V and Home › 붙여넣기 read it (DeckCraft f3632f7c). */}
+          <MenuHead>붙여넣기 옵션:</MenuHead>
+          {PASTE_OPTIONS.map((o) => <MenuItem key={o.mode} label={o.label} hint={o.hint} disabled={!canEdit} onClick={() => { setObjMenu(null); runPasteOption(ed, o.mode); }} />)}
+          {ed.selEls.length > 0 && <>
           <MenuSep />
           <MenuItem label="그룹" hint="Ctrl+G" disabled={!canGroup(elements, selIds)} onClick={() => { ed.setElements((els) => groupSelection(els, selIds)); setObjMenu(null); }} />
           <MenuItem label="그룹 해제" disabled={!canUngroup(elements, selIds)} onClick={() => { ed.setElements((els) => ungroupSelection(els, selIds)); setObjMenu(null); }} />
@@ -704,6 +712,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
           <MenuItem label="개체 서식…" onClick={() => { setPane('format'); setObjMenu(null); }} />
           <MenuSep />
           <MenuItem label="삭제" hint="Delete" disabled={!canEdit} onClick={() => { updateSlide(deleteSelection(slide, selIds)); setSel([]); setObjMenu(null); }} />
+          </>}
         </Menu>
       )}
       {addMenu && <AddToPlaylistMenu state={state} dispatch={dispatch} presentationId={addMenu.id} x={addMenu.x} y={addMenu.y} notify={cmd.notify} onClose={() => setAddMenu(null)} />}

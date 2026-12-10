@@ -36,6 +36,11 @@ export interface RichTextApi {
   pick(): Painted;
   /** 서식 붙여넣기: replace the formatting of the selected characters (of the whole box when nothing is selected). */
   drop(p: Painted): void;
+  /**
+   * Home › 붙여넣기 (ribbon, menus, Quick Access Toolbar) while typing: the clipboard's text replaces the selected
+   * characters, as Ctrl+V does (DeckCraft f3632f7c); formatted lines keep their formatting (plain text in the slide's own text).
+   */
+  paste(p: { text: string } | { lines: TextRun[][] }): void;
 }
 
 let active: RichTextApi | null = null;
@@ -49,6 +54,9 @@ export function setSpellCheck(on: boolean) {
   document.querySelectorAll<HTMLElement>('.ce-rich').forEach((el) => { el.spellcheck = on; });
 }
 const listeners = new Set<() => void>();
+/** The characters last copied or cut while typing in this window (a menu paste's text when the system clipboard cannot be read). */
+let typedCopy = '';
+export const lastTypedCopy = () => typedCopy;
 /** The text box being typed in, if any. */
 export const activeTextEditor = () => active;
 export function onTextSelection(fn: () => void): () => void {
@@ -341,6 +349,8 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
   latest.current = { onChange, onDone, base, onAutoList, painter, onTabLevel };
   /** Our own edits (AutoCorrect, word deletion) are not typing: their input events are not corrected again. */
   const busy = useRef(false);
+  /** A menu paste (RichTextApi.paste) into the remembered selection; set each render below. */
+  const pasteInto = useRef<(p: { text: string } | { lines: TextRun[][] }) => void>(() => undefined);
   /** The list AutoFormat just started (Backspace right after puts the typed lead back), and the text it left. */
   const autoList = useRef<{ para: number; typed: string; text: string } | null>(null);
   /**
@@ -461,6 +471,10 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
         const text = { ...own.text, fontSize: r.fontSize ?? b.fontSize, bold: r.bold ?? b.bold, italic: r.italic ?? b.italic, underline: r.underline ?? b.underline, strike: r.strike ?? b.strike, color: r.color ?? b.color, fontFamily: r.fontFamily ?? b.fontFamily, highlight: r.highlight ?? b.highlight };
         return { text, baseline: r.baseline, para: own.para };
       },
+      paste: (p) => {
+        if (document.activeElement === root) remember();
+        pasteInto.current(p);
+      },
       drop: (p) => {
         if (document.activeElement === root) remember();
         const [a, b] = sel.current;
@@ -530,6 +544,34 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
       if (text) document.execCommand('insertText', false, text);
       else if (a !== b) document.execCommand('delete');
     } finally { busy.current = false; }
+  };
+
+  /** Formatted lines in place of [a, b), the caret after them. */
+  const putLines = (lines: TextRun[][], a: number, b: number) => {
+    const root = ref.current!;
+    const s = window.getSelection();
+    const next = insertLines(readLines(root), a, b, lines.map((l) => l.filter((r) => r.text)));
+    render(root, next.lines);
+    sel.current = [next.caret, next.caret];
+    const [n, o] = pointAt(root, next.caret);
+    const range = document.createRange();
+    range.setStart(n, o);
+    range.collapse(true);
+    s?.removeAllRanges();
+    s?.addRange(range);
+    latest.current.onChange(next.lines);
+    notify();
+  };
+  pasteInto.current = (p) => {
+    const root = ref.current;
+    if (!root?.isConnected) return;
+    root.focus();
+    const [a, b] = sel.current;
+    const lines = 'lines' in p ? p.lines : null;
+    if (lines && !plain) { putLines(lines, a, b); return; }
+    const text = lines ? lines.map((l) => l.map((r) => r.text).join('')).join('\n') : (p as { text: string }).text;
+    selectFlat(root, a, b);
+    document.execCommand('insertText', false, text);
   };
 
   /** Double-click: the word at the point (DeckCraft's text.selectWord); triple-click: the paragraph with its mark. */
@@ -645,7 +687,8 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
     const { fontSize, bold, italic, color, fontFamily, underline, strike, highlight } = latest.current.base;
     const part = withBoxFormat(sliceLines(readLines(root), a, b), { fontSize, bold: bold || undefined, italic: italic || undefined, color, fontFamily, underline, strike, highlight });
     e.preventDefault();
-    e.clipboardData.setData('text/plain', part.map((l) => l.map((q) => q.text).join('')).join('\n'));
+    typedCopy = part.map((l) => l.map((q) => q.text).join('')).join('\n');
+    e.clipboardData.setData('text/plain', typedCopy);
     e.clipboardData.setData('text/html', runsHtml(part, (getComputedStyle(root).textAlign as 'left') || undefined));
     if (cut) document.execCommand('delete');
   };
@@ -776,17 +819,7 @@ export function RichTextEditor({ lines, base, style, onChange, onDone, plain, la
           const x = offsetOf(root, r.startContainer, r.startOffset), y = offsetOf(root, r.endContainer, r.endOffset);
           [a, b] = [Math.min(x, y), Math.max(x, y)];
         }
-        const next = insertLines(readLines(root), a, b, lines.map((l) => l.filter((r) => r.text)));
-        render(root, next.lines);
-        sel.current = [next.caret, next.caret];
-        const [n, o] = pointAt(root, next.caret);
-        const range = document.createRange();
-        range.setStart(n, o);
-        range.collapse(true);
-        s?.removeAllRanges();
-        s?.addRange(range);
-        latest.current.onChange(next.lines);
-        notify();
+        putLines(lines, a, b);
       }}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={() => {
