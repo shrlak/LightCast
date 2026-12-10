@@ -19,8 +19,10 @@ import { TextFormatPanel } from './TextFormatPanel';
 import { textTarget, useTextSelectionTick, type Ed } from './editor';
 import { activeTextEditor } from '../RichTextEditor';
 import { armPainter, armedPainter, finishPainter, holdFormat, painterButtonEnabled } from '../../domain/formatPainter';
-import { SLIDE_TEXT, copyObjects, objectClipboard } from './CanvasEditor';
-import { clipboardToElements, readSystemClipboard, type PasteMode } from './pasteObjects';
+import { SLIDE_TEXT, copyObjects } from './CanvasEditor';
+import { type PasteMode } from './pasteObjects';
+import { PASTE_OPTIONS, runPaste, runPasteOption } from './pasteCommand';
+import { addAtTarget, dialogTarget } from './dialogTarget';
 import { Big, Col, ColorButton, DropButton, Gallery, Group, MenuHead, MenuItem, MenuSep, RI, Small } from './ribbonParts';
 import { galleryMaxHeight, NEW_SLIDE_ACTIONS_HEIGHT } from './galleryHeight';
 import { ARROW_KINDS, BEVELS, CAMERAS, CAPS, COMPOUNDS, DASHES, JOINS, NO_EFFECTS, REFLECTIONS, SHADOW_PRESETS, shadowOf } from '../../domain/shapeEffects';
@@ -313,19 +315,8 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
   useTextSelectionTick();
   const t = textTarget(ed);
   const sel = ed.selEls.map((e) => e.id);
-  const paste = (mode: PasteMode = 'source') => void (async () => {
-    if (blocked(ed)) return;
-    // Slides copied in PowerPoint / LibreOffice (or slide files) come in as slides, after the current one.
-    if (mode === 'source' && await ed.pasteSlides?.({ preferShapes: true, browserRead: true })) return;
-    // The system clipboard (LightCast, PowerPoint, other programs); this window's last copy if it cannot be read.
-    const src = await readSystemClipboard();
-    const last = objectClipboard();
-    const r = src ? await clipboardToElements(src, ed.elements, mode) : last.length ? await clipboardToElements({ custom: JSON.stringify(last), images: [] }, ed.elements, mode) : null;
-    if (!r) return ed.cmd.notify('클립보드에 붙여넣을 내용이 없습니다');
-    r.media.forEach((m) => ed.dispatch({ type: 'media/add', media: m }));
-    ed.setElements((els) => [...els, ...r.elements]);
-    ed.setSel(r.elements.map((c) => c.id));
-  })();
+  // The system clipboard (LightCast, PowerPoint, other programs), into the text being typed or onto the slide (pasteCommand).
+  const paste = (mode: PasteMode = 'source') => void runPaste(ed, mode);
   const one = ed.selEls[0];
   // 서식 복사: from the characters selected in the text being typed, else from the selected object (the next click puts it down).
   const pickFormat = (keep: boolean) => {
@@ -406,9 +397,13 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
         <ShapeStyleButtons ed={ed} big />
       </Group>
       <Group label="그림">
-        <Big icon={RI.picture} label="그림" title="이 장치의 그림 삽입" disabled={!ed.slide || !ed.canEdit} onClick={() => void import('./PptLayout').then(({ pickPictureFile }) => pickPictureFile(ed.dispatch)).then((id) => {
-          if (id) ed.addElement({ id: uid('el'), kind: 'image', mediaId: id, fit: 'contain', x: 320, y: 240, w: 800, h: 600, name: '그림' });
-        })} />
+        <Big icon={RI.picture} label="그림" title="이 장치의 그림 삽입" disabled={!ed.slide || !ed.canEdit} onClick={() => {
+          // The picture goes on the slide shown when the dialog opened (DeckCraft 705dc8c1).
+          const at = dialogTarget(ed);
+          void import('./PptLayout').then(({ pickPictureFile }) => pickPictureFile(ed.dispatch)).then((id) => {
+            if (id && at) addAtTarget(at, { id: uid('el'), kind: 'image', mediaId: id, fit: 'contain', x: 320, y: 240, w: 800, h: 600, name: '그림' });
+          });
+        }} />
       </Group>
       <Group label="편집">
         <Col>
@@ -436,32 +431,13 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
   );
 }
 
-/** 붙여넣기 ▾ — the objects copied on a slide, or (Paste Special) the system clipboard's text only or its picture. */
+/** 붙여넣기 ▾ — the system clipboard as Ctrl+V reads it, or (Paste Options) its text only or its picture. */
 function PasteButton({ ed, paste }: { ed: Ed; paste: (mode?: PasteMode) => void }) {
-  const pastePicture = async () => {
-    if (blocked(ed)) return;
-    try {
-      for (const item of await navigator.clipboard.read()) {
-        const type = item.types.find((t) => t.startsWith('image/'));
-        if (!type) continue;
-        const blob = await item.getType(type);
-        const id = uid('m');
-        await putMedia(id, blob);
-        ed.dispatch({ type: 'media/add', media: { id, name: type.includes('svg') ? '붙여넣은 그림.svg' : '붙여넣은 그림.png', type: 'image' } });
-        ed.addElement({ id: uid('el'), kind: 'image', mediaId: id, fit: 'contain', ...((await svgPictureBox(blob)) ?? { x: 320, y: 240, w: 800, h: 600 }), name: '그림' });
-        return;
-      }
-    } catch { /* clipboard not readable */ }
-    ed.cmd.notify('클립보드에 그림이 없습니다');
-  };
   return (
     <DropButton big icon={RI.paste} label="붙여넣기" title="붙여넣기 (Ctrl+V) — 복사한 서식과 위치 그대로" split onMain={() => paste('source')} render={(close) => (
       <>
-        <MenuHead>붙여넣기 옵션</MenuHead>
-        <MenuItem label="원본 서식 유지" hint="Ctrl+V" onClick={() => { paste('source'); close(); }} />
-        <MenuItem label="대상 테마 사용" onClick={() => { paste('dest'); close(); }} />
-        <MenuItem label="그림" onClick={() => { void pastePicture(); close(); }} />
-        <MenuItem label="텍스트만 유지" hint="Ctrl+Shift+V" onClick={() => { paste('text'); close(); }} />
+        <MenuHead>붙여넣기 옵션:</MenuHead>
+        {PASTE_OPTIONS.map((o) => <MenuItem key={o.mode} label={o.label} hint={o.hint} onClick={() => { close(); if (o.mode === 'picture') runPasteOption(ed, o.mode); else paste(o.mode); }} />)}
         <MenuSep />
         <MenuItem label="클립보드 형식 보기…" onClick={() => { ed.setDialog('clipboardFormats'); close(); }} />
       </>

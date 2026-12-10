@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=d7f914861e6f9ac2f4b2886033734f38bc6fa08c
+DECKCRAFT_SYNCED=a198beff6d156595e8757d8276d3ef161e54f19a
 ```
 
-(DeckCraft `origin/main` on 2026-12-09, `d7f91486`.)
+(DeckCraft `origin/main` on 2026-12-10, `a198beff`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -561,3 +561,40 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     formatting only (`5b50cc8c`). Rust changed, so the wasm was rebuilt. Tests: `tests/deckcraftSync13.test.ts`, engine
     tests `long_chart_titles_wrap_reserve_their_height_and_leave_the_plot_room`,
     `whole_word_find_keeps_combining_marks_in_the_word`.
+- `d7f9148..a198bef` (38 non-merge commits; many are November branches merged on 2026-12-08 to 2026-12-09), v1.4.6:
+  - Ported, hyperlink colour (`413e36fc`, `f2a1ebd1`, `56668b8c`, `47da4dc4`, `adff1d22`, `93c2f0f4`; `148d7c2c` docs
+    only): new `domain/linkInk.ts`. A link is read against an opaque run highlight, else the shape's opaque solid fill
+    (`linkBackground`, `solidFillOf`); a translucent highlight keeps the link colour. LightCast's automatic link colour
+    (`autoLinkColor` in `ui/runStyle.ts`: #0563c1, or #8ab4f8 under light text) that reads below 4.5 : 1 becomes the other
+    link blue when that reads, else the box's text colour, else black or white (`readableLinkColor`). A picked hyperlink
+    colour (a theme's `linkColor`, LightCast's counterpart of Create New Theme Colors' hyperlink, which LightCast does not
+    draw on slide text) is kept; transparent ink is always replaced. Box level: `--link-color` in `SlideCanvas`,
+    `EngineElements` and `CanvasEditor`; a link run with its own highlight: `LinkBoxContext` / `linkInkOf` in
+    `ui/RunSpan.tsx` (also tabbed lines).
+  - Tables (`80579a3f`, `efc6fe1f`, `8c6ca7c7`, `ee546f0e`, `8e1281a6`, `2ca898d4`): the Slide Size command does not apply
+    (slides stay 4:3); its counterpart is the PPTX import fit. Already present (tests): columns, rows, margins and run sizes
+    scale by the fit, and master / layout text is scaled once. Ported in `readTable` (`io/pptxTable.ts`, called from
+    `frameOf` in `pptxDeck.ts`): unsized cell text takes the cell's own list-style size, then the master's other-text size,
+    then `defaultTextStyle`, then 18 pt, and the table returns its font size (`TableResult.fontSize`); a table of empty
+    cells takes its size from the cells' `endParaRPr`. format.state's counterpart: with a table selected the ribbon's size
+    box and alignment show the cell (`cellParagraph` / `paragraphCells` in `domain/tableCellFormat.ts`, `textTarget` in
+    `ui/ppt/editor.ts`); alignment now goes to the cells instead of the frame.
+  - Paste (`f3632f7c`, `a4f70678`, `9f03e908`, `ab466cda`, `c07b37d0`, `78fe988a`, `a4f21ce2`): one paste command for the
+    ribbon button, its options and the slide's right-click menu (`runPaste` / `runPasteOption` in `ui/ppt/pasteCommand.ts`);
+    while typing it pastes into the text (`RichTextApi.paste`), 텍스트만 유지 takes text only, a copy with no text pastes
+    nothing (`typedPaste` in `domain/pasteRequest.ts`); a clipboard read that never answers ends (3.5 s desktop, 15 s
+    browser, `readSystemClipboard` in `pasteObjects.ts`) and falls back to the desktop clipboard scan or this window's last
+    copy (`lastTypedCopy`). Options read 대상 테마 사용 / 원본 서식 유지 / 그림 / 텍스트만 유지. The right-click menu opens on an
+    empty slide too. The expired-request half of `9f03e908` has no counterpart (no pending paste request).
+  - Dialogs (`705dc8c1`, `abf5990c`, `7b34bc33`): LightCast's pickers are `<input type=file>` and never block. Insert ›
+    그림 puts the picture on the slide showing when the picker opened, 그림 바꾸기 changes only the pictures selected then
+    (`dialogTarget` / `addAtTarget` in `ui/ppt/dialogTarget.ts`, `changePictures` in `tabsContext.tsx`). Not applicable:
+    `0c9ef536` (Linux portal retry), Reuse Slides (an in-app modal).
+  - File view: reopening the active presentation from 최근 항목 already closes it (`a965802d`, `987c7933`, test added);
+    Ctrl formatting keys, Ctrl+= / Ctrl+Shift+= included, do nothing in the text editor while the File view is open
+    (`cb4851ae`: `fileViewOpen` in `ui/ppt/canvasFocus.ts`, guard in `RichTextEditor`).
+  - Not applicable: hyphen-compound case forms (`e6d268a6`: LightCast's `spell.rs` has no `check_before_hyphen`, and
+    `wordsIn` checks each hyphen part on its own).
+  - Skipped: accessibility-check additions (`e69375b2`, `194c54dd`, `e2f06ab1`, `c0645770`, `10f7b7a7`, `70817e3b`,
+    `f3cb1457`, `6d0c32db`; the checker was removed on purpose); ROADMAP (`8fab585c`); formatting only (`16c9cf19`).
+    No Rust changed, so the wasm was not rebuilt. Tests: `tests/deckcraftSync14{Link,Table,Paste,FileView}.test.ts`.

@@ -3,6 +3,7 @@
 // off again, and what they set goes to the selected cells, not to the table frame (which draws none of it).
 import { cellRuns, type TableCell, type TableData, type TableRun } from '../engine';
 import { editCells } from './tableBorders';
+import type { HAlign } from './types';
 
 export interface CellRange { r: number; c: number; r1: number; c1: number }
 
@@ -26,6 +27,30 @@ export function cellFont(cell: TableCell | undefined): Required<Pick<CellFont, '
   const runs = cell ? cellRuns(cell) : null;
   const first = runs?.flat().find((r) => r.text) ?? runs?.[0]?.[0];
   return { bold: first?.bold ?? !!cell?.bold, italic: !!first?.italic, underline: !!first?.underline, strike: !!first?.strike, color: first?.color ?? cell?.color };
+}
+
+/**
+ * What the size box and the paragraph group show for a cell (DeckCraft 2ca898d4, "format.state reads table cell
+ * paragraph state"): its first run's size, else the table's, and its own alignment, which is the one it draws
+ * with (a cell without one is left-aligned, whatever the table frame holds).
+ */
+export function cellParagraph(cell: TableCell | undefined, tableSize: number): { fontSize: number; align: HAlign } {
+  const runs = cell ? cellRuns(cell) : null;
+  const first = runs?.flat().find((r) => r.text) ?? runs?.[0]?.[0];
+  const align = cell?.align;
+  return { fontSize: first?.fontSize ?? tableSize, align: align === 'center' || align === 'right' || align === 'justify' ? align : 'left' };
+}
+
+/**
+ * The cells the font group formats with a paragraph alignment and / or the size set: the alignment on each
+ * cell, and a size takes the place of their runs' own (the table's size is set on the frame).
+ */
+export function paragraphCells(t: TableData, range: CellRange, patch: { align?: HAlign; fontSize?: number }): TableData {
+  return editCells(t, fontRange(t, range), (cell) => {
+    const next: TableCell = { ...cell, ...(patch.align ? { align: patch.align === 'left' || patch.align === 'center' || patch.align === 'right' ? patch.align : 'justify' } : {}) };
+    if (patch.fontSize !== undefined && cell.runs) next.runs = cell.runs.map((l) => l.map(({ fontSize: _drop, ...r }) => r));
+    return next;
+  });
 }
 
 /**

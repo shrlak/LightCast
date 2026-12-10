@@ -11,7 +11,8 @@ import { extrusionOf, faceShading } from '../domain/shape3d';
 import { lineRuns } from '../domain/richText';
 
 import { linkColorFor, runText } from './runStyle';
-import { RunSpan } from './RunSpan';
+import { LinkBoxContext, RunSpan } from './RunSpan';
+import { linkBackground, solidFillOf } from '../domain/linkInk';
 import { alignCss, lineHeightCss, writingCss } from '../domain/textFormat';
 import { useMediaUrl } from './hooks';
 import { patternPath } from '../domain/patterns';
@@ -191,13 +192,13 @@ export function ShapeElement({ el }: { el: SlideElement }) {
         <div data-shape-text style={{
           position: 'absolute', left: tx, top: ty, width: tw, height: th, display: 'flex', flexDirection: 'column', overflow: 'hidden',
           ...(el.margins ? { padding: `${el.margins[1]}px ${el.margins[2]}px ${el.margins[3]}px ${el.margins[0]}px`, boxSizing: 'border-box' as const } : {}),
-          justifyContent: el.vAlign === 'top' ? 'flex-start' : el.vAlign === 'bottom' ? 'flex-end' : 'center', ...alignCss(el.align ?? 'center'), ...writingCss(el), ['--link-color' as string]: linkColorFor(el.color),
+          justifyContent: el.vAlign === 'top' ? 'flex-start' : el.vAlign === 'bottom' ? 'flex-end' : 'center', ...alignCss(el.align ?? 'center'), ...writingCss(el), ['--link-color' as string]: linkColorFor(el.color ?? '#ffffff', undefined, linkBackground(undefined, solidFillOf(el))),
           fontSize: el.fontSize ?? 40, fontFamily: drawnFamily(el.fontFamily), color: el.color ?? '#ffffff', fontWeight: el.weight ?? (el.bold ? BOLD_WEIGHT : REGULAR_WEIGHT), fontStyle: el.italic ? 'italic' : undefined,
           lineHeight: lineHeightCss(el, el.fontSize ?? 40, 1.2), whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', textDecoration: [el.underline && 'underline', el.strike && 'line-through'].filter(Boolean).join(' ') || undefined,
           textShadow: el.shadow ? '0 3px 12px rgba(0,0,0,.8)' : undefined, transform: [el.flipH ? 'scaleX(-1)' : '', el.flipV ? 'scaleY(-1)' : ''].join(' ') || undefined,
         }}>{(() => {
           const runs = lineRuns(el);
-          return el.text.split('\n').map((line, i) => <div key={i} data-para={i}>{runs[i] ? runs[i]!.map((r, j) => <RunSpan key={j} r={r} />) : runText(line) || '\u00a0'}</div>);
+          return <LinkBoxContext.Provider value={{ text: el.color ?? '#ffffff', fill: solidFillOf(el) }}>{el.text.split('\n').map((line, i) => <div key={i} data-para={i}>{runs[i] ? runs[i]!.map((r, j) => <RunSpan key={j} r={r} />) : runText(line) || '\u00a0'}</div>)}</LinkBoxContext.Provider>;
         })()}</div>
       ) : null}
     </>

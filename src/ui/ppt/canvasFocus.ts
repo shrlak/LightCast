@@ -23,6 +23,13 @@ export interface FocusNode {
 const TEXT_FIELD = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 /** Dialogs, menus and popups: while one is up (and does not hold the canvas) it keeps the keyboard. */
 export const OVERLAYS = '.modal-backdrop, [role="dialog"], [role="menu"], .ppt-menu, .rb-menu';
+/** The File view (파일, PowerPoint's backstage): it covers the editor, which keeps its text session behind it. */
+export const FILE_VIEW = '.backstage';
+/**
+ * Whether the File view is open in `doc`. Formatting keys (Ctrl+= subscript, Ctrl+Shift+= superscript, Ctrl+B…)
+ * then do nothing to the slide's text behind it, even if that text still has the keyboard (DeckCraft cb4851ae).
+ */
+export const fileViewOpen = (doc: { querySelector(selector: string): unknown } | undefined): boolean => !!doc?.querySelector(FILE_VIEW);
 /** The toolbars whose pressed buttons leave the keyboard with the slide. */
 const TOOLBARS = '.ribbon, .qat-btn';
 

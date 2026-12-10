@@ -544,11 +544,13 @@ export function ElementView({ el }: { el: SlideElement }) {
 
 export { runStyle } from './runStyle';
 import { runStyle, runText, linkColorFor } from './runStyle';
-import { RunChars, RunSpan } from './RunSpan';
+import { LinkBoxContext, RunChars, RunSpan, linkInkOf } from './RunSpan';
+import { linkBackground } from '../domain/linkInk';
 
 /** Home › Paragraph › Tabs: a line whose tabs go to the box's tab stops (domain/tabStops). */
 function TabbedLine({ el, runs, size, line, wrapAt }: { el: SlideElement; runs: TextRun[]; size: number; line: ReturnType<typeof firstLineTabs>; wrapAt?: number }) {
   const segs = splitRunsAtTabs(runs);
+  const linkBox = useContext(LinkBoxContext);
   const font = (r?: TextRun) => `${(r?.italic ?? el.italic) ? 'italic ' : ''}${(r?.bold ?? el.bold) ? BOLD_WEIGHT : REGULAR_WEIGHT} ${r?.fontSize ?? size}px ${drawnFamily(r?.fontFamily ?? el.fontFamily) ?? 'Inter, "Noto Sans KR", sans-serif'}`;
   const measured = segs.map((seg) => {
     const ws = seg.map((r) => glyphWidths([...r.text], font(r)).reduce((a, b) => a + b, 0));
@@ -573,7 +575,7 @@ function TabbedLine({ el, runs, size, line, wrapAt }: { el: SlideElement; runs: 
     <span key={i}>
       {i > 0 && breaks[i - 1] && <br />}
       {i > 0 && <span style={{ display: 'inline-block', width: gaps[i - 1] }} />}
-      {seg.map((r, k) => <span key={k} style={runStyle(r)}><RunChars r={r} text={r.text} /></span>)}
+      {seg.map((r, k) => { const ink = linkInkOf(r, linkBox); return <span key={k} style={ink ? { ...runStyle(r), color: ink } : runStyle(r)}><RunChars r={r} text={r.text} /></span>; })}
     </span>
   ))}</>;
 }
@@ -660,10 +662,11 @@ function TextElement({ el: stored, box }: { el: SlideElement; box: CSSProperties
     </ListLine>
   );
   return (
+    <LinkBoxContext.Provider value={{ text: el.color ?? '#fff' }}>
     <div data-text-element={el.id} style={{
       ...box, left: el.x, top: el.y, width: el.w, height: el.h, ...elementTextStyle(el), display: 'flex', flexDirection: 'column', whiteSpace: 'pre-wrap',
       justifyContent: V_ALIGN[el.vAlign ?? 'middle'], ...alignCss(el.align ?? 'center'),
-      fontSize: base, fontFamily: drawnFamily(el.fontFamily), color: el.color ?? '#fff', ['--link-color' as string]: linkColorFor(el.color), tabSize: `${el.defaultTab ?? DEFAULT_TAB}px`,
+      fontSize: base, fontFamily: drawnFamily(el.fontFamily), color: el.color ?? '#fff', ['--link-color' as string]: linkColorFor(el.color, undefined, linkBackground(el.highlight, undefined)), tabSize: `${el.defaultTab ?? DEFAULT_TAB}px`,
       fontWeight: el.weight ?? (el.bold ? BOLD_WEIGHT : REGULAR_WEIGHT), fontStyle: el.italic ? 'italic' : undefined, lineHeight: lineHeightCss(el, base, el.paragraphs ? 1.2 : 1.25),
       textDecoration: decoration(el), letterSpacing: el.letterSpacing ? el.letterSpacing : undefined,
       paddingLeft: el.indent ? el.indent * INDENT_PX : undefined, ...columnsAndDirection(el),
@@ -692,6 +695,7 @@ function TextElement({ el: stored, box }: { el: SlideElement; box: CSSProperties
         : styled ? lines.map((l, i) => <div key={i} data-para={i}>{l ? lineBody(l, i) : '\u00a0'}</div>)
           : el.text && TOKEN.test(el.text) ? <DynamicText text={el.text} /> : el.text && runText(el.text)}
     </div>
+    </LinkBoxContext.Provider>
   );
 }
 
