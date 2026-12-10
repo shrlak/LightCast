@@ -54,11 +54,21 @@ function styleLook(part: MNode | null, theme: DmlTheme): Look {
   };
 }
 
-/** `capped`: the file's grid was past the cell cap, so its last columns / rows were left out. */
-export interface TableResult { table: TableData; styled: 'file' | 'builtin' | 'unknown'; capped?: boolean }
+/** `capped`: the file's grid was past the cell cap, so its last columns / rows were left out.
+ *  `fontSize`: the table's text size in canvas px (2 px per point), the size most of its text draws at. */
+export interface TableResult { table: TableData; styled: 'file' | 'builtin' | 'unknown'; capped?: boolean; fontSize: number }
 
-/** a:tbl → the table, sized to `w` × `h` canvas px. `styles`: the deck's ppt/tableStyles.xml, parsed. */
-export function readTable(tbl: MNode, w: number, h: number, theme: DmlTheme, styles: MNode | null): TableResult {
+/** A list style's size (hundredths of a point) at a paragraph level (0-based), if it gives one. */
+const levelSz = (lst: MNode | null | undefined, lvl: number): number | undefined => {
+  const v = Number(path(lst ?? null, `lvl${lvl + 1}pPr`, 'defRPr')?.attrs.sz);
+  return v > 0 ? v : undefined;
+};
+
+/** a:tbl → the table, sized to `w` × `h` canvas px. `styles`: the deck's ppt/tableStyles.xml, parsed.
+ *  `inherited`: the list styles unsized cell text falls back on, first first — the master's other-text style,
+ *  then the presentation's default text style (DeckCraft 8c6ca7c7); a cell's own list style comes before them
+ *  (ee546f0e), and PowerPoint's 18 pt after. */
+export function readTable(tbl: MNode, w: number, h: number, theme: DmlTheme, styles: MNode | null, inherited: (MNode | null | undefined)[] = []): TableResult {
   const tblPr = child(tbl, 'tblPr');
   const flag = (k: string) => tblPr?.attrs[k] === '1' || tblPr?.attrs[k] === 'true';
   const styleId = child(tblPr, 'tableStyleId')?.children.map((c) => c.text ?? '').join('').trim() ?? '';
@@ -86,6 +96,9 @@ export function readTable(tbl: MNode, w: number, h: number, theme: DmlTheme, sty
     if (flag('firstRow') && r === 0) out.push(child(fileStyle, 'firstRow'));
     return out.filter((p): p is MNode => !!p);
   };
+  // Each cell's runs, every run sized (px): the cell decides below, once the table's own size is known.
+  const cellRuns = new Map<TableCell, TableRun[][]>();
+  const endSizes: number[] = [];
   const rows: TableCell[][] = trs.map((tr, r) => kids(tr, 'tc').slice(0, Math.max(C, 1)).map((tc, c) => {
     const look: Look = {};
     for (const p of parts(r, c)) {
@@ -106,32 +119,40 @@ export function readTable(tbl: MNode, w: number, h: number, theme: DmlTheme, sty
     const ownFill = child(tcPr, 'solidFill') ? colorIn(child(tcPr, 'solidFill'), theme)?.hex : child(tcPr, 'noFill') ? 'transparent' : undefined;
     const paras = kids(child(tc, 'txBody'), 'p');
     const text = paras.map((p) => p.children.filter((n) => ['r', 'fld', 'br'].includes(local(n))).map((n) => (local(n) === 'br' ? '\v' : textOf(child(n, 't') ?? n))).join('')).join('\n');
-    const rPr = find(child(tc, 'txBody') ?? { name: '', attrs: {}, children: [] }, 'rPr')[0] ?? null;
+    const txBody = child(tc, 'txBody');
+    const rPr = find(txBody ?? { name: '', attrs: {}, children: [] }, 'rPr')[0] ?? null;
+    // Text with no size of its own: the cell's list style at its level, then the master's, then 18 pt.
+    const unsized = (p: MNode) => {
+      const lvl = Math.min(8, Math.max(0, Number(child(p, 'pPr')?.attrs.lvl) || 0));
+      return levelSz(child(txBody, 'lstStyle'), lvl) ?? inherited.map((l) => levelSz(l, lvl)).find((v) => v !== undefined) ?? 1800;
+    };
     const runColor = colorIn(child(rPr, 'solidFill'), theme)?.hex;
     const algn = child(paras[0] ?? null, 'pPr')?.attrs.algn;
     const anchor = tcPr?.attrs.anchor;
     const vert = tcPr?.attrs.vert;
     // A cell whose text mixes formatting keeps each run's bold, italic, underline, strike, colour and size.
-    const lineRuns: TableRun[][] = paras.map((p) => p.children.filter((n) => ['r', 'fld', 'br'].includes(local(n))).map((n): TableRun => {
-      if (local(n) === 'br') return { text: '\v' };
-      const pr = child(n, 'rPr');
-      const col = colorIn(child(pr, 'solidFill'), theme)?.hex;
-      return {
-        text: textOf(child(n, 't') ?? n),
-        ...(pr?.attrs.b === '1' ? { bold: true } : pr?.attrs.b === '0' ? { bold: false } : {}),
-        ...(pr?.attrs.i === '1' ? { italic: true } : {}),
-        ...(pr?.attrs.u && pr.attrs.u !== 'none' ? { underline: true } : {}),
-        ...(pr?.attrs.strike && pr.attrs.strike !== 'noStrike' ? { strike: true } : {}),
-        ...(col ? { color: col } : {}),
-        ...(pr?.attrs.sz ? { fontSize: (Number(pr.attrs.sz) / 100) * 2 } : {}),
-      };
-    }));
-    const look1 = (x: TableRun) => JSON.stringify({ ...x, text: undefined });
-    const flat = lineRuns.flat().filter((x) => x.text && x.text !== '\v');
-    const mixed = flat.some((x) => look1(x) !== look1(flat[0]));
+    const lineRuns: TableRun[][] = paras.map((p) => {
+      const fallback = unsized(p);
+      const items = p.children.filter((n) => ['r', 'fld', 'br'].includes(local(n)));
+      // An empty paragraph's end mark sizes it (DeckCraft efc6fe1f).
+      if (!items.some((n) => local(n) !== 'br')) endSizes.push(Number(child(p, 'endParaRPr')?.attrs.sz) || fallback);
+      return items.map((n): TableRun => {
+        if (local(n) === 'br') return { text: '\v' };
+        const pr = child(n, 'rPr');
+        const col = colorIn(child(pr, 'solidFill'), theme)?.hex;
+        return {
+          text: textOf(child(n, 't') ?? n),
+          ...(pr?.attrs.b === '1' ? { bold: true } : pr?.attrs.b === '0' ? { bold: false } : {}),
+          ...(pr?.attrs.i === '1' ? { italic: true } : {}),
+          ...(pr?.attrs.u && pr.attrs.u !== 'none' ? { underline: true } : {}),
+          ...(pr?.attrs.strike && pr.attrs.strike !== 'noStrike' ? { strike: true } : {}),
+          ...(col ? { color: col } : {}),
+          fontSize: ((Number(pr?.attrs.sz) || fallback) / 100) * 2,
+        };
+      });
+    });
     const cell: TableCell = {
       text,
-      ...(mixed ? { runs: lineRuns } : {}),
       ...(Number(tc.attrs.gridSpan) > 1 ? { span: Number(tc.attrs.gridSpan) } : {}),
       ...(Number(tc.attrs.rowSpan) > 1 ? { rowSpan: Number(tc.attrs.rowSpan) } : {}),
       ...(tc.attrs.hMerge === '1' ? { hMerge: true } : {}), ...(tc.attrs.vMerge === '1' ? { vMerge: true } : {}),
@@ -144,8 +165,20 @@ export function readTable(tbl: MNode, w: number, h: number, theme: DmlTheme, sty
       ...(vert === 'vert' || vert === 'eaVert' ? { dir: 'vert' as const } : vert === 'vert270' ? { dir: 'vert270' as const } : vert === 'wordArtVert' ? { dir: 'stacked' as const } : {}),
       ...(Object.keys(borders).length ? { borders } : {}),
     };
+    cellRuns.set(cell, lineRuns);
     return cell;
   }));
+  // The table's text size: the size most runs draw at; a table of empty cells, the size of their end marks.
+  const texts = [...cellRuns.values()].flat(2).filter((x) => x.text && x.text !== '\v');
+  const sizes = texts.length ? texts.map((x) => x.fontSize!) : endSizes.length ? endSizes.map((v) => (v / 100) * 2) : [((inherited.map((l) => levelSz(l, 0)).find((v) => v !== undefined) ?? 1800) / 100) * 2];
+  const fontSize = [...new Set(sizes)].sort((a, b) => sizes.filter((v) => v === b).length - sizes.filter((v) => v === a).length)[0];
+  // A cell keeps its runs when its text mixes formatting, or draws at another size than the table's.
+  for (const [cell, lineRuns] of cellRuns) {
+    const runs: TableRun[][] = lineRuns.map((l) => l.map(({ fontSize: sz, ...x }) => (sz === fontSize ? x : { ...x, fontSize: sz })));
+    const look1 = (x: TableRun) => JSON.stringify({ ...x, text: undefined });
+    const flat = runs.flat().filter((x) => x.text && x.text !== '\v');
+    if (flat.some((x) => look1(x) !== look1(flat[0]) || x.fontSize !== undefined)) cell.runs = runs;
+  }
   // Short rows are padded so every row has a cell per column.
   for (const row of rows) while (row.length < C) row.push({ text: '' });
   // Merges are cut to the rows and columns a capped grid kept.
@@ -162,5 +195,5 @@ export function readTable(tbl: MNode, w: number, h: number, theme: DmlTheme, sty
     firstRow: !fileStyle && flag('firstRow'), firstCol: !fileStyle && flag('firstCol'), lastRow: !fileStyle && flag('lastRow'), lastCol: !fileStyle && flag('lastCol'),
     bandRow: !fileStyle && flag('bandRow'), bandCol: !fileStyle && flag('bandCol'),
   };
-  return { table, styled, ...(capped ? { capped } : {}) };
+  return { table, styled, ...(capped ? { capped } : {}), fontSize: Math.round(fontSize * 10) / 10 };
 }

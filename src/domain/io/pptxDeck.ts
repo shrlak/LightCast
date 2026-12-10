@@ -489,18 +489,17 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
         const base = { x: box.x, y: box.y, w: box.w, h: box.h, ...(groupId ? { groupId } : {}), ...(nv?.attrs.name ? { name: nv.attrs.name } : {}), ...(nv?.attrs.descr ? { alt: nv.attrs.descr } : {}) };
         const tbl = child(gd, 'tbl');
         if (tbl) {
-          const { table, styled, capped } = readTable(tbl, box.w, box.h, theme, tableStyles);
+          // Unsized cell text draws at the master's other-text size, then the deck's default (DeckCraft 8c6ca7c7).
+          const otherStyle = child(find(master?.doc ?? NULL_NODE, 'txStyles')[0] ?? null, 'otherStyle');
+          const { table, styled, capped, fontSize } = readTable(tbl, box.w, box.h, theme, tableStyles, [otherStyle, defaults]);
           note(report, '표', styled === 'unknown' || capped ? 'approximated' : 'converted', n, capped ? '셀이 너무 많아 뒤쪽 행·열을 빼고' : styled === 'unknown' ? '알 수 없는 표 스타일을 기본 스타일로' : undefined);
           // Runs keep their bold, italic, colour and size; only a run's own typeface becomes the table's.
           if (find(tbl, 'r').some((r) => find(r, 'rPr').some((p) => child(p, 'latin')))) note(report, '표 셀 글자 서식', 'approximated', n, '셀 글자의 글꼴은 표의 글꼴로');
-          // The cells' text size: the size most runs use, else PowerPoint's 18 pt for table text.
-          const sizes = find(tbl, 'rPr').map((p) => Number(p.attrs.sz)).filter((v) => v > 0);
-          const common = sizes.length ? [...new Set(sizes)].sort((a, b) => sizes.filter((v) => v === b).length - sizes.filter((v) => v === a).length)[0] : 1800;
           // …and the theme's body font, as PowerPoint's table styles use (+mn-lt).
           const face = find(tbl, 'latin').map((l) => l.attrs.typeface).find((f) => f && !f.startsWith('+')) ?? theme.minorLatin;
           // The table style is coloured from the deck's own theme, as charts are.
           const scheme = deckScheme(theme);
-          return [{ id: uid('el'), kind: 'table', ...base, table: scheme ? { ...table, scheme } : table, fontSize: Math.round((common / 100) * 2 * 10) / 10, ...(face ? { fontFamily: officeFont(face) } : {}) }];
+          return [{ id: uid('el'), kind: 'table', ...base, table: scheme ? { ...table, scheme } : table, fontSize, ...(face ? { fontFamily: officeFont(face) } : {}) }];
         }
         const chartRef = gd && gd.children.find((c) => local(c) === 'chart');
         if (chartRef) {

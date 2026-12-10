@@ -14,7 +14,7 @@ import type { RunFormat } from '../../domain/richText';
 import { changeCase, clearTextFormat, mixedState, stepElementFont, stepFontSize, textSpans, type CaseKind } from '../../domain/textFormat';
 import { sizeOf, textValue } from './ElementFormat';
 import type { TextFormatValue } from './TextFormatPanel';
-import { cellFont, firstSelectedCell, formatCells, isCellFontKey, type CellFont } from '../../domain/tableCellFormat';
+import { cellFont, cellParagraph, firstSelectedCell, formatCells, isCellFontKey, paragraphCells, type CellFont } from '../../domain/tableCellFormat';
 
 export type TaskPane = 'format' | 'animation' | 'selection' | 'comments' | 'designer' | 'spelling' | 'revisions' | 'smartart' | 'ai' | null;
 
@@ -143,7 +143,8 @@ export function textTarget(ed: Ed): TextTarget | null {
     }
     // A table: the toggles read its first selected cell (DeckCraft 6b766e8d) and set the selected cells.
     const table = texty.length === 1 && first.kind === 'table' && first.table ? first.table : null;
-    if (table && !editor) value = { ...value, ...cellFont(firstSelectedCell(table, ed.cell)) };
+    // …and the size box and paragraph group read it too: its size and the alignment it draws with (2ca898d4).
+    if (table && !editor) { const cell = firstSelectedCell(table, ed.cell); value = { ...value, ...cellFont(cell), ...cellParagraph(cell, value.fontSize) }; }
     // PowerPoint's mixed state: a blank size box / font name when the selection mixes them.
     const mixed = mixedState(editor && typing ? editor.spans().map((r) => ({ fontSize: r.fontSize, fontFamily: r.fontFamily })) : texty.flatMap((e) => textSpans(e, baseSize(e))));
     value = { ...value, sizeMixed: mixed.fontSize === null, fontMixed: mixed.fontFamily === null };
@@ -159,10 +160,16 @@ export function textTarget(ed: Ed): TextTarget | null {
         }
         if (table) {
           const cellKeys = keys.filter(isCellFontKey);
-          if (cellKeys.length) {
+          // Alignment goes to the cells (a table frame's own draws nothing); a size, to the frame and over the cells' runs.
+          const para = { ...(patch.align ? { align: patch.align } : {}), ...(patch.fontSize !== undefined ? { fontSize: patch.fontSize } : {}) };
+          if (cellKeys.length || Object.keys(para).length) {
             const cellPatch = Object.fromEntries(cellKeys.map((k) => [k, patch[k]])) as CellFont;
-            const rest = Object.fromEntries(keys.filter((k) => !isCellFontKey(k) && k !== 'weight').map((k) => [k, patch[k as keyof TextFormatValue]])) as Partial<TextFormatValue>;
-            ed.setElements((els) => els.map((e) => (e.id === first.id && e.table ? { ...(Object.keys(rest).length ? patchElement(e, toEl(rest)) : e), table: formatCells(e.table, ed.cell, cellPatch) } : e)));
+            const rest = Object.fromEntries(keys.filter((k) => !isCellFontKey(k) && k !== 'weight' && k !== 'align').map((k) => [k, patch[k as keyof TextFormatValue]])) as Partial<TextFormatValue>;
+            const cells = (t: NonNullable<SlideElement['table']>) => {
+              const next = cellKeys.length ? formatCells(t, ed.cell, cellPatch) : t;
+              return Object.keys(para).length ? paragraphCells(next, ed.cell, para) : next;
+            };
+            ed.setElements((els) => els.map((e) => (e.id === first.id && e.table ? { ...(Object.keys(rest).length ? patchElement(e, toEl(rest)) : e), table: cells(e.table) } : e)));
             return;
           }
         }
