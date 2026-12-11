@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=a198beff6d156595e8757d8276d3ef161e54f19a
+DECKCRAFT_SYNCED=5351641cb78154be465c4fd30e3b96bda0a2eb90
 ```
 
-(DeckCraft `origin/main` on 2026-12-10, `a198beff`.)
+(DeckCraft `origin/main` on 2026-12-11, `5351641c`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -598,3 +598,22 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Skipped: accessibility-check additions (`e69375b2`, `194c54dd`, `e2f06ab1`, `c0645770`, `10f7b7a7`, `70817e3b`,
     `f3cb1457`, `6d0c32db`; the checker was removed on purpose); ROADMAP (`8fab585c`); formatting only (`16c9cf19`).
     No Rust changed, so the wasm was not rebuilt. Tests: `tests/deckcraftSync14{Link,Table,Paste,FileView}.test.ts`.
+- `a198bef..5351641` (10 non-merge commits, 2026-12-10 to 2026-12-11), v1.4.7:
+  - Insert Picture sizes a metafile from its own frame (`221ffdcd`, `2ee28497`): `metafileFrameSize` in
+    `domain/metafile/image.ts` gives a size only for a physical frame (a placeable WMF's box with its units per inch, an
+    EMF frame with `szlDevice` and `szlMillimeters` or the micrometre extension); a plain WMF or an uncalibrated EMF
+    returns null. `metafilePictureBox` / `framedBox` in `ui/ppt/svgInsert.ts` turn it into a box at its own size, shrunk
+    (never enlarged) to 90% of the slide and centred. Used by 삽입 › 그림 (`InsertTab` in `tabsMain.tsx`) and by pasting a
+    `.wmf` / `.emf` file (`pasteObjects.ts`, which used to size it from the drawn PNG's pixels). A metafile without a
+    physical frame keeps the default box. One difference from DeckCraft: a placeable WMF whose units-per-inch is 0 has no
+    size in LightCast's reader, so it keeps the default box too.
+  - Symbol-font fallback (`2a1e9a50`): `symbolFallbackChar` in `domain/symbolFont.ts` leaves Symbol code 0x60 (the
+    radical-extender fragment) unmapped instead of drawing it as a grave accent.
+  - Already present: the File view stays open while a file loads (`b9ff56a9`). 최근 항목 are library presentations and
+    open at once; the `.lcast` open (`NativeOpenCard`) closes the File view only after the file has opened, and keeps it
+    open on a password prompt or an error.
+  - Not applicable: the raster PDF text layer's vertical glyph offsets (`b3f2f373`): LightCast saves PDF through
+    Chromium's print (`printToPDF` / the print dialog), which writes real text, with no raster page and hidden text layer.
+  - Skipped: Flatpak / CI release workflow (`16a65577`, `5edf5d90`, `3e882846`); accessibility reading-order review
+    (`e64668a1`, `b2f2499c`; the checker was removed on purpose).
+    No Rust changed, so the wasm was not rebuilt. Tests: `tests/deckcraftSync15.test.ts`.

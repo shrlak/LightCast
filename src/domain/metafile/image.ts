@@ -45,6 +45,54 @@ export function metafileSize(bytes: ArrayBuffer | ArrayBufferView): { width: num
   return r ? { width: r.width, height: r.height } : null;
 }
 
+/**
+ * The size, in pixels at 96 dpi, of a metafile whose header gives a physical frame; null for any
+ * other metafile (DeckCraft 221ffdcd, 2ee28497). Only a placeable WMF's box (with its units per inch)
+ * and an EMF frame with its device calibration measure the picture; a plain WMF draws in logical
+ * units and an EMF without calibration in device units, which are not the picture's natural size.
+ */
+export function metafileFrameSize(input: ArrayBuffer | ArrayBufferView): { width: number; height: number } | null {
+  const u8 = input instanceof ArrayBuffer ? new Uint8Array(input) : new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+  if (!hasFrameInPoints(u8)) return null;
+  const size = metafileSize(u8);
+  return size && size.width > 0 && size.height > 0 ? size : null;
+}
+
+function hasFrameInPoints(b: Uint8Array): boolean {
+  if (b.length < 18) return false;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const u32 = (o: number) => (o + 4 <= b.length ? v.getUint32(o, true) : 0);
+  const i32 = (o: number) => (o + 4 <= b.length ? v.getInt32(o, true) : 0);
+  const i16 = (o: number) => (o + 2 <= b.length ? v.getInt16(o, true) : 0);
+  const u16 = (o: number) => (o + 2 <= b.length ? v.getUint16(o, true) : 0);
+  if (u32(0) === 0x9ac6cdd7) {
+    // Placeable WMF: left, top, right, bottom, then units per inch.
+    return i16(10) > i16(6) && i16(12) > i16(8) && u16(14) > 0;
+  }
+  if (u32(0) === 1 && u32(40) === 0x464d4520) {
+    // EMF: rclFrame (0.01 mm), and szlDevice with szlMillimeters (or the micrometre extension) as calibration.
+    const frame = i32(32) > i32(24) && i32(36) > i32(28);
+    const pixels = i32(72) > 0 && i32(76) > 0;
+    const mm = i32(80) > 0 && i32(84) > 0;
+    let end = Math.min(u32(4), b.length);
+    if (u32(60) !== 0) end = Math.min(end, u32(64));
+    if (end >= 100 && u32(88) !== 0) end = Math.min(end, u32(92));
+    const um = end >= 108 && i32(100) > 0 && i32(104) > 0;
+    return frame && pixels && (mm || um);
+  }
+  return false;
+}
+
+/** {@link metafileFrameSize} of a picture file or blob that is a metafile; null for any other picture. */
+export async function metafileBlobFrameSize(blob: Blob, name?: string): Promise<{ width: number; height: number } | null> {
+  if (!(await looksLikeMetafile(blob, name))) return null;
+  try {
+    return metafileFrameSize(await blob.arrayBuffer());
+  } catch {
+    return null;
+  }
+}
+
 const PREFIX = 64;
 
 /**

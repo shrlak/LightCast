@@ -11,7 +11,7 @@ import { getMedia, putMedia } from '../../domain/media';
 import { desktop } from '../../domain/desktop';
 import { uid } from '../../domain/lyrics';
 import { isMetafileName, pictureBlob } from '../../domain/metafile/image';
-import { svgPictureBox } from './svgInsert';
+import { metafilePictureBox, svgPictureBox } from './svgInsert';
 import { SVG_MIME, isSvgzName, looksLikeSvg } from '../../domain/svgPicture';
 import { CLIPBOARD_READ_MS, clipFromEntries, withTimeout, type PasteMode } from '../../domain/pasteRequest';
 
@@ -194,9 +194,16 @@ export async function clipboardToElements(src: ClipSource, existing: SlideElemen
   if (!result && src.images.length) {
     const id = uid('m');
     // A Windows metafile (.wmf, .emf) is drawn into an ordinary picture first, so its size is known.
-    const image = await pictureBlob(src.images[0]);
+    // Its size comes from the metafile's own frame (DeckCraft 221ffdcd), not from the drawn picture's pixels;
+    // a metafile without a physical frame takes the default size.
+    const source = src.images[0];
+    const name = (source as File).name;
+    const image = await pictureBlob(source, name);
+    const meta = image !== source;
     await putMedia(id, image);
-    result = { elements: [await pictureElement(image, id)], media: [{ id, name: '붙여넣은 그림', type: 'image' }], from: 'picture' };
+    const box = meta ? await metafilePictureBox(source, name) : null;
+    const el = meta ? { id: uid('el'), kind: 'image' as const, mediaId: id, fit: 'fill' as const, ...(box ?? { x: 320, y: 240, w: 800, h: 600 }), name: '그림' } : await pictureElement(image, id);
+    result = { elements: [el], media: [{ id, name: '붙여넣은 그림', type: 'image' }], from: 'picture' };
   }
   if (!result && text?.trim()) {
     result = { elements: [{ id: uid('el'), kind: 'text', text: text.replace(/\n+$/, ''), x: 220, y: 340, w: 1000, h: 400, fontSize: 56, color: '#ffffff', align: 'center' }], media: [], from: 'text' };
