@@ -66,7 +66,9 @@ export function symbolFallbackChar(ch: string, sym: string | undefined): string 
   if (!isPua(cp) || !sym || !isSymbolFont(sym)) return undefined;
   const low = cp & 0xff;
   if (low === 0x20) return ' ';
-  if (sym.trim().toLowerCase() === 'symbol') return symbolUnicode(low) ?? (low >= 0x21 && low <= 0x7e ? String.fromCharCode(low) : undefined);
+  // 0x60, the radical-extender fragment, is the one fragment code inside the ASCII range: it has no look-alike, so it
+  // stays unmapped instead of drawing as '`' (DeckCraft 2a1e9a50).
+  if (sym.trim().toLowerCase() === 'symbol') return symbolUnicode(low) ?? (low >= 0x21 && low <= 0x7e && low !== 0x60 ? String.fromCharCode(low) : undefined);
   return symbolBullet(ch, sym);
 }
 

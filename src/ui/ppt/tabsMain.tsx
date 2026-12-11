@@ -3,7 +3,7 @@ import { inkElementStroke, inkElements, inkTextBox, recognizeInkText } from '../
 import { useRef, useState } from 'react';
 import type { SlideElement } from '../../domain/types';
 import { uid } from '../../domain/lyrics';
-import { svgPictureBox } from './svgInsert';
+import { metafilePictureBox, svgPictureBox } from './svgInsert';
 import { putMedia } from '../../domain/media';
 import { PROTECTED_MESSAGE } from '../../domain/materialProtection';
 import { isPdfSlide } from '../../domain/importedSlides';
@@ -495,7 +495,8 @@ export function InsertTab({ ed, onLink, onComment }: { ed: Ed; onLink: () => voi
     ed.dispatch({ type: 'media/add', media: { id, name: file.name, type: kind.current } });
     if (kind.current === 'audio') ed.addElement({ id: uid('el'), kind: 'audio', mediaId: id, x: 660, y: 480, w: 120, h: 120, name: file.name, playback: { autoplay: true } });
     else {
-      const box = kind.current === 'image' ? await svgPictureBox(file) : null;
+      // An SVG takes its own aspect; a metafile with a physical frame its own size (DeckCraft 221ffdcd).
+      const box = kind.current === 'image' ? (await svgPictureBox(file)) ?? (await metafilePictureBox(file, file.name)) : null;
       ed.addElement({ id: uid('el'), kind: kind.current, mediaId: id, fit: kind.current === 'video' ? 'cover' : 'contain', ...(box ?? { x: 220, y: 240, w: 1000, h: 600 }), name: file.name });
     }
   };
