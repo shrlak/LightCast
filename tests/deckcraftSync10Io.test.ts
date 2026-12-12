@@ -44,8 +44,8 @@ describe('RTF: double-byte code-page runs (DeckCraft 88151762, 865198fd, 1ab2766
   });
 
   it('a control word or group boundary ends the run; literals with no lead byte stay literal', () => {
-    // The \b after the lead byte ends the run, so B is not its trail byte.
-    expect(rtfToText(rtf('932', `${B}{${B}}${B}${B}{${B}*${B}ignored ${B}'95${B}${B}}${B}uc1${B}u65${B}{${B}'83${B}b B`))).toBe('{}\\A\ufffdB');
+    // \b is character styling and keeps the lead byte waiting (DeckCraft e4e93a24): B is its trail byte, ィ.
+    expect(rtfToText(rtf('932', `${B}{${B}}${B}${B}{${B}*${B}ignored ${B}'95${B}${B}}${B}uc1${B}u65${B}{${B}'83${B}b B`))).toBe('{}\\Aィ');
     expect(rtfToText(rtf('932', `${B}'93${B}'fa{${B}uc2${B}u26412${B}'96A}${B}'8c${B}'ea${B}par {${B}'93}A${B}'93${B}{${B}b ${B}'93${B}'fa`))).toBe('日本語\n\ufffdA怒日');
   });
 });

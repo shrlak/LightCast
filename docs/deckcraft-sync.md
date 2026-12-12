@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=5351641cb78154be465c4fd30e3b96bda0a2eb90
+DECKCRAFT_SYNCED=720c81d951b5e74f4c3d547334a27fc89d952405
 ```
 
-(DeckCraft `origin/main` on 2026-12-11, `5351641c`.)
+(DeckCraft `origin/main` on 2026-12-12, `720c81d9`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -617,3 +617,22 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Skipped: Flatpak / CI release workflow (`16a65577`, `5edf5d90`, `3e882846`); accessibility reading-order review
     (`e64668a1`, `b2f2499c`; the checker was removed on purpose).
     No Rust changed, so the wasm was not rebuilt. Tests: `tests/deckcraftSync15.test.ts`.
+- `5351641..720c81d` (12 non-merge commits, 2026-12-10 to 2026-12-12), v1.4.8:
+  - RTF keeps a double-byte character across character styling (`e4e93a24`): `rtfToText` in `domain/io/songFormats.ts`
+    (ProPresenter 6 RTF text) no longer ends a run of `\'hh` code-page bytes at `\b`, `\i`, `\ul`, `\ulnone`,
+    `\strike`, `\striked`, `\super`, `\sub`, `\nosupersub`, `\fs`, `\cf` or `\highlight` (`RTF_STYLE_WORDS`), so a
+    Hangul syllable in a cp949 RTF whose two bytes are split by a bold or colour change stays one letter. Any other control
+    word (`\tab`, `\f1`, `\par`…) still ends the run. The old test that expected `\'83\b B` to break now reads ィ, as in
+    DeckCraft.
+  - Already present: text outline export uses CRLF (`d51fd49a`): `outlineToText` ends every line with CRLF (`crlfText`),
+    and 내보내기 › 개요 always downloads it as `.txt`; the `.rtf` and `.md` outlines are separate buttons. A test was added.
+  - Already present: Save stays in presentation formats (`f90e7604`): LightCast saves to its library as you edit, and every
+    저장 card downloads a fixed presentation format (`.lcast`, `.pptx`, `.odp`); there is no document path that Save could
+    overwrite with an outline or image, which only come from 내보내기.
+  - Not applicable: macOS install-location hint, `/Volumes` disk-image detection and the Finder default-app message
+    (`7180af25`, `b40c6b22`, `decd6eaa`): LightCast's Electron app has no "running from a disk image / move to
+    Applications" hint and no default-app setting (`electron/main.mjs`).
+  - Skipped: macOS nightly packaging, native Intel / Apple silicon updates and the cross-arch CLI guard (`59208361`,
+    `bc784335`, `6a5abac8`; LightCast builds its own universal `.dmg` in `.github/workflows/release.yml`); docs / README
+    links (`49d3f8f6`, `720c81d9`); font test scratch-dir isolation (`51c983a3`, DeckCraft's own test harness).
+    No Rust changed, so the wasm was not rebuilt. Tests: `tests/deckcraftSync16.test.ts`, `tests/deckcraftSync10Io.test.ts`.
