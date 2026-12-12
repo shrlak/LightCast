@@ -72,6 +72,8 @@ const cp1252 = (h: number) => (h >= 0x80 && h <= 0x9f ? CP1252[h - 0x80] : Strin
 const RTF_SKIP = new Set(['fonttbl', 'colortbl', 'expandedcolortbl', 'stylesheet', 'info', 'pict', 'object', 'header', 'footer', 'listtable', 'listoverridetable', 'generator']);
 const RTF_CHAR: Record<string, string> = { emdash: '\u2014', endash: '\u2013', bullet: '\u2022', lquote: '\u2018', rquote: '\u2019', ldblquote: '\u201c', rdblquote: '\u201d', tab: '\t' };
 
+/** Character-styling control words that may sit between a double-byte lead and its trail byte (DeckCraft e4e93a24). */
+const RTF_STYLE_WORDS = new Set(['b', 'i', 'ul', 'ulnone', 'strike', 'striked', 'super', 'sub', 'nosupersub', 'fs', 'cf', 'highlight']);
 /** `\ansicpg` code page → TextDecoder label (DeckCraft ca1cc70a); no `\ansicpg`, or one not listed, stays Windows-1252. */
 const RTF_CODE_PAGES: Record<number, string> = {
   866: 'ibm866', 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5',
@@ -98,7 +100,8 @@ function rtfDecoder(cp: number): TextDecoder | null {
  * double-byte ones, 949 한국어 EUC-KR / CP949, 932, 936, 950): a run of them is decoded together, so the two bytes of
  * a Hangul syllable make one letter, even when the second byte is written as a plain character (`\'b0A`) or an
  * escaped literal (`\'95\\`, `\'93\{`). A group boundary or any control word ends the run, so a lead byte left
- * without its trail there decodes as U+FFFD (DeckCraft 88151762, 865198fd, 1ab27665).
+ * without its trail there decodes as U+FFFD (DeckCraft 88151762, 865198fd, 1ab27665) — except character styling
+ * (`\b`, `\i`, `\ul`, `\fs`, `\cf`, …), which keeps a pending lead byte waiting for its trail (DeckCraft e4e93a24).
  */
 export function rtfToText(rtf: string): string {
   type St = { skip: boolean; uc: number };
@@ -129,8 +132,9 @@ export function rtfToText(rtf: string): string {
     else if (brace === '}') { pending = 0; flush(); st = stack.pop() ?? { skip: false, uc: 1 }; }
     else if (word !== undefined) {
       const w = word.toLowerCase();
-      // A control word ends a run of code-page bytes (DeckCraft 88151762 / 1ab27665): `\'83\b B` is not one letter.
-      flush();
+      // A control word ends a run of code-page bytes (DeckCraft 88151762 / 1ab27665), except character styling that
+      // changes neither the text nor its encoding (DeckCraft e4e93a24): `\'93\b\i0\'fa` is still 日, `\'83\b B` is ィ.
+      if (!RTF_STYLE_WORDS.has(w)) flush();
       if (w === 'bin') { re.lastIndex += Math.max(0, Number(param ?? 0)); pending = 0; continue; }
       if (pending > 0 && w !== 'u') { pending--; continue; }
       if (w === 'u') {
