@@ -1,6 +1,6 @@
 // Table Design › Draw Borders (DeckCraft table.borders, table.drawLine, table.eraseLine) and Table
 // Layout › Cell Margins, on LightCast's table (src/engine TableData).
-import { editTable, type CellBorder, type CellBorders, type TableCell, type TableData } from '../engine';
+import { editTable, type CellBorder, type CellBorders, type TableAction, type TableCell, type TableData } from '../engine';
 
 export type BorderMode = 'all' | 'outside' | 'inside' | 'top' | 'bottom' | 'left' | 'right' | 'insideH' | 'insideV' | 'none' | 'diagDown' | 'diagUp';
 export interface CellRange { r: number; c: number; r1: number; c1: number }
@@ -124,6 +124,18 @@ export function widthAfterColumnEdit(before: TableData, after: TableData, w: num
   };
   const a = sum(before), b = sum(after);
   return a > 0 && b > 0 && Number.isFinite(b / a) ? Math.round(w * (b / a) * 100) / 100 : w;
+}
+
+/**
+ * A Table Layout › Rows & Columns / Merge button on the cells [r, c]–[r1, c1] of a table `w` px wide: the new
+ * table and frame width. A column inserted from the ribbon keeps the table's width — the new column is as wide
+ * as its neighbour and every column shrinks in proportion (DeckCraft 927ec4fc, `keepWidth`); a deleted column
+ * narrows the table by its width, the other columns staying.
+ */
+export function tableLayoutAction(t: TableData, a: TableAction, r: number, c: number, r1: number, c1: number, w: number): { table: TableData; w: number } | null {
+  const next = editTable(t, a, Math.min(r, r1), Math.min(c, c1), Math.max(r, r1), Math.max(c, c1), a === 'insertColLeft' || a === 'insertColRight');
+  if (!next) return null;
+  return { table: next, w: a === 'deleteCol' ? widthAfterColumnEdit(t, next, w) : w };
 }
 
 /**

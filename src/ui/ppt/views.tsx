@@ -11,7 +11,8 @@ import { sequence } from '../../domain/arrangement';
 import { slideJumpKey } from '../../domain/showScreen';
 import { resolveBackground } from '../../domain/autoBackground';
 import { findText } from '../../engine';
-import { findItems, parseFindKey, replaceMatches } from '../../domain/findReplace';
+import { findItems, parseFindKey, replaceMatches, type FindMatch } from '../../domain/findReplace';
+import { useFindMark } from './findHighlight';
 import { SlideCanvas } from '../SlideCanvas';
 import { clickTrigger, type LiveBuild } from '../../domain/animations';
 import { clickTriggerObjects } from '../../domain/mediaBookmarkTriggers';
@@ -35,7 +36,7 @@ import { ReadingLaser, ReadingLaserToggle } from './showTools';
 // text.replace — slide text, objects, table cells and notes).
 
 /** Home › Editing › Find / Replace, searched by the engine across the whole presentation. */
-export function FindReplaceDialog({ ed, replace: startReplace, onClose }: { ed: Ed; replace: boolean; onClose: () => void }) {
+export function FindReplaceDialog({ ed, replace: startReplace, onClose, onReveal }: { ed: Ed; replace: boolean; onClose: () => void; /** Bring the match's slide into view in the slide pane, even when it is already current (DeckCraft 00e1ed5e). */ onReveal?: () => void }) {
   const [q, setQ] = useState('');
   const [r, setR] = useState('');
   const [replace, setReplace] = useState(startReplace);
@@ -44,13 +45,21 @@ export function FindReplaceDialog({ ed, replace: startReplace, onClose }: { ed: 
   const [at, setAt] = useState(-1);
   const [msg, setMsg] = useState('');
   const p = ed.p;
-  const hits = useMemo(() => (p && q ? findText(findItems(p), q, { matchCase, wholeWord: whole }) : []), [p, q, matchCase, whole]);
+  const items = useMemo(() => (p ? findItems(p) : []), [p]);
+  const hits = useMemo(() => (p && q ? findText(items, q, { matchCase, wholeWord: whole }) : []), [p, items, q, matchCase, whole]);
+  // The match last found, marked on the slide while the query, the options and the presentation stay as they were
+  // and its slide is the one being edited (DeckCraft 1ccf0828).
+  const [mark, setMark] = useState<{ match: FindMatch; slides: Slide[] } | null>(null);
+  const marked = mark && p && mark.slides === p.slides && ed.slide?.id === parseFindKey(mark.match.key).slideId ? mark.match : null;
+  useFindMark(marked, items.find((x) => x.key === marked?.key)?.text ?? '');
   const go = (i: number) => {
-    if (!hits.length || !p) return setMsg(q ? '찾는 항목이 없습니다.' : '');
+    if (!hits.length || !p) { setMark(null); return setMsg(q ? '찾는 항목이 없습니다.' : ''); }
     const n = ((i % hits.length) + hits.length) % hits.length;
     setAt(n);
     const k = parseFindKey(hits[n].key);
     ed.cmd.setSlideId(k.slideId);
+    onReveal?.();
+    setMark({ match: hits[n], slides: p.slides });
     if (k.elementId) setTimeout(() => ed.setSel([k.elementId!]), 0);
     setMsg(`${n + 1} / ${hits.length}`);
   };
@@ -71,10 +80,10 @@ export function FindReplaceDialog({ ed, replace: startReplace, onClose }: { ed: 
   return (
     <div className="ppt-dialog" role="dialog" aria-label={replace ? '바꾸기' : '찾기'}>
       <div className="ppt-dialog-head"><b>{replace ? '바꾸기' : '찾기'}</b><button type="button" className="task-x" onClick={onClose}>✕</button></div>
-      <label>찾을 내용:<input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setAt(-1); setMsg(''); }} onKeyDown={(e) => { if (e.key === 'Enter') go(at + 1); if (e.key === 'Escape') onClose(); }} /></label>
+      <label>찾을 내용:<input autoFocus value={q} onChange={(e) => { setQ(e.target.value); setAt(-1); setMsg(''); setMark(null); }} onKeyDown={(e) => { if (e.key === 'Enter') go(at + 1); if (e.key === 'Escape') onClose(); }} /></label>
       {replace && <label>바꿀 내용:<input value={r} onChange={(e) => setR(e.target.value)} /></label>}
-      <label className="rb-check"><input type="checkbox" checked={matchCase} onChange={(e) => setMatchCase(e.target.checked)} /> 대/소문자 구분</label>
-      <label className="rb-check"><input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} /> 단어 단위로</label>
+      <label className="rb-check"><input type="checkbox" checked={matchCase} onChange={(e) => { setMatchCase(e.target.checked); setMark(null); }} /> 대/소문자 구분</label>
+      <label className="rb-check"><input type="checkbox" checked={whole} onChange={(e) => { setWhole(e.target.checked); setMark(null); }} /> 단어 단위로</label>
       <div className="ppt-dialog-buttons">
         <button type="button" className="primary" disabled={!q} onClick={() => go(at + 1)}>다음 찾기</button>
         {replace ? <><button type="button" disabled={!q || !ed.canEdit} onClick={one}>바꾸기</button><button type="button" disabled={!q || !ed.canEdit} onClick={all}>모두 바꾸기</button></>

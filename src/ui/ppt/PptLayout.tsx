@@ -28,7 +28,7 @@ import { AddToPlaylistMenu } from '../AddToPlaylist';
 import { isPdfSlide } from '../../domain/importedSlides';
 import { allSlidesHidden, toggleSlidesHidden } from '../../domain/slideEditing';
 import { animationBadges } from '../../domain/animations';
-import { canGroup, canUngroup, deleteSelection, groupSelection, orderSelection, pasteStyle, ungroupSelection } from '../../domain/editOps';
+import { canGroup, canUngroup, deleteSelection, groupSelection, orderSelection, pasteStyle, routeConnectors, ungroupSelection } from '../../domain/editOps';
 import { selectedEls, type Ed, type TableRange, type TaskPane, type DialogKind } from './editor';
 import { AiSlidePane } from './AiSlidePane';
 import { JUMP_TYPED_MS, slideJumpKey } from '../../domain/showScreen';
@@ -135,6 +135,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   const [objMenu, setObjMenu] = useState<DOMRect | null>(null);
   const [addMenu, setAddMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [findTick, setFindTick] = useState(0);
+  /** Find asks the slide pane to show the match's slide again (DeckCraft 00e1ed5e). */
+  const [paneReveal, setPaneReveal] = useState(0);
   const [stageW, setStageW] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
 
@@ -246,7 +248,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
     updateSlide: (patch) => { if (!canEdit && !('notes' in patch && Object.keys(patch).length === 1)) { if (p?.protected) cmd.notify(PROTECTED_MESSAGE); return; } updateSlide(patch); },
     updatePres: (patch) => { if (!p) return; if (p.protected) return cmd.notify(PROTECTED_MESSAGE); dispatch({ type: 'presentation/update', id: p.id, patch }); },
     pasteSlides: async (opts) => { if (!canPasteSlides()) return true; return (await pasteDeck(null, opts)) !== 'none'; },
-    setElements: (fn) => { if (!canEdit || !slide) return; const next = fn(slide.elements ?? []); updateSlide({ elements: next.length ? next : undefined }); },
+    setElements: (fn) => { if (!canEdit || !slide) return; const next = routeConnectors(fn(slide.elements ?? [])); updateSlide({ elements: next.length ? next : undefined }); },
     addElement: (el: SlideElement) => { if (!canEdit || !slide) return; updateSlide({ elements: [...(slide.elements ?? []), el] }); setSel([el.id]); },
     tool, setTool, view, setView, pane, setPane, zoom, setZoom, notesOpen, setNotesOpen,
     makeSection: () => makeSection(picked().map((r) => r.slide.id)),
@@ -590,7 +592,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
           ) : cmd.view === 'outline' ? (
             <OutlineView ed={ed} />
           ) : (
-            <SlidePane state={state} dispatch={dispatch} rows={rows} p={p} item={item} selected={selected} pick={pick} multi={multi} onClickSlide={onClickSlide} notify={cmd.notify}
+            <SlidePane state={state} dispatch={dispatch} rows={rows} p={p} item={item} selected={selected} pick={pick} multi={multi} onClickSlide={onClickSlide} notify={cmd.notify} reveal={paneReveal}
               playlistId={source && 'playlist' in source ? source.playlist.id : null}
               heading={source && 'playlist' in source ? source.playlist.name : p?.title ?? ''}
               onMenu={(x, y, id, seq) => setMenu({ x, y, id, seq })}
@@ -717,7 +719,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
       )}
       {addMenu && <AddToPlaylistMenu state={state} dispatch={dispatch} presentationId={addMenu.id} x={addMenu.x} y={addMenu.y} notify={cmd.notify} onClose={() => setAddMenu(null)} />}
       {dialog && <Dialogs ed={ed} kind={dialog} onClose={() => setDialog(null)} />}
-      {find && <FindReplaceDialog ed={ed} replace={find === 'replace'} onClose={() => setFind(null)} />}
+      {find && <FindReplaceDialog ed={ed} replace={find === 'replace'} onClose={() => setFind(null)} onReveal={() => setPaneReveal((n) => n + 1)} />}
       {reading && <ReadingView ed={ed} ids={reading.ids} rehearse={reading.rehearse} onClose={() => setReading(false)} />}
       {backstage && <Backstage ed={ed} initial={backstage} onClose={() => setBackstage(false)} />}
     </div>
