@@ -5,7 +5,10 @@ import type { Slide, SlideElement } from '../domain/types';
 import { CANVAS_H, CANVAS_W } from '../domain/canvas';
 import { buildStates, byParagraph, type LiveBuild } from '../domain/animations';
 import { transitionFrame, type AnimState, type TransitionLayer } from '../engine';
-import { transitionClock } from '../domain/transitionClock';
+import { transitionClock, type TransitionClock } from '../domain/transitionClock';
+
+/** Who wants to know about a slide show's transition clock: when it starts, when its drawn clock binds, when it stops. */
+export interface TransitionWatch { start?(clock: TransitionClock): void; bound?(clock: TransitionClock): void; stop?(clock: TransitionClock): void }
 
 type Pt = [number, number];
 
@@ -56,34 +59,47 @@ export function layerStyle(l: TransitionLayer): { outer: CSSProperties; inner: C
  * window (no animation frames) ends it counted from the key press, so the show never stalls (DeckCraft
  * 5c179822, 877e6db6; see transitionClock). `restart` changes start it again.
  */
-export function useTransitionProgress(duration: number, onDone: () => void, restart: string = ''): number {
+export function useTransitionProgress(duration: number, onDone: () => void, restart: string = '', watch?: TransitionWatch): number {
   const [t, setT] = useState(0);
   const done = useRef(onDone); done.current = onDone;
+  const watching = useRef(watch); watching.current = watch;
   useEffect(() => {
     const clock = transitionClock(performance.now(), duration);
+    watching.current?.start?.(clock);
     let raf = 0, finished = false;
     const finish = () => {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(raf);
       setT(1);
+      watching.current?.stop?.(clock);
       done.current();
     };
     const tick = () => {
       if (finished) return;
+      const unbound = clock.bound === null;
       const p = clock.progress(performance.now());
+      if (unbound && clock.bound !== null) watching.current?.bound?.(clock);
       setT(p);
       if (p < 1) raf = requestAnimationFrame(tick);
       else finish();
     };
     const hidden = () => typeof document !== 'undefined' && document.hidden;
-    // A hidden window runs no animation frames: expire from the key press instead.
-    const check = () => { if (hidden() && clock.expired(performance.now())) finish(); };
-    const timer = setTimeout(check, clock.duration);
+    // A hidden window runs no animation frames: expire from the drawn clock once it runs, else the key press
+    // (DeckCraft 440c084d), checking again when that time comes.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      if (finished || !hidden()) return;
+      const now = performance.now();
+      if (clock.expired(now)) finish();
+      else { clearTimeout(timer); timer = setTimeout(check, Math.max(1, (clock.bound ?? clock.start) + clock.duration - now)); }
+    };
+    timer = setTimeout(check, clock.duration);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', check);
     raf = requestAnimationFrame(tick);
     return () => {
       finished = true;
+      watching.current?.stop?.(clock);
       cancelAnimationFrame(raf);
       clearTimeout(timer);
       if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', check);
@@ -93,8 +109,8 @@ export function useTransitionProgress(duration: number, onDone: () => void, rest
 }
 
 /** Plays one engine transition from `oldBody` to `newBody`, then calls `onDone`. */
-export function FxTransition({ kind, option, duration, oldBody, newBody, onDone }: { kind: string; option: string; duration: number; oldBody: ReactNode; newBody: ReactNode; onDone: () => void }) {
-  const t = useTransitionProgress(duration, onDone, `${kind}|${option}`);
+export function FxTransition({ kind, option, duration, oldBody, newBody, onDone, watch }: { kind: string; option: string; duration: number; oldBody: ReactNode; newBody: ReactNode; onDone: () => void; watch?: TransitionWatch }) {
+  const t = useTransitionProgress(duration, onDone, `${kind}|${option}`, watch);
   const layers = transitionFrame(kind, option, t) ?? [
     // Engine unavailable: a plain cross-fade.
     { source: 'Old', src: [0, 0, 1, 1], quad: [[0, 0], [1, 0], [1, 1], [0, 1]], uv: [[0, 0], [1, 0], [1, 1], [0, 1]], alpha: 1 - t, fade: [1, 1, 1, 1] } as TransitionLayer,
@@ -133,8 +149,11 @@ function applyState(node: HTMLElement, el: SlideElement, s: AnimState | undefine
   node.querySelectorAll<HTMLElement>(TEXT_LINES).forEach((line) => { line.style.filter = text > fill ? `grayscale(${text})` : ''; });
 }
 
-/** The lines of an object's text: a text box's (`data-text-element`) and a shape's (`data-shape-text`). */
-const TEXT_LINES = '[data-text-element] > *, [data-shape-text] > *';
+/**
+ * The lines of an object's text: a text box's (`data-text-element`) and a shape's (`data-shape-text`), and a
+ * WordArt box's warped text as a whole (`data-warp-text`, with its shadow and picture bullets: DeckCraft 985e76a6).
+ */
+export const TEXT_LINES = '[data-text-element] > *, [data-shape-text] > *, [data-warp-text]';
 
 /** How far Desaturate has grayed an object itself and its text (0–1 each). */
 export function grayOf(s: AnimState | undefined): { fill: number; text: number } {

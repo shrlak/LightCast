@@ -14,6 +14,16 @@ export function bulletPictureOf(f: { list?: ListStyle; bulletPicture?: string })
   return f.list === 'picture' && /^data:image\/(png|jpeg|gif|webp|svg\+xml);base64,/i.test(f.bulletPicture ?? '') ? f.bulletPicture : undefined;
 }
 
+/**
+ * The picture in front of line (paragraph) `i` of a box: the box's 그림 글머리 기호 where that line's own list
+ * style is the picture one (a paragraph with a bullet or numbering of its own keeps that marker).
+ */
+export function linePictureOf(f: { list?: ListStyle; bulletPicture?: string; paragraphs?: { list?: ListStyle | 'none' }[] }, i: number): string | undefined {
+  const own = f.paragraphs?.[i]?.list;
+  if (own === 'none') return undefined;
+  return bulletPictureOf({ list: own ?? f.list, bulletPicture: f.bulletPicture });
+}
+
 /** The size a picture of `w` × `h` is drawn at as a bullet: its longest side `max`, never enlarged. */
 export function bulletPictureSize(w: number, h: number, max = BULLET_PICTURE_PX): { w: number; h: number } {
   if (!(w > 0) || !(h > 0)) return { w: max, h: max };
