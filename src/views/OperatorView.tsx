@@ -66,6 +66,9 @@ import { UpdateBanner } from '../ui/UpdateBanner';
 import { useCloudSync } from '../ui/useCloudSync';
 import { useWindowSync } from '../ui/useWindowSync';
 import { deleteMedia, forgetMediaUrl } from '../domain/media';
+import { showAudioVoice } from '../domain/mediaPlayback';
+import { autoAdvanceHeld } from '../domain/showAdvance';
+import { drawnTransition } from '../domain/transitionClock';
 import { finishedServices } from '../domain/sunday/cleanup';
 import { useServiceUploads } from '../ui/ppt/useServiceUploads';
 import { AccountModal } from '../ui/AccountModal';
@@ -180,6 +183,8 @@ export function OperatorView() {
     const blocked = blockedProtectedAction(latestLib.current, a);
     if (blocked) { notifyRef.current(`${blocked}: ${PROTECTED_MESSAGE}`); return; }
     if ((a.type === 'live/go' || a.type === 'live/next') && a.now == null) a = { ...a, now: Date.now() };
+    // A Next from this window while it still draws the slide's transition finishes it (DeckCraft bc1b2ce9).
+    if (a.type === 'live/next' && !a.auto && a.drawn == null && drawnTransition.playing(showStateRef.current.live.slide?.id, performance.now())) a = { ...a, drawn: true };
     const macroId = a.type === 'macro/run' ? a.id : a.type === 'schedule/ran' ? schedulesRef.current.find((x) => x.id === a.id)?.macroId : undefined;
     const macro = macroId ? macrosRef.current.find((m) => m.id === macroId) : undefined;
     macro?.steps.forEach(runExternal);
@@ -427,10 +432,21 @@ export function OperatorView() {
   const liveSlide = state.live.slide;
   // Set Up Slide Show › Advance slides manually: timings are kept but not used.
   const manual = !!state.library.presentations.find((p) => p.id === state.cursor?.presentationId)?.showSetup?.manual;
+  // Once the time is up, leaving the slide waits for its own audio still playing and goes on as it ends,
+  // without starting the timer again (domain/showAdvance, DeckCraft 7ee4e93a / ae78b4b4).
   useEffect(() => {
     if (!liveSlide?.autoAdvance || manual) return;
-    const t = setTimeout(() => dispatch({ type: 'live/next', auto: true }), liveSlide.autoAdvance * 1000);
-    return () => clearTimeout(t);
+    let unsubscribe = () => {};
+    const go = () => {
+      if (autoAdvanceHeld(showStateRef.current, showAudioVoice.current, Date.now())) return false;
+      dispatch({ type: 'live/next', auto: true });
+      return true;
+    };
+    const t = setTimeout(() => {
+      if (go()) return;
+      unsubscribe = showAudioVoice.subscribe(() => { if (go()) unsubscribe(); });
+    }, liveSlide.autoAdvance * 1000);
+    return () => { clearTimeout(t); unsubscribe(); };
   }, [liveSlide, dispatch, manual]);
 
   // Announcements layer loops on its own: each slide's auto-advance, or 8 seconds.

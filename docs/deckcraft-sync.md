@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=720c81d951b5e74f4c3d547334a27fc89d952405
+DECKCRAFT_SYNCED=e330d6e5ea50682738c77ebe64a5b6489a8e28f6
 ```
 
-(DeckCraft `origin/main` on 2026-12-12, `720c81d9`.)
+(DeckCraft `origin/main` on 2026-12-15, `e330d6e5`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -636,3 +636,71 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `bc784335`, `6a5abac8`; LightCast builds its own universal `.dmg` in `.github/workflows/release.yml`); docs / README
     links (`49d3f8f6`, `720c81d9`); font test scratch-dir isolation (`51c983a3`, DeckCraft's own test harness).
     No Rust changed, so the wasm was not rebuilt. Tests: `tests/deckcraftSync16.test.ts`, `tests/deckcraftSync10Io.test.ts`.
+- `720c81d..e330d6e` (72 non-merge commits, 2026-11-25 to 2026-12-15), v1.4.9:
+  - Connectors: default sites that would run through either shape are avoided, judged on each filled outline path under
+    its own fill rule, grazing an edge not counting, boundary distance measured on the curve (`b774a93d`, `80065e2f`,
+    `80ec074a`, `0a96d35d`): new engine call `shape.siteCrossings` (`site_crossings` / `crosses_paths` in
+    `freecast-engine/src/merge.rs`), `shapeSiteCrossings` in `src/engine/index.ts`, and `connectorSites(…, crosses)` in
+    `domain/editOps.ts` picks the best-aligned pair that crosses nothing (the facing pair when every pair crosses);
+    `routeConnectors` asks only when it must choose sites again. A glued `bentConnector3` between rectangle sites that
+    face up and down is turned 90° (`c9b5c52a`, `rectSiteVertical` / `verticalElbow`), a rotation-only change reroutes
+    (`4b837467`), an out-of-range middle-leg adjustment keeps it vertical (`e10ce83f`, `daebfb9f`). Already present: an
+    elbow whose target is deleted stays where it was, only that end's glue is dropped (`31247cc6`). Edits made through the
+    ribbon / panes (`ed.setElements` in `PptLayout.tsx`) and on a slide that is not shown (`editAtTarget` in
+    `dialogTarget.ts`) now reroute glued connectors too (`e330d6e5`). Copying (`cloneElements`: duplicate, Ctrl-drag,
+    paste) re-glues a copied connector to the copies of its shapes, or unglues it, instead of leaving it on the originals.
+  - Morph (`9166e618`, `59a93195`, `f820ab88`): `morphPairs` pairs lines and connectors after the other objects, by their
+    ends' counterpart objects and glue sites (exact first, then DeckCraft's fallback queues); objects left over with the
+    same kind and name count as counterparts for connectors. The fading texts keep their own bullets (`76b7fe2b`, `textOf`).
+  - Merge Shapes (`ea6ddf70`, `f03c1bc0`, `aa43f55b`, `268c989c`): `area_of` in `merge.rs` reads even-odd paths (donut,
+    frame) as outer edge plus hole, so every operation keeps the hole empty; Fragment separates the connected parts of an
+    uncut operand, skips operands with no area as cutters, and gives each connected part its own shape
+    (`overlay_components`). Custom paths stay nonzero, as `EngineElements` draws them. LightCast closes an open freeform in
+    a merge, so it still cuts. Not applicable: `7bde0323` (DeckCraft's freeform crossing test, covered above), `2c424d81`
+    (DeckCraft's point cap test; LightCast's freeform tool has no cap).
+  - Picture bullets: drawn in WordArt (`e22a615b`: `WarpText` in `SlideCanvas.tsx` now draws list markers, a picture as
+    an SVG `<image>` slot, `warpLines` / `warpChars` / `alongPath` in `textWarp.ts`; `linePictureOf` in `pictureBullet.ts`
+    draws the picture only on picture-styled paragraphs). Already present (tests): embedded `buBlip` pictures
+    (`1bc794c0`), builds carrying them (`a36e9b2f`; LightCast's editor shows no markers, so there is no empty-marker
+    preview). Not applicable: table-cell overflow (`f733b987`, table cells have no lists) and draw bounds (`119f6b3c`,
+    DOM text).
+  - Desaturate grays WordArt text, its shadow and picture bullets (`985e76a6`: `data-warp-text`, `TEXT_LINES` in
+    `ShowEffects.tsx`); boxes were already grayed by CSS `grayscale()`. Not applicable: Thai distributed clusters
+    (`3b2dd78d`): 균등 분할 is CSS justify with `text-align-last`, which never splits a grapheme cluster, and Hangul
+    syllables are single code points; Paragraph dialog units (`b3390a52`): 단락 shows pt only, there is no cm / inch setting.
+  - Slide show: after a 다음 시간 후 timing, leaving the slide waits for the slide's own finite, non-looping audio
+    (`7ee4e93a`: `autoAdvanceHeld` in new `domain/showAdvance.ts`, `showAudioVoice` / `slideAudioPlaying` in
+    `mediaPlayback.ts`, fed by `AudioPlayer`); the wait wakes only on a real audio change (`ae78b4b4`; its hidden media
+    cues were already present: audio plays in the console's always-mounted player). A first entrance deferred to the
+    transition starts when this window's drawn transition ends (`0a292613`, `drawnBuild`, `TransitionWatch`); a played
+    0 s transition holds at least 1 ms (`68be8aa2`, `transitionHold`); `TransitionClock.expired` counts from the bound drawn
+    clock in a hidden window too (`440c084d`); Next finishes a transition the window still draws (`bc1b2ce9`:
+    `TransitionClock.playing` / `bind`, `drawnTransition`, `live/next` `drawn`). Already present: the deferred entrance
+    starts at a cut (`9a978032`, test).
+  - Find: the current match is marked on the slide canvas (`1ccf0828`: CSS Custom Highlight `lc-find`,
+    `ui/ppt/findHighlight.ts`, text boxes, shapes and the slide's title / text / subtext, not table cells or notes), and
+    every match scrolls the slide pane to its slide (`00e1ed5e`). Not applicable: folded sections (`c8b48d1d`,
+    `fe361dce`; LightCast's pane sections do not fold).
+  - Tables: 왼쪽에 삽입 / 오른쪽에 삽입 keep the table width (`927ec4fc`, `tableLayoutAction` in `tableBorders.ts`).
+    Selection: Shift-pressing a selected object moves the whole selection and deselects it only on a click (`24074e41`,
+    `modifierPress` in `canvasGestures.ts`).
+  - Chart data: already present (`cbd9651a`: the sheet writes every keystroke, no OK); not applicable (`86fb94a1`,
+    `ef5d0c5d`: no OK / Reset dialog, no automated replacements).
+  - PPTX media: embedded FLAC is exported as PCM WAV (`fb0f0ab0`, `5d83e66e`, `fd2f5e6b`: pure-TS decoder
+    `domain/flac.ts`, `exportAudioBytes` in `pptxExport.ts`, one 64 MiB budget per export, empty or malformed FLAC refused).
+    Audio-only WebM next to video was already right (`b3a448ac`), and the test found PptxGenJS's made-up content types
+    (`audio/weba`, `audio/m4a`, `audio/mka`), now replaced (`mediaContentTypes` in `pptxMedia.ts`). Already present: VML
+    decoded before its preview markers are stripped (`d3372e1d`, six encodings tested); one-slide picture export names
+    (`7376fc3a`, `feb71195`). Not applicable: transition sounds (`333b8420`, the PPTX export writes no transitions).
+  - Deleted-slide cleanup shared between delete and accept (`172ae8fd`): `deletedSlidesPatch` in `slideEditing.ts`, used by
+    `deleteSlides`, Compare's accept / accept all (which pruned only custom shows), section delete and Inspect Document.
+  - Not applicable: `7c0c0c7a` (every open imports a new library copy), `abe92d35` / `b4662d5b` (no save dialog or source
+    folder), ID-targeted automation and `insert.smartArt` ids (`337238a5`, `0a6d0d23`, `9e0297eb`, `89e4dbca`, `8d3a84e7`;
+    no automation command API).
+  - Skipped: About community flag (`28a0f844`, `9ac78d27`, `e0588f2d`), FreeBSD / Debian packaging (`d702395b`,
+    `52152eb7`), Ribbon harness query (`db1dc3dd`), test / lint / docs only (`81b887ac`, `82b80793`, `0eaee435`,
+    `0fc516e8`, `022c23bb`).
+  - Left: a connector glued at only one end still does not follow its shape (an existing test expects that); the Find
+    mark does not cover table cells or notes. Rust changed, so the wasm was rebuilt. Tests:
+    `tests/deckcraftSync17{Connectors,Text,Show,Editor,Files}.test.ts`, engine tests in `freecast-engine/src/tests.rs`
+    and `merge.rs`.

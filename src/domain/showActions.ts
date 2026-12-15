@@ -8,7 +8,7 @@ import { activeShowVideos, hiddenInShow } from './mediaPlayback';
 
 /** What an action's object is, so the console (which only receives the action) can play its own audio. */
 export interface ShowTarget { id: string; kind: string; mediaId?: string }
-export type ShowAction = (ElementAction & { target?: ShowTarget }) | { kind: 'zoom'; slideId: string }
+export type ShowAction = (ElementAction & { target?: ShowTarget; drawn?: boolean }) | { kind: 'zoom'; slideId: string }
   /** 모든 슬라이드 보기: show this slide of the playlist (any item's, not only the live presentation's). */
   | { kind: 'page'; presentationId: string; seq: number; playlistIndex: number | null };
 
@@ -65,7 +65,8 @@ export function noteVisit(list: number[], seq: number | null | undefined, max = 
  * clicked). `history` is the pages visited so far (see [showHistory]).
  */
 export function liveActionFor(s: Pick<AppState, 'cursor' | 'library'>, a: ShowAction, history: number[] = showHistory.list): Action | null {
-  if (a.kind === 'next') return { type: 'live/next', now: Date.now() };
+  // `drawn`: the window it came from still draws the slide's transition (domain/showTransition).
+  if (a.kind === 'next') return { type: 'live/next', now: Date.now(), ...(a.drawn ? { drawn: true } : {}) };
   if (a.kind === 'prev') return { type: 'live/prev' };
   if (a.kind === 'page') return findPres(s.library, a.presentationId) ? { type: 'live/go', presentationId: a.presentationId, seq: a.seq, playlistIndex: a.playlistIndex ?? undefined, now: Date.now() } : null;
   // playMedia: an audio object plays through the console's audio player; a video plays in the window it is shown in.

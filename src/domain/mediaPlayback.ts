@@ -88,3 +88,47 @@ export function slideAsEntered<S extends Pick<Slide, 'elements'>>(slide: S): S {
   const hidden = hiddenOnEntry(slide);
   return hidden.length ? { ...slide, elements: (slide.elements ?? []).filter((e) => !hidden.includes(e.id)) } : slide;
 }
+
+/** What the console's audio player is doing with the sound it was last told to play (`AppState.audio`, by its nonce). */
+export interface AudioVoice {
+  /** `AppState.audio.nonce` of the sound this is about. */
+  nonce: number;
+  /** Playing now (not paused, not ended). */
+  playing: boolean;
+  /** The clip's length in seconds (NaN or Infinity while unknown or streaming). */
+  duration: number;
+  /** The clip failed to load or play. */
+  error?: boolean;
+}
+
+/**
+ * The console's audio voice, kept by the always-mounted player (`AudioPlayer`) and read by the slide show's
+ * automatic advance in the same window (DeckCraft `MediaHost::playing_slide_audio`, 7ee4e93a).
+ */
+export const showAudioVoice = {
+  current: { nonce: -1, playing: false, duration: 0 } as AudioVoice,
+  listeners: new Set<() => void>(),
+  set(v: AudioVoice) {
+    const c = this.current;
+    if (c.nonce === v.nonce && c.playing === v.playing && c.duration === v.duration && !!c.error === !!v.error) return;
+    this.current = v;
+    for (const f of [...this.listeners]) f();
+  },
+  subscribe(f: () => void): () => void {
+    this.listeners.add(f);
+    return () => { this.listeners.delete(f); };
+  },
+};
+
+/** The sound the console plays (`AppState.audio`). */
+export interface ShowSound { mediaId: string | null; nonce: number; playback?: MediaPlayback; slideId?: string; loop?: boolean }
+
+/**
+ * Whether slide `slideId`'s own audio is still playing to an end it will reach (DeckCraft 7ee4e93a): an audio
+ * object of that slide (not a transition sound, not one that plays across slides or loops), playing, with no
+ * error and a known, finite length. Such audio holds the slide's 다음 시간 후 departure until it ends.
+ */
+export function slideAudioPlaying(sound: ShowSound, slideId: string | null | undefined, voice: AudioVoice): boolean {
+  return !!sound.mediaId && !!slideId && sound.slideId === slideId && !sound.loop && !sound.playback?.loop && !sound.playback?.acrossSlides &&
+    voice.nonce === sound.nonce && voice.playing && !voice.error && Number.isFinite(voice.duration) && voice.duration > 0;
+}

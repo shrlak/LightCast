@@ -157,16 +157,18 @@ describe('the slide transition clock (5c179822, 877e6db6)', () => {
     const c = transitionClock(10_000, 500);
     expect(c.expired(10_499)).toBe(false);
     expect(c.expired(10_500)).toBe(true);
-    // Drawing frames does not move the key press.
+    // Drawing frames does not move the key press; a window hidden once the drawn clock runs keeps that
+    // clock (DeckCraft 440c084d, tests/deckcraftSync17Show.test.ts).
     c.progress(10_100); c.progress(11_000);
     expect(c.start).toBe(10_000);
-    expect(c.expired(10_600)).toBe(true);
+    expect(c.expired(10_600)).toBe(false);
+    expect(c.expired(11_500)).toBe(true);
   });
   it('a zero or broken duration still ends', () => {
     const c = transitionClock(0, Number.NaN);
     c.progress(0);
     c.progress(5);
     expect(c.progress(6)).toBe(1);
-    expect(c.expired(1)).toBe(true);
+    expect(c.expired(6)).toBe(true);
   });
 });

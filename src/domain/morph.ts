@@ -57,17 +57,50 @@ export function sameMorphObject(a: SlideElement, b: SlideElement): boolean {
 }
 
 type Key = (e: SlideElement) => string | null;
+const forced: Key = (e) => (e.name?.startsWith('!!') ? `n:${e.name}` : null);
 const passes: [Key, boolean][] = [
-  [(e) => (e.name?.startsWith('!!') ? `n:${e.name}` : null), false],
   [(e) => (e.name ? `n:${e.name}` : null), true],
   [(e) => (e.text?.trim() ? `t:${e.kind}:${e.text}` : null), false],
   [(e) => (!e.text?.trim() && e.shape ? `g:${e.kind}:${e.shape}` : null), true],
 ];
 
+/** A line or connector: Morph pairs these after the objects they join (DeckCraft 9166e618). */
+const isConnector = (e: SlideElement) => !!e.connect || (e.kind === 'shape' && /^(line|straightConnector1|bentConnector\d|curvedConnector\d)$/.test(e.shape ?? ''));
+
+/**
+ * How a connector is filed for pairing: `any` is the plain rule (objects, and every candidate
+ * connector); `unsupported`, a connector glued to nothing or to something not on the slide;
+ * `unpaired`, one glued to an object that has no counterpart; `e:…`, its ends in order, each as the
+ * old slide's id of the object it is glued to and the glue site.
+ */
+type Attachment = 'any' | 'unsupported' | 'unpaired' | `e:${string}`;
+/** Each object (not connector) of a slide → the old slide's id of the object it corresponds to, if any. */
+type Targets = Map<string, string | null>;
+function attachmentOf(e: SlideElement, targets: Targets): Attachment {
+  const ends = [e.connect?.from, e.connect?.to];
+  if (!ends[0] && !ends[1]) return 'unsupported';
+  if (ends.some((x) => x && !targets.has(x.id))) return 'unsupported';
+  const out: string[] = [];
+  for (const x of ends) {
+    if (!x) { out.push('-'); continue; }
+    const partner = targets.get(x.id);
+    if (!partner) return 'unpaired';
+    out.push(`${partner}#${x.site}`);
+  }
+  return `e:${JSON.stringify(out)}`;
+}
+
 /** Pairs of (old object id, new object id); each object is used once. Each pass indexes the
  * unused new objects by key — a strict pass by key and content signature — so a lookup never scans
  * candidates that are other objects, and an incompatible same-named candidate is passed over for
- * the next compatible one. Matching stays linear in the two object lists (DeckCraft #2467). */
+ * the next compatible one. Matching stays linear in the two object lists (DeckCraft #2467).
+ *
+ * Lines and connectors are paired last (DeckCraft 9166e618 · f820ab88 · 59a93195): a connector glued
+ * to objects pairs with one glued, in the same order and at the same sites, to their counterparts, and
+ * before any fallback. An object left without a partner (its text or outline edited) still counts as
+ * the counterpart of a same-kind, same-named one left over on the other slide, for its connectors only.
+ * A connector glued to an object without a counterpart pairs only with one glued to nothing known; a
+ * connector glued to nothing known pairs as any object does. A forced `!!name` pairs anything first. */
 export function morphPairs(a: SlideElement[], b: SlideElement[]): [string, string][] {
   const pairs: [string, string][] = [];
   const usedA = new Set<number>(), usedB = new Set<number>();
@@ -77,22 +110,28 @@ export function morphPairs(a: SlideElement[], b: SlideElement[]): [string, strin
     if (!s) cache.set(i, (s = signatures(e)));
     return s;
   };
-  for (const [key, strict] of passes) {
+  /** `scope(e, old)`: the attachment `e` is filed under, or null when this pass leaves it out. */
+  const runPass = (key: Key, strict: boolean, scope: (e: SlideElement, old: boolean) => Attachment | null) => {
     // Queues of unused new objects (by index, in slide order); used ones are dropped lazily from
     // the front, so a candidate filed under several signatures is retired from all of them.
     const index = new Map<string, number[]>();
     const heads = new Map<string, number>();
+    const file = (id: string, j: number) => {
+      const q = index.get(id);
+      if (q) q.push(j);
+      else index.set(id, [j]);
+    };
     b.forEach((e, j) => {
       if (usedB.has(j)) return;
-      const k = key(e);
-      if (!k) return;
+      const at = scope(e, false);
+      const k = at && key(e);
+      if (!at || !k) return;
       for (const s of strict ? sigs(sigsB, j, e) : ['']) {
-        const q = index.get(`${k}\u0000${s}`);
-        if (q) q.push(j);
-        else index.set(`${k}\u0000${s}`, [j]);
+        if (at === 'unsupported' || at.startsWith('e:')) file(`${k}\u0000${at}\u0000${s}`, j);
+        file(`${k}\u0000any\u0000${s}`, j);
       }
     });
-    if (!index.size) continue;
+    if (!index.size) return;
     const front = (id: string) => {
       const q = index.get(id);
       if (!q) return undefined;
@@ -101,20 +140,51 @@ export function morphPairs(a: SlideElement[], b: SlideElement[]): [string, strin
       heads.set(id, h);
       return q[h];
     };
-    a.forEach((e, i) => {
-      if (usedA.has(i)) return;
-      const k = key(e);
-      if (!k) return;
+    const take = (k: string, at: Attachment, i: number, e: SlideElement) => {
       let j: number | undefined;
       for (const s of strict ? sigs(sigsA, i, e) : ['']) {
-        const c = front(`${k}\u0000${s}`);
+        const c = front(`${k}\u0000${at}\u0000${s}`);
         if (c !== undefined && (j === undefined || c < j)) j = c;
       }
-      if (j === undefined) return;
-      usedA.add(i);
-      usedB.add(j);
-      pairs.push([e.id, b[j].id]);
-    });
+      return j;
+    };
+    // Connectors whose ends have counterparts go first and take only an exact match, so one with an
+    // unresolved end cannot take the candidate they wait for (59a93195).
+    for (const exactOnly of [true, false]) {
+      a.forEach((e, i) => {
+        if (usedA.has(i)) return;
+        const at = scope(e, true);
+        if (!at || (exactOnly && !at.startsWith('e:'))) return;
+        const k = key(e);
+        if (!k) return;
+        const j = at === 'any' || at === 'unsupported' ? take(k, 'any', i, e)
+          : at === 'unpaired' ? take(k, 'unsupported', i, e)
+          : take(k, at, i, e) ?? (exactOnly ? undefined : take(k, 'unsupported', i, e));
+        if (j === undefined) return;
+        usedA.add(i);
+        usedB.add(j);
+        pairs.push([e.id, b[j].id]);
+      });
+    }
+  };
+  runPass(forced, false, () => 'any');
+  for (const [key, strict] of passes) runPass(key, strict, (e) => (isConnector(e) ? null : 'any'));
+  if (a.some(isConnector) && b.some(isConnector)) {
+    const ta: Targets = new Map(a.filter((e) => !isConnector(e)).map((e) => [e.id, null]));
+    const tb: Targets = new Map(b.filter((e) => !isConnector(e)).map((e) => [e.id, null]));
+    for (const [x, y] of pairs) if (ta.has(x) && tb.has(y)) { ta.set(x, x); tb.set(y, x); }
+    // Objects left over on both slides with the same kind and name correspond as connector ends (f820ab88).
+    const left = new Map<string, string[]>();
+    for (const e of a) if (!isConnector(e) && e.name && ta.get(e.id) === null) {
+      const k = `${e.kind}\u0000${e.name}`;
+      left.set(k, [...(left.get(k) ?? []), e.id]);
+    }
+    for (const e of b) {
+      if (isConnector(e) || !e.name || tb.get(e.id) !== null) continue;
+      const from = left.get(`${e.kind}\u0000${e.name}`)?.shift();
+      if (from !== undefined) { ta.set(from, from); tb.set(e.id, from); }
+    }
+    for (const [key, strict] of passes) runPass(key, strict, (e, old) => (isConnector(e) ? attachmentOf(e, old ? ta : tb) : null));
   }
   return pairs;
 }
@@ -147,6 +217,9 @@ export function morphElement(a: SlideElement, b: SlideElement, t: number): Slide
   };
 }
 
+/** The text of an object with its own list markers, for the fading halves of a text morph. */
+const textOf = (e: SlideElement): Partial<SlideElement> => ({ text: e.text, runs: e.runs, paragraphs: e.paragraphs, list: e.list, bulletPicture: e.bulletPicture, bulletStyle: e.bulletStyle });
+
 export interface MorphFrame {
   /** Paired objects with the same content, drawn once between their two looks. */
   moving: SlideElement[];
@@ -169,8 +242,10 @@ export function morphFrame(a: SlideElement[], b: SlideElement[], progress: numbe
     const m = morphElement(ea, eb, t);
     if ((ea.text ?? '') === (eb.text ?? '')) f.moving.push(m);
     else {
-      f.fadingOut.push({ ...m, id: `${ia}~old`, text: ea.text, runs: ea.runs, paragraphs: ea.paragraphs, opacity: (m.opacity ?? 1) * (1 - t) });
-      f.fadingIn.push({ ...m, text: eb.text, runs: eb.runs, paragraphs: eb.paragraphs, opacity: (m.opacity ?? 1) * t });
+      // Each text keeps its own list markers, picture bullets too (DeckCraft 76b7fe2b): the moving look
+      // switches at the half way, the old text's bullets must not turn into the new one's.
+      f.fadingOut.push({ ...m, id: `${ia}~old`, ...textOf(ea), opacity: (m.opacity ?? 1) * (1 - t) });
+      f.fadingIn.push({ ...m, ...textOf(eb), opacity: (m.opacity ?? 1) * t });
     }
   }
   const pa = new Set(pairs.map((p) => p[0])), pb = new Set(pairs.map((p) => p[1]));

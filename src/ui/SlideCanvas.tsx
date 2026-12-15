@@ -1,6 +1,6 @@
 import { isFrontSlide } from '../domain/frontLayout';
 import { OLE_NOTE } from '../domain/io/oleObjects';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, type SyntheticEvent } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject, type SyntheticEvent, type AnimationEvent as ReactAnimationEvent } from 'react';
 import type { Background, ListStyle, Prop, Screen, Slide, SlideElement, TextDirection, TextRun, Theme, Timer, Transition } from '../domain/types';
 import { lineRuns, slideLineRuns } from '../domain/richText';
 import { drawnFamily } from '../domain/fonts';
@@ -9,8 +9,8 @@ import { morphFrame, morphPairs, smooth } from '../domain/morph';
 import { DEFAULT_TAB, decimalAt, firstLineTabs, layoutTabLine, splitRunsAtTabs, wrappedLineStart } from '../domain/tabStops';
 import { FRAME_PLACEHOLDERS, PLACEHOLDER_PROMPT } from '../domain/master';
 import { warpGuides } from '../engine';
-import { bandOfLine, fillGlyphs, polyD, warpPreset } from '../domain/textWarp';
-import { bulletPictureOf } from '../domain/pictureBullet';
+import { PICTURE_SLOT, PICTURE_SLOT_EM, alongPath, bandOfLine, fillGlyphs, polyD, warpChars, warpLines, warpPreset } from '../domain/textWarp';
+import { BULLET_PICTURE_EM, bulletPictureOf, linePictureOf } from '../domain/pictureBullet';
 import { INDENT_PX, alignCss, bulletCss, elementMarkers, lineHeightCss, listMarkers, paragraphIndent, writingCss } from '../domain/textFormat';
 import { stripChords } from '../domain/lyrics';
 import { CHURCH_LOGO_URL } from '../domain/defaults';
@@ -20,7 +20,9 @@ import { isDecoded, preloadImage, useMediaUrl, useNow, useReadyImage, useWidth }
 import { mediaUrl, peekMediaUrl } from '../domain/media';
 import { MotionLayer } from './MotionLayer';
 import { usePictureColor } from './pictureColor';
-import { AnimatedElements, FxTransition, ParagraphBuild, useTransitionProgress } from './ShowEffects';
+import { AnimatedElements, FxTransition, ParagraphBuild, useTransitionProgress, type TransitionWatch } from './ShowEffects';
+import { drawnBuild } from '../domain/showTransition';
+import { drawnTransition, transitionClock, type TransitionClock } from '../domain/transitionClock';
 import type { LiveBuild } from '../domain/animations';
 import { shapeGeometry } from '../engine';
 import { pictureOpacity, tileLayout } from '../domain/pictureBackground';
@@ -79,6 +81,8 @@ export interface CanvasProps {
   transition?: Transition;
   /** A click finished the live slide's transition (LiveState.transitionFinished): stop drawing it. */
   transitionFinished?: boolean;
+  /** When the live slide's transition ends counted from the key press (LiveState.transitionEnds, ms). */
+  transitionEnds?: number | null;
   screen?: Screen;
   video?: { playing: boolean; restart: number; seek?: { t: number; n: number }; loop?: boolean };
   logo?: boolean;
@@ -598,37 +602,64 @@ function WarpText({ el, box }: { el: SlideElement; box: CSSProperties }) {
   const family = drawnFamily(el.fontFamily) ?? 'Inter, "Noto Sans KR", sans-serif';
   const weight = el.weight ?? (el.bold ? BOLD_WEIGHT : REGULAR_WEIGHT);
   const font = `${el.italic ? 'italic ' : ''}${weight} ${size}px ${family}`;
-  const lines = (el.text ?? '').split('\n').filter((l, _i, all) => l.length || all.length === 1);
+  const lines = warpLines(el);
   const paint = {
     fill: el.color ?? '#fff', stroke: el.textOutline?.color, strokeWidth: el.textOutline?.width, paintOrder: 'stroke' as const,
     opacity: el.textTransparency ? 1 - el.textTransparency : undefined, fontFamily: family, fontWeight: weight, fontStyle: el.italic ? 'italic' : undefined,
   };
+  // A picture bullet (DeckCraft e22a615b): its picture in the slot it holds among the line's glyphs, 0.8em high.
+  const picH = size * BULLET_PICTURE_EM;
+  const picture = (href: string, key: string, transform: string, x: number, y: number, k = 1) => (
+    <image key={key} href={href} transform={transform} x={x} y={y} width={picH * k} height={picH * k} preserveAspectRatio="xMidYMid meet" opacity={paint.opacity} />
+  );
+  const widthsOf = (chars: string[]) => glyphWidths(chars, font).map((w, i) => (chars[i] === PICTURE_SLOT ? size * PICTURE_SLOT_EM : w));
   const content: ReactNode[] = [];
   (bands ?? []).forEach((band, bi) => {
     const mine = lines.map((l, i) => ({ l, i })).filter(({ i }) => bandOfLine(i, lines.length, (bands ?? []).length) === bi);
     if (!mine.length) return;
     if (band.kind === 'fill') {
-      const glyphs = fillGlyphs(band, mine.map(({ l }) => { const chars = [...l]; return { chars, widths: glyphWidths(chars, font) }; }), size);
-      glyphs.forEach((g, k) => content.push(<text key={`${bi}-${k}`} transform={`matrix(${g.matrix.join(' ')})`} y={size * 0.8} fontSize={size} {...paint}>{g.ch}</text>));
+      // One slot per picture line, the first glyph of its line: the n-th slot is the n-th picture line's.
+      const pictures = mine.flatMap(({ l }) => (l.picture ? [l.picture] : []));
+      let slot = 0;
+      const glyphs = fillGlyphs(band, mine.map(({ l }) => { const chars = warpChars(l); return { chars, widths: widthsOf(chars) }; }), size);
+      glyphs.forEach((g, k) => {
+        if (g.ch !== PICTURE_SLOT) { content.push(<text key={`${bi}-${k}`} transform={`matrix(${g.matrix.join(' ')})`} y={size * 0.8} fontSize={size} {...paint}>{g.ch}</text>); return; }
+        const href = pictures[slot++];
+        if (href) content.push(picture(href, `${bi}-${k}`, `matrix(${g.matrix.join(' ')})`, 0, size * 0.05));
+      });
     } else {
       const pid = `${id}-${bi}`;
       const len = band.path.reduce((acc, p, i, all) => acc + (i ? Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1]) : 0), 0);
       content.push(<path key={pid} id={pid} d={polyD(band.path, band.closed)} fill="none" />);
       mine.forEach(({ l }, j) => {
-        const w = glyphWidths([...l], font).reduce((a, b) => a + b, 0);
+        const chars = warpChars(l);
+        const w = widthsOf(chars).reduce((a, b) => a + b, 0);
         const k = w > len && w > 0 ? len / w : 1;
         // Lines stack away from the guide: earlier lines outwards for arch up and circle, later ones for arch down.
         const off = band.anchor === 'first' ? j : band.anchor === 'last' ? j - (mine.length - 1) : j - (mine.length - 1) / 2;
+        const dy = off * size * 1.1 * k;
+        if (!l.picture) {
+          content.push(
+            <text key={`${pid}-${j}`} fontSize={size * k} dy={dy} textAnchor="middle" {...paint}>
+              <textPath href={`#${pid}`} startOffset="50%">{chars.join('')}</textPath>
+            </text>,
+          );
+          return;
+        }
+        // The text starts after the picture's slot; the picture stands on the guide where the line begins.
+        const start = Math.max(0, (len - w * k) / 2), slot = size * PICTURE_SLOT_EM * k;
+        const { p, angle } = alongPath(band.path, start + (picH * k) / 2);
+        content.push(picture(l.picture, `${pid}-${j}-pic`, `translate(${p[0]} ${p[1]}) rotate(${(angle * 180) / Math.PI})`, -(picH * k) / 2, dy - size * 0.75 * k, k));
         content.push(
-          <text key={`${pid}-${j}`} fontSize={size * k} dy={off * size * 1.1 * k} textAnchor="middle" {...paint}>
-            <textPath href={`#${pid}`} startOffset="50%">{l}</textPath>
+          <text key={`${pid}-${j}`} fontSize={size * k} dy={dy} textAnchor="start" {...paint}>
+            <textPath href={`#${pid}`} startOffset={start + slot}>{l.text}</textPath>
           </text>,
         );
       });
     }
   });
   return (
-    <svg style={{ ...box, left: el.x, top: el.y, width: el.w, height: el.h, overflow: 'visible', ...elementTextStyle(el) }} viewBox={`0 0 ${Math.max(1, el.w)} ${Math.max(1, el.h)}`}
+    <svg data-warp-text={el.id} style={{ ...box, left: el.x, top: el.y, width: el.w, height: el.h, overflow: 'visible', ...elementTextStyle(el) }} viewBox={`0 0 ${Math.max(1, el.w)} ${Math.max(1, el.h)}`}
       aria-label={el.text} filter={el.shadow ? undefined : undefined}>
       <g style={{ filter: el.shadow ? 'drop-shadow(0 3px 6px rgba(0,0,0,.8))' : undefined }}>{content}</g>
     </svg>
@@ -656,7 +687,7 @@ function TextElement({ el: stored, box }: { el: SlideElement; box: CSSProperties
   const tabbed = lines.some((l, i) => tabbedAt(l, i));
   const styled = !!(el.list || perPara || el.highlight || runs.some(Boolean) || tabbed) || byPara;
   const lineBody = (text: string, i: number) => (
-    <ListLine marker={markers[i]} picture={bulletPictureOf(el)} hang={hangOf(el, i)} highlight={text.trim() ? el.highlight : undefined} markerStyle={markers[i] ? bulletCss(el.paragraphs?.[i]?.bulletStyle ?? el.bulletStyle, runs[i]?.find((r) => r.text)?.fontSize ?? el.paragraphs?.[i]?.fontSize ?? base) : undefined}>
+    <ListLine marker={markers[i]} picture={linePictureOf(el, i)} hang={hangOf(el, i)} highlight={text.trim() ? el.highlight : undefined} markerStyle={markers[i] ? bulletCss(el.paragraphs?.[i]?.bulletStyle ?? el.bulletStyle, runs[i]?.find((r) => r.text)?.fontSize ?? el.paragraphs?.[i]?.fontSize ?? base) : undefined}>
       {tabbedAt(text, i) ? <TabbedLine el={el} runs={runs[i] ?? [{ text }]} size={base} line={tabLine(text, i)!} wrapAt={el.wrap === false || el.rtl || el.vertical ? undefined : wrappedLineStart(el, i, levels[i] ?? 0)} />
         : runs[i] ? runs[i]!.map((r, k) => <RunSpan key={k} r={r} />) : TOKEN.test(text) ? <DynamicText text={text} /> : runText(text)}
     </ListLine>
@@ -737,7 +768,7 @@ function SlideBody({ slide, theme: base, build }: { slide: Slide; theme: Theme; 
           {slide.title && <div className="slide-title" style={{ fontSize: t.fontSize * 0.72, marginBottom: t.fontSize * 0.35 }}>{slide.title}</div>}
           {slide.text && <Lines text={slide.text} list={theme.list} picture={bulletPictureOf(theme)} highlight={theme.highlight} runs={slide.textRuns ? slideLineRuns(slide) : undefined} />}
           {slide.subtext && (
-            <div style={{ fontSize: t.fontSize * (theme.subScale ?? 0.62), color: theme.subColor ?? theme.color, marginTop: t.fontSize * 0.35, fontWeight: Math.min(theme.fontWeight, 500) }}>
+            <div data-slide-subtext style={{ fontSize: t.fontSize * (theme.subScale ?? 0.62), color: theme.subColor ?? theme.color, marginTop: t.fontSize * 0.35, fontWeight: Math.min(theme.fontWeight, 500) }}>
               <Lines text={slide.subtext} />
             </div>
           )}
@@ -801,8 +832,8 @@ function useReadyFrame(slide: Slide | null, background: Background | null, theme
 const sameSlide = (a: Slide, b: Slide) => a === b || (a.id === b.id && JSON.stringify(a) === JSON.stringify(b));
 
 /** Transitions › Morph: paired objects travel from the old slide to the new one (domain/morph). */
-function MorphTransition({ from, to, duration, onDone }: { from: { slide: Slide; theme: Theme }; to: { slide: Slide; theme: Theme }; duration: number; onDone: () => void }) {
-  const t = useTransitionProgress(duration, onDone);
+function MorphTransition({ from, to, duration, onDone, watch }: { from: { slide: Slide; theme: Theme }; to: { slide: Slide; theme: Theme }; duration: number; onDone: () => void; watch?: TransitionWatch }) {
+  const t = useTransitionProgress(duration, onDone, '', watch);
   const pairs = useMemo(() => morphPairs(from.slide.elements ?? [], to.slide.elements ?? []), [from.slide, to.slide]);
   const f = morphFrame(from.slide.elements ?? [], to.slide.elements ?? [], t, pairs);
   const e = smooth(t);
@@ -822,8 +853,35 @@ function MorphTransition({ from, to, duration, onDone }: { from: { slide: Slide;
 }
 
 /** Keeps the outgoing slide on screen while the new one transitions in. */
-function TransitionLayer({ slide, theme, transition, animate, build, finished }: { slide: Slide | null; theme: Theme; transition?: Transition; animate: boolean; build?: LiveBuild | null; finished?: boolean }) {
+function TransitionLayer({ slide, theme, transition, animate, build, finished, transitionEnds }: { slide: Slide | null; theme: Theme; transition?: Transition; animate: boolean; build?: LiveBuild | null; finished?: boolean; transitionEnds?: number | null }) {
   const [prev, setPrev] = useState<{ slide: Slide; theme: Theme } | null>(null);
+  // When the transition this window draws ends (ms on the live clock): a first animation waiting for the
+  // transition starts then (domain/showTransition drawnBuild, DeckCraft 0a292613), and a click before then
+  // finishes the transition (drawnTransition, DeckCraft bc1b2ce9).
+  const [drawnEnd, setDrawnEnd] = useState<number | null>(null);
+  const slideId = slide?.id;
+  const watch = useMemo<TransitionWatch | undefined>(() => (animate && slideId ? {
+    start: (c) => drawnTransition.set(slideId, c),
+    bound: (c) => setDrawnEnd(Date.now() + ((c.bound ?? c.start) + c.duration - performance.now())),
+    stop: (c) => drawnTransition.clear(c),
+  } : undefined), [animate, slideId]);
+  // A CSS transition's drawn clock is its animation's start.
+  const cssClock = useRef<TransitionClock | null>(null);
+  const cssStart = (e: ReactAnimationEvent) => {
+    if (e.target !== e.currentTarget || !watch) return;
+    const now = performance.now();
+    const c = transitionClock(now, transition?.duration ?? 1);
+    c.bind(now);
+    cssClock.current = c;
+    watch.start?.(c);
+    watch.bound?.(c);
+  };
+  const cssEnd = (e: ReactAnimationEvent) => {
+    if (e.target !== e.currentTarget || !cssClock.current) return;
+    watch?.stop?.(cssClock.current);
+    cssClock.current = null;
+  };
+  useEffect(() => () => { if (cssClock.current) drawnTransition.clear(cssClock.current); }, [slideId]);
   const last = useRef<{ slide: Slide | null; theme: Theme }>({ slide, theme });
   const kind = animate ? transition?.kind ?? 'cut' : 'cut';
   const fx = kind.startsWith('fx:') ? kind.slice(3) : null;
@@ -844,12 +902,13 @@ function TransitionLayer({ slide, theme, transition, animate, build, finished }:
   // One element each for the outgoing and incoming slide, so the frames of an engine transition
   // re-place them without drawing them again.
   const oldBody = useMemo(() => (prev ? <SlideBody slide={prev.slide} theme={prev.theme} /> : null), [prev]);
-  const newBody = useMemo(() => (slide ? <SlideBody slide={slide} theme={theme} build={build} /> : null), [slide, theme, build]);
+  const shownBuild = useMemo(() => drawnBuild(build, { transitionEnds, transitionFinished: finished }, drawnEnd), [build, transitionEnds, finished, drawnEnd]);
+  const newBody = useMemo(() => (slide ? <SlideBody slide={slide} theme={theme} build={shownBuild} /> : null), [slide, theme, shownBuild]);
   if (fx === 'morph' && prev && slide) {
-    return <MorphTransition key={`morph-${prev.slide.id}-${slide.id}`} from={prev} to={{ slide, theme }} duration={duration} onDone={() => setPrev(null)} />;
+    return <MorphTransition key={`morph-${prev.slide.id}-${slide.id}`} from={prev} to={{ slide, theme }} duration={duration} onDone={() => setPrev(null)} watch={watch} />;
   }
   if (fx && prev && slide) {
-    return <FxTransition key={`fx-${prev.slide.id}-${slide.id}`} kind={fx} option={transition?.option ?? ''} duration={duration} oldBody={oldBody} newBody={newBody} onDone={() => setPrev(null)} />;
+    return <FxTransition key={`fx-${prev.slide.id}-${slide.id}`} kind={fx} option={transition?.option ?? ''} duration={duration} oldBody={oldBody} newBody={newBody} onDone={() => setPrev(null)} watch={watch} />;
   }
   return (
     <>
@@ -857,7 +916,7 @@ function TransitionLayer({ slide, theme, transition, animate, build, finished }:
         <div className={`layer tr-out tr-${kind}`} style={style} key={`out-${prev.slide.id}`}>{oldBody}</div>
       )}
       {slide && (
-        <div className={`layer ${kind !== 'cut' && !fx && !finished ? `tr-in tr-${kind}` : ''}`} style={style} key={`in-${slide.id}-${slide.text.length}`}>
+        <div className={`layer ${kind !== 'cut' && !fx && !finished ? `tr-in tr-${kind}` : ''}`} style={style} key={`in-${slide.id}-${slide.text.length}`} onAnimationStart={cssStart} onAnimationEnd={cssEnd}>
           {newBody}
         </div>
       )}
@@ -969,7 +1028,7 @@ export function SlideCanvas(p: CanvasProps) {
           </div>
         )}
         {layers.background && !matte && fx?.dim ? <div className="layer" style={{ background: `rgba(0,0,0,${fx.dim})` }} /> : null}
-        {layers.slide && <TransitionLayer slide={frame.slide} theme={frame.theme} transition={p.transition} animate={!!p.animate} build={p.build} finished={p.transitionFinished} />}
+        {layers.slide && <TransitionLayer slide={frame.slide} theme={frame.theme} transition={p.transition} animate={!!p.animate} build={p.build} finished={p.transitionFinished} transitionEnds={p.transitionEnds} />}
         {ghost && (
           <>
             {layers.background && !matte && <div className="layer bg-layer"><BackgroundLayer background={ghost.background} animate={false} /></div>}

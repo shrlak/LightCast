@@ -2,6 +2,9 @@
 // stretches its lines between a top and a bottom guide (each glyph mapped by the guides at its
 // place along the line); a follow band sets lines at their natural size along one guide.
 import type { WarpBand } from '../engine';
+import type { SlideElement } from './types';
+import { elementMarkers, listMarkers } from './textFormat';
+import { BULLET_PICTURE_EM, linePictureOf } from './pictureBullet';
 
 type P = [number, number];
 
@@ -58,7 +61,51 @@ export function fillGlyphs(band: Extract<WarpBand, { kind: 'fill' }>, lines: { c
   return out;
 }
 
-export const polyD = (poly: P[], closed = false) => poly.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ') + (closed ? ' Z' : '');
+/** The character that holds a picture bullet's place among a WordArt line's glyphs. */
+export const PICTURE_SLOT = '￼';
+/** A picture bullet's width with its gap to the text, in em (the canvas marker: 0.8em and a .45em gap). */
+export const PICTURE_SLOT_EM = BULLET_PICTURE_EM + 0.45;
+
+/** One line of a WordArt box with its list marker: glyph text (`marker` + a space in front), or a picture slot. */
+export interface WarpLine { text: string; marker: string | null; picture?: string }
+
+/**
+ * The lines a WordArt box lays on its guides, each with the bullet or number of its paragraph (DeckCraft
+ * e22a615b: the warp draws a box's list markers too, picture bullets at the start of their line). Blank
+ * lines are left out, as before, unless the box has only one.
+ */
+export function warpLines(el: Pick<SlideElement, 'text' | 'paragraphs' | 'list' | 'bulletPicture'>): WarpLine[] {
+  const lines = (el.text ?? '').split('\n');
+  const own = el.paragraphs && el.paragraphs.length === lines.length ? elementMarkers(el).markers : listMarkers(lines, el.list);
+  return lines
+    .map((text, i) => {
+      const marker = own[i] ?? null;
+      const picture = marker ? linePictureOf(el, i) : undefined;
+      return picture ? { text, marker, picture } : { text, marker };
+    })
+    .filter((l, _i, all) => l.text.length || all.length === 1);
+}
+
+/** A WordArt line's characters: the marker and a space, or the picture slot, then the text. */
+export const warpChars = (l: WarpLine): string[] => [...(l.picture ? [PICTURE_SLOT] : l.marker ? [...l.marker, ' '] : []), ...l.text];
+
+/** The point and direction (radians) at arc length `s` along a polyline. */
+export function alongPath(poly: P[], s: number): { p: P; angle: number } {
+  if (poly.length < 2) return { p: poly[0] ?? [0, 0], angle: 0 };
+  let left = Math.max(0, s);
+  for (let i = 1; i < poly.length; i++) {
+    const a = poly[i - 1], b = poly[i];
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (left <= d || i === poly.length - 1) {
+      const t = d > 0 ? Math.min(1, left / d) : 0;
+      return { p: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], angle: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+    }
+    left -= d;
+  }
+  return { p: poly[poly.length - 1], angle: 0 };
+}
+
+export const polyD =(poly: P[], closed = false) => poly.map((p, i) => `${i ? 'L' : 'M'}${p[0]} ${p[1]}`).join(' ') + (closed ? ' Z' : '');
 
 /** WordArt Transform gallery: PowerPoint's Korean names. */
 export const WARP_LABEL: Record<string, string> = {

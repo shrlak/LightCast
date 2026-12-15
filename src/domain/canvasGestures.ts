@@ -42,3 +42,19 @@ export function wheelZoom(cur: number, deltaY: number): number {
 export function anchoredScroll(scroll: number, after: number, width: number, frac: number, pointer: number): number {
   return Math.max(0, scroll + (after + frac * width - pointer));
 }
+
+/**
+ * What a press with Shift, Ctrl or ⌘ on an object does to the selection (DeckCraft 24074e41). `selection` is the
+ * selection before the press, `hit` the object pressed, `group` it with the rest of its group, `already` whether it
+ * was selected. Ctrl / ⌘ toggle the object at once: one not selected joins the selection and the drag moves them all,
+ * one already selected leaves it and nothing moves. A plain Shift press on a selected object that is not locked keeps the whole selection in the drag — Shift
+ * also holds a move to one axis, so Shift-dragging selected pictures keeps them together — and takes the object out
+ * (`onClick`) only when the press ends as a click.
+ */
+export function modifierPress(selection: string[], hit: string, group: string[], already: boolean, mods: { shift: boolean; ctrl: boolean; meta: boolean; alt: boolean }, locked: boolean):
+  { selection: string[]; drag: boolean; onClick: string[] | null } {
+  if (!already) return { selection: [...selection, hit], drag: true, onClick: null };
+  const without = selection.filter((id) => !group.includes(id));
+  if (mods.shift && !mods.ctrl && !mods.meta && !mods.alt && !locked) return { selection, drag: true, onClick: without };
+  return { selection: without, drag: false, onClick: null };
+}

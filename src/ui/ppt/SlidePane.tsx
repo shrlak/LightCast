@@ -27,6 +27,8 @@ interface Props {
   /** The playlist the pane lists (null: one presentation on its own). */
   playlistId: string | null;
   notify: (msg: string) => void;
+  /** Counts up when Find shows a match: the selected slide is brought into view again, even when it did not change. */
+  reveal?: number;
 }
 
 export const paneSlideId = (r: PaneSlide) => `pslide-${r.key}`;
@@ -35,15 +37,17 @@ export const paneSlideId = (r: PaneSlide) => `pslide-${r.key}`;
  * The left 슬라이드 pane: every slide of the playlist (or of the presentation) in one list,
  * divided by the playlist's sections, the presentations' titles and the parts inside them.
  */
-export function SlidePane({ state, dispatch, rows, heading, p, item, selected, pick, multi, onClickSlide, onMenu, onAdd, playlistId, notify }: Props) {
+export function SlidePane({ state, dispatch, rows, heading, p, item, selected, pick, multi, onClickSlide, onMenu, onAdd, playlistId, notify, reveal }: Props) {
   const [adding, setAdding] = useState(false);
   const { library } = state;
   const liveSlideId = state.live.slide?.id;
 
-  // Bring the selected slide into view when the selection moves, or when another slide takes its place (a delete, an undo).
+  // Bring the selected slide into view when the selection moves, or when another slide takes its place (a delete, an
+  // undo), and on every Find match even on the slide already selected (DeckCraft 00e1ed5e). Only the pane scrolls:
+  // focus stays where it is (Find's box).
   useEffect(() => {
     if (selected) document.getElementById(paneSlideId(selected))?.scrollIntoView({ block: 'nearest' });
-  }, [paneRevealKey(selected)]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [paneRevealKey(selected), reveal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const goLive = (r: PaneSlide) => {
     pick(r);

@@ -16,6 +16,7 @@ import { showPages } from '../domain/live';
 import { arrowHidden, type ScreenAction } from '../domain/showScreen';
 import { ShowWheel, wheelActions } from '../domain/showWheel';
 import { transitionPlaying } from '../domain/showTransition';
+import { drawnTransition } from '../domain/transitionClock';
 
 /**
  * Audience output: the slide show screen, as PowerPoint's. Open it on the projector screen and press F for fullscreen.
@@ -109,7 +110,9 @@ export function OutputView() {
       if (el && a) { perform(a, el); return; }
       // A click anywhere else moves the show on, as in PowerPoint; on the end screen it ends the show.
       if (!latest.current?.slide) return;
-      ch.post({ type: 'show', action: { kind: latest.current.ended ? 'end' : 'next' } });
+      // While this screen still draws the slide's transition, the click finishes it (DeckCraft bc1b2ce9).
+      const drawn = drawnTransition.playing(latest.current.slide.id, performance.now());
+      ch.post({ type: 'show', action: latest.current.ended ? { kind: 'end' } : { kind: 'next', ...(drawn ? { drawn } : {}) } });
     };
     // The mouse wheel: down is the next step, up the previous one (Ctrl or ⌘ + wheel zooms the slide, PointerSurface).
     // Every notch of a mouse wheel counts, however fast; a trackpad's scrolling keeps a cooldown (domain/showWheel).
@@ -119,8 +122,9 @@ export function OutputView() {
       const steps = wheel.take({ deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, wheelDeltaY: (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY }, Date.now());
       let kinds = wheelActions(steps, !!latest.current.ended);
       // Forward notches while the slide's transition plays only finish it, however many there are (DeckCraft 4dbcf0e6).
-      if (kinds[0] === 'next' && transitionPlaying(latest.current, Date.now())) kinds = ['next'];
-      for (const kind of kinds) ch.post({ type: 'show', action: { kind } });
+      const drawn = drawnTransition.playing(latest.current.slide.id, performance.now());
+      if (kinds[0] === 'next' && (drawn || transitionPlaying(latest.current, Date.now()))) kinds = ['next'];
+      kinds.forEach((kind, i) => ch.post({ type: 'show', action: { kind, ...(drawn && i === 0 && kind === 'next' ? { drawn } : {}) } }));
     };
     // Pointing at an object: its ScreenTip, and its Mouse Over action once as the pointer enters it.
     let hovered: string | null = null;

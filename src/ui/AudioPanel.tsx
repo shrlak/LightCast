@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch } from 'react';
-import { atEnd, playStart, playVolume } from '../domain/mediaPlayback';
+import { atEnd, playStart, playVolume, showAudioVoice } from '../domain/mediaPlayback';
 import type { Action, AppState } from '../domain/reducer';
 import { putMedia } from '../domain/media';
 import { uid } from '../domain/lyrics';
@@ -91,6 +91,22 @@ export function AudioPlayer({ state, dispatch }: Props) {
     }, 50);
     return () => clearInterval(t);
   }, [volume, url, state.audio.nonce, state.audio.playback]);
+
+  // What the slide show's automatic advance reads: whether this sound still plays (domain/showAdvance).
+  const nonce = state.audio.nonce;
+  const report = () => {
+    const a = ref.current;
+    showAudioVoice.set(a && url ? { nonce, playing: !a.paused && !a.ended, duration: a.duration, error: !!a.error } : { nonce, playing: false, duration: 0 });
+  };
+  useEffect(() => {
+    report();
+    const a = ref.current;
+    if (!a) return;
+    const events = ['play', 'playing', 'pause', 'ended', 'error', 'durationchange', 'emptied'] as const;
+    for (const e of events) a.addEventListener(e, report);
+    return () => { for (const e of events) a.removeEventListener(e, report); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [url, nonce]);
 
   const fadeOut = () => {
     const a = ref.current;

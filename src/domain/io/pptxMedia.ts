@@ -85,9 +85,29 @@ export function ownsCNvPr(before: string, rest: string): boolean {
   return !/<\/p:nvPicPr>|<p:nvGrpSpPr>|<p:nvGraphicFramePr>|<p:nvSpPr>|<p:nvCxnSpPr>/.test(before.slice(nv));
 }
 
-/** Finishes the exported clips in the written file: names, a:audioFile for audio, and each slide's p:timing. */
+/** The registered MIME type of each clip extension LightCast writes (PptxGenJS declares `audio/<extension>`). */
+const MEDIA_TYPES: Record<string, string> = {
+  mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', wmv: 'video/x-ms-wmv', avi: 'video/x-msvideo', mpg: 'video/mpeg', mkv: 'video/x-matroska', ogv: 'video/ogg',
+  mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', wma: 'audio/x-ms-wma', flac: 'audio/flac', mid: 'audio/midi', aif: 'audio/aiff', weba: 'audio/webm', mka: 'audio/x-matroska', opus: 'audio/ogg',
+};
+
+/**
+ * [Content_Types].xml with each clip extension declared as its real MIME type (DeckCraft b3a448ac: a sound in a
+ * WebM file is `audio/webm`, next to a `video/webm` movie), where PptxGenJS made one up from the extension
+ * (`audio/weba`, `audio/m4a`, `audio/mka`…).
+ */
+export function mediaContentTypes(xml: string): string {
+  return xml.replace(/<Default Extension="([a-z0-9]+)" ContentType="((?:audio|video)\/[a-z0-9.+-]+)"\/>/gi, (all, ext: string, type: string) => {
+    const real = MEDIA_TYPES[ext.toLowerCase()];
+    return real && type.toLowerCase() !== real && /^(audio|video)\//i.test(type) && type.slice(6).toLowerCase() === ext.toLowerCase() ? `<Default Extension="${ext}" ContentType="${real}"/>` : all;
+  });
+}
+
+/** Finishes the exported clips in the written file: names, a:audioFile for audio, each slide's p:timing and the clips' content types. */
 export async function patchMediaClips(zip: JSZip, patches: MediaPatch[]): Promise<void> {
   if (!patches.length) return;
+  const types = await zip.file('[Content_Types].xml')?.async('string');
+  if (types) zip.file('[Content_Types].xml', mediaContentTypes(types));
   const byMarker = new Map(patches.map((p) => [p.marker, p]));
   for (const f of Object.keys(zip.files).filter((n) => /^ppt\/slides\/slide\d+\.xml$/.test(n))) {
     let xml = await zip.file(f)!.async('string');

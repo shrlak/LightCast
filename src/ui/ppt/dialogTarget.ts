@@ -3,6 +3,7 @@
 // never blocks the window, so the answer can come after the user moved on.
 import type { SlideElement } from '../../domain/types';
 import { isPdfSlide } from '../../domain/importedSlides';
+import { routeConnectors } from '../../domain/editOps';
 import type { DialogTarget } from '../../domain/pasteRequest';
 import type { Ed } from './editor';
 
@@ -25,7 +26,8 @@ export function editAtTarget(t: DialogTarget, fn: (els: SlideElement[]) => Slide
   if (ed.slide?.id === t.slideId && !ed.master?.mode) { if (!ed.canEdit) return false; ed.setElements(fn); return true; }
   const slide = ed.p.slides.find((s) => s.id === t.slideId);
   if (!slide || isPdfSlide(slide)) return false;
-  const next = fn(slide.elements ?? []);
+  // The slide is not on screen: its glued connectors still follow what changed (DeckCraft e330d6e5).
+  const next = routeConnectors(fn(slide.elements ?? []));
   ed.dispatch({ type: 'slide/update', presentationId: t.presentationId, slideId: t.slideId, patch: { elements: next.length ? next : undefined } });
   return true;
 }

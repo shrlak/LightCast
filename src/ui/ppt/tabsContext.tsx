@@ -11,7 +11,7 @@ import { lookCss } from '../pictureStyles';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
 import { EffectsMenu } from './tabsMain';
 import { pictureCatalog, type PictureSteps } from '../../engine';
-import { colorPalette, editTable, tableStyles, type ChartData, type TableAction, type TableData } from '../../engine';
+import { colorPalette, tableStyles, type ChartData, type TableAction, type TableData } from '../../engine';
 import { applyChartStyle, CHART_LABEL, CHART_PALETTES, CHART_STYLES, chartTraits, convertChart, switchRowColumn } from '../../domain/chartTypes';
 import { ChartMenu } from './chartMenu';
 import { ChartKindOptions } from './ElementFormat';
@@ -29,7 +29,7 @@ import { shapeToPath, smoothCorners, warpCatalog, warpGuides } from '../../engin
 import { WARP_LABEL, polyD, warpPreset } from '../../domain/textWarp';
 import { smartArtOwner } from '../../domain/smartArt';
 import { aspectLocked, changeShape, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
-import { applyBorders, CELL_MARGINS, editCells, setTrackSize, trackSizes, widthAfterColumnEdit, type BorderMode } from '../../domain/tableBorders';
+import { applyBorders, CELL_MARGINS, editCells, setTrackSize, tableLayoutAction, trackSizes, type BorderMode } from '../../domain/tableBorders';
 import type { CellBorder, TableCell } from '../../engine';
 import { layoutTable } from '../../engine';
 
@@ -513,10 +513,9 @@ export function TableLayoutTab({ ed }: { ed: Ed }) {
   if (!el || !t) return null;
   const { r, c, r1, c1 } = ed.cell;
   const act = (a: TableAction) => {
-    const next = editTable(t, a, Math.min(r, r1), Math.min(c, c1), Math.max(r, r1), Math.max(c, c1));
-    // A column inserted or deleted widens or narrows the table by its width; the other columns stay.
-    const w = a === 'insertColLeft' || a === 'insertColRight' || a === 'deleteCol' ? (next ? widthAfterColumnEdit(t, next, el.w) : el.w) : el.w;
-    if (next) ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, w, table: next } : e)));
+    // An inserted column keeps the table's width, a deleted one narrows it (tableLayoutAction).
+    const done = tableLayoutAction(t, a, r, c, r1, c1, el.w);
+    if (done) ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, w: done.w, table: done.table } : e)));
     if (a === 'merge' || a === 'deleteRow' || a === 'deleteCol') ed.setCell({ r: Math.min(r, r1), c: Math.min(c, c1), r1: Math.min(r, r1), c1: Math.min(c, c1) });
   };
   const setT = (table: TableData, patch: Partial<SlideElement> = {}) => ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, ...patch, table } : e)));
