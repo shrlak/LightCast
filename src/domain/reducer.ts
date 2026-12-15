@@ -101,7 +101,7 @@ type DomainAction =
   | { type: 'usage/clear' }
   | { type: 'live/go'; presentationId: string; seq: number; playlistIndex?: number | null; now?: number }
   /** `auto`: a slide's own timing (auto-advance) moves on, never only finishing the transition as a click does. */
-  | { type: 'live/next'; now?: number; auto?: boolean }
+  | { type: 'live/next'; now?: number; auto?: boolean; drawn?: boolean }
   | { type: 'live/prev' }
   | { type: 'live/clearAll' }
   | { type: 'live/clearText' }
@@ -557,8 +557,9 @@ function core(s: AppState, a: Action): AppState {
       return live(s, { presentationId: a.presentationId, seq: a.seq, playlistIndex: a.playlistIndex !== undefined ? a.playlistIndex : playlistIndexFor(s, a.presentationId) }, a.now);
     case 'live/next': {
       if (!s.cursor) return s.selectedId ? live(s, { presentationId: s.selectedId, seq: 0, playlistIndex: playlistIndexFor(s, s.selectedId) }, a.now) : s;
-      // A click while the slide's transition plays only finishes it (DeckCraft #2084).
-      const finished = a.auto ? null : finishTransition(s.live, a.now ?? Date.now());
+      // A click while the slide's transition plays only finishes it (DeckCraft #2084), also while the
+      // window it came from still draws it (`drawn`, DeckCraft bc1b2ce9).
+      const finished = a.auto ? null : finishTransition(s.live, a.now ?? Date.now(), !!a.drawn);
       if (finished) return { ...s, live: finished };
       // A slide with animations left plays its next click step first, as PowerPoint does.
       const build = s.live.slide && !s.live.black && !s.live.logo ? advanceBuild(s.live.slide, s.live.build, a.now ?? Date.now()) : null;

@@ -69,11 +69,13 @@ export const slideTimeline = (slide: Slide): PreparedTimeline | null => {
 /**
  * How long (ms) the slide's own transition plays as it replaces `prev` on screen: 0 when it cuts, when
  * nothing was shown before it, or when the same slide is shown again (the canvas plays no transition then).
+ * A transition that plays holds for at least the 1 ms its drawn clock runs (`transitionClock`), so a 0 s
+ * or broken duration still holds the first cue until the transition is over (DeckCraft 68be8aa2).
  */
 export function transitionHold(prev: Slide | null | undefined, slide: Slide, transition: Transition | undefined): number {
   if (!transition || transition.kind === 'cut' || !prev) return 0;
   if (prev === slide || (prev.id === slide.id && JSON.stringify(prev) === JSON.stringify(slide))) return 0;
-  return Math.max(0, transition.duration);
+  return Math.max(1, Number.isFinite(transition.duration) ? transition.duration : 1);
 }
 
 /**
