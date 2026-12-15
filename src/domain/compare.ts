@@ -2,7 +2,8 @@
 // version of it, as revisions that can be accepted one by one (or all) into this one.
 import type { Presentation, Slide, SlideElement } from './types';
 import { matchSlides } from './slideMatch';
-import { sectionAt, slidesPatch } from './sections';
+import { sectionAt } from './sections';
+import { deletedSlidesPatch } from './slideEditing';
 
 export type Revision =
   | { id: string; kind: 'slideInsert'; slide: Slide; after: string | null; label: string }
@@ -94,8 +95,9 @@ export function acceptAll(slides: Slide[], revs: Revision[]): Slide[] {
 }
 
 /**
- * The presentation change for one accepted revision (or several, with `acceptAll`): the slides, and
- * the custom shows kept in step — an accepted deleted slide leaves every custom show.
+ * The presentation change for one accepted revision (or several, with `acceptAll`): the slides, with an
+ * accepted deleted slide cleaned up exactly as 슬라이드 삭제 cleans it up (DeckCraft 172ae8fd: one shared
+ * cleanup) — it leaves every custom show, and a lyric part left without slides leaves the arrangements.
  */
-export const acceptPatch = (p: Presentation, r: Revision) => slidesPatch(p, accept(p.slides, r));
-export const acceptAllPatch = (p: Presentation, revs: Revision[]) => slidesPatch(p, acceptAll(p.slides, revs));
+export const acceptPatch = (p: Presentation, r: Revision) => deletedSlidesPatch(p, accept(p.slides, r));
+export const acceptAllPatch = (p: Presentation, revs: Revision[]) => deletedSlidesPatch(p, acceptAll(p.slides, revs));

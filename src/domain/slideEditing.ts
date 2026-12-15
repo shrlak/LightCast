@@ -129,6 +129,20 @@ export function deleteSlides(p: Presentation, slideIds: string[], at: number): P
   const ids = new Set(slideIds);
   const slides = p.slides.filter((s) => !ids.has(s.id));
   if (slides.length === p.slides.length) return p;
+  return { ...p, ...deletedSlidesPatch(p, slides), online: undefined, folder: p.online ? 'Songs' : p.folder, updatedAt: at, slidesEdited: true };
+}
+
+/**
+ * The presentation change that leaves `p` with `slides` after some of its slides were deleted: the
+ * cleanup every delete path shares (DeckCraft 172ae8fd prune_deleted_slides) — 슬라이드 삭제, 검토 ›
+ * 변경 내용 적용 of a deleted slide, 구역 및 슬라이드 제거, 문서 검사's hidden slides. A deleted slide
+ * leaves every custom show; a lyric part (`group`) left without slides leaves the arrangements, the
+ * song order and the song source. Slides only added or changed get the custom shows kept in step only.
+ */
+export function deletedSlidesPatch(p: Presentation, slides: Slide[]): Partial<Presentation> & Pick<Presentation, 'slides'> {
+  const kept = new Set(slides.map((s) => s.id));
+  const shows = p.customShows ? { customShows: pruneCustomShows(p.customShows, slides) } : {};
+  if (p.slides.every((s) => kept.has(s.id))) return { slides, ...shows };
   const remaining = new Set(slides.map((s) => groupKey(s.group)));
   const removed = new Set(p.slides.filter((s) => !remaining.has(groupKey(s.group))).map((s) => groupKey(s.group)));
   const source = songSourceFromSlides(p, slides);
@@ -136,10 +150,10 @@ export function deleteSlides(p: Presentation, slideIds: string[], at: number): P
   const sections = numberRepeatedLabels(source.sections).filter((s) => !removed.has(groupKey(s.label)));
   const order = source.order?.filter((g) => !removed.has(groupKey(g)));
   return {
-    ...p, slides, online: undefined, folder: p.online ? 'Songs' : p.folder, updatedAt: at, slidesEdited: true,
+    slides,
     // As DeckCraft's slide.delete: a deleted slide leaves every custom show.
-    ...(p.customShows ? { customShows: pruneCustomShows(p.customShows, slides) } : {}),
-    arrangements: p.arrangements?.map((a) => ({ ...a, groups: a.groups.filter((g) => !removed.has(groupKey(g))) })),
+    ...shows,
+    ...(p.arrangements ? { arrangements: p.arrangements.map((a) => ({ ...a, groups: a.groups.filter((g) => !removed.has(groupKey(g))) })) } : {}),
     ...(p.meta?.order ? { meta: { ...p.meta, order: p.meta.order.filter((g) => !removed.has(groupKey(g))) } } : {}),
     ...(p.songSource || p.lyricsLayout ? { songSource: { sections, order } } : {}),
   };

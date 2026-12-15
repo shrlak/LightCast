@@ -30,6 +30,7 @@ import { fillXml, lnXml, needsShapePatch, patchPictures, patchPptx, pictureColor
 import { scene3dXml } from '../shape3d';
 import { patchOleObjects, type OlePatch } from './oleObjects';
 import { clipMime, mediaExtension, patchMediaClips, type MediaPatch } from './pptxMedia';
+import { MAX_CONVERTED_AUDIO, flacAsWav, isFlac } from '../flac';
 
 const W = 10;
 const H = 7.5;
@@ -55,11 +56,16 @@ async function addMediaElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideEle
   const kind = el.kind as 'video' | 'audio';
   const blob = await getMedia(el.mediaId!);
   if (!blob) return;
-  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bytes: Uint8Array = new Uint8Array(await blob.arrayBuffer());
+  // An audio clip in a video container (.mp4, .webm…) is written as sound, not as a movie (DeckCraft d01e5a1c).
+  let mime = clipMime(blob.type, kind);
+  // PowerPoint can't play embedded FLAC: a sound clip goes in as PCM WAV (DeckCraft fb0f0ab0).
+  if (kind === 'audio') {
+    const wav = exportAudioBytes(pptx, el.mediaId!, bytes, mime, el.name);
+    if (wav !== bytes) { bytes = wav; mime = 'audio/wav'; }
+  }
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  // An audio clip in a video container (.mp4, .webm…) is written as sound, not as a movie (DeckCraft d01e5a1c).
-  const mime = clipMime(blob.type, kind);
   const data = `data:${mime};base64,${btoa(bin)}`;
   const marker = `lcm-${++markerSeq}`;
   s.addMedia({ x: box.x, y: box.y, w: box.w, h: box.h, type: kind, data, extn: mediaExtension(mime, kind), objectName: marker } as PptxGenJS.MediaProps);
@@ -67,6 +73,30 @@ async function addMediaElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideEle
   list.push({ marker, kind, name: el.name, playback: el.playback });
   mediaPatches.set(pptx, list);
 }
+/** The FLAC clips of an export already turned into WAV (by media id; null: kept as FLAC), and the bytes the WAV copies may still take. */
+const audioConversions = new WeakMap<PptxGenJS, { remaining: number; done: Map<string, Uint8Array | null> }>();
+/**
+ * The bytes a sound clip is written with: FLAC as its PCM WAV copy (DeckCraft fb0f0ab0, fd2f5e6b), within one
+ * 64 MiB budget for the whole export — a clip past it keeps its FLAC bytes, so a deck with a lot of audio still
+ * saves. Each clip is converted once, however many slides use it. Malformed FLAC stops the export (5d83e66e);
+ * an empty clip is written as it is.
+ */
+export function exportAudioBytes(pptx: PptxGenJS, mediaId: string, bytes: Uint8Array, mime: string, name?: string): Uint8Array {
+  if (!bytes.length || !isFlac(bytes, mime)) return bytes;
+  let state = audioConversions.get(pptx);
+  if (!state) audioConversions.set(pptx, (state = { remaining: MAX_CONVERTED_AUDIO, done: new Map() }));
+  if (state.done.has(mediaId)) return state.done.get(mediaId) ?? bytes;
+  let wav: Uint8Array | null;
+  try {
+    wav = flacAsWav(bytes, state.remaining);
+  } catch (e) {
+    throw new Error(`FLAC 오디오${name ? ` “${name}”` : ''}을(를) WAV로 바꾸지 못했습니다: ${(e as Error).message}`);
+  }
+  if (wav) state.remaining -= wav.length;
+  state.done.set(mediaId, wav);
+  return wav ?? bytes;
+}
+
 /** The picture bullets of an export (data URLs), by the index their placeholder character carries. */
 const bulletPictures = new WeakMap<PptxGenJS, string[]>();
 function registerBulletPicture(pptx: PptxGenJS, dataUrl: string): number {

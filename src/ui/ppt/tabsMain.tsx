@@ -32,7 +32,8 @@ import { seedSmartArt } from './dialogsMore';
 import { PATTERNS, patternPath } from '../../domain/patterns';
 import { SYMBOL_GROUPS } from '../../domain/insertTools';
 import { applyLayout, resetSlide, slideFromLayout, withMaster } from '../../domain/master';
-import { currentAfterSectionEdit, moveSection, removeAllSections, removeSection, removeSectionAndSlides, renameSection, slidesPatch } from '../../domain/sections';
+import { currentAfterSectionEdit, moveSection, removeAllSections, removeSection, removeSectionAndSlides, renameSection } from '../../domain/sections';
+import { deletedSlidesPatch } from '../../domain/slideEditing';
 import { shapeCatalog } from '../../engine';
 import { slideTheme } from '../SlideCanvas';
 import { isMetafileName, metafileToBlob } from '../../domain/metafile/image';
@@ -357,7 +358,7 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
             const run = (fn: (slides: import('../../domain/types').Slide[], id: string) => import('../../domain/types').Slide[]) => {
               if (p && id) {
                 const slides = fn(p.slides, id);
-                ed.updatePres({ ...slidesPatch(p, slides), ...(p.arrangementId ? { arrangementId: null } : {}) });
+                ed.updatePres({ ...deletedSlidesPatch(p, slides), ...(p.arrangementId ? { arrangementId: null } : {}) });
                 // The current slide stays current by id (a moved section takes it along); when it went with its
                 // section, the slide in its place becomes current and the selection goes (DeckCraft section.remove).
                 const cur = currentAfterSectionEdit(p.slides, slides, id);
