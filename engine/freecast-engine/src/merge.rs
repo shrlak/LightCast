@@ -311,3 +311,128 @@ pub struct SitesReq {
 pub fn sites_of(r: SitesReq) -> Res {
     to_value(sites(&r.shape).iter().map(|p| [p.x, p.y]).collect::<Vec<_>>())
 }
+
+#[derive(Deserialize)]
+pub struct CrossingsReq {
+    pub from: ShapeIn,
+    pub to: ShapeIn,
+}
+
+/// `crossings[i][j]`: whether the straight segment from `from`'s site i to `to`'s site j runs
+/// through the inside of either shape (DeckCraft b774a93d · 80065e2f · 80ec074a · 0a96d35d). The
+/// app's default connection sites (`connectorSites`) leave a facing pair that does for the
+/// best-aligned pair that does not.
+pub fn site_crossings(r: CrossingsReq) -> Res {
+    let (a, b) = (sites(&r.from), sites(&r.to));
+    let on_slide = |s: &ShapeIn| {
+        let m = affine(s);
+        filled_paths(s).into_iter().map(|(p, eo)| (m * p, eo)).collect::<Vec<_>>()
+    };
+    let (pa, pb) = (on_slide(&r.from), on_slide(&r.to));
+    let rows: Vec<Vec<bool>> = a.iter().map(|p| b.iter().map(|q| crosses_paths(*p, *q, &pa) || crosses_paths(*p, *q, &pb)).collect()).collect();
+    to_value(json!(rows))
+}
+
+/// Whether the segment p0–p1 passes through the inside of one of `paths` (slide space, each with
+/// its even-odd flag). The outline, not the box: sites sit on it, and a preset's can be well inside
+/// its box (a triangle's slanted edge, an ellipse's diagonal point). The segment's crossings with
+/// each flattened path split it into pieces, and a piece whose middle is inside that path under its
+/// own fill rule, and not on its edge (measured on the curve, not its chord), means it ran through.
+/// Each path is judged on its own, as the slide fills them, so paths of opposite winding cannot
+/// cancel; a zero-length segment, or one that only grazes an edge or a corner, crosses nothing.
+fn crosses_paths(p0: Point, p1: Point, paths: &[(BezPath, bool)]) -> bool {
+    use deckcraft_geom::KurboShape;
+    use kurbo::ParamCurveNearest;
+    let d = p1 - p0;
+    if d.hypot2() <= 1e-12 {
+        return false;
+    }
+    paths.iter().any(|(path, even_odd)| {
+        let mut edges: Vec<(Point, Point)> = Vec::new();
+        let (mut start, mut last) = (Point::ZERO, Point::ZERO);
+        deckcraft_geom::preset_flatten(path, &mut |el| match el {
+            PathEl::MoveTo(q) => {
+                start = q;
+                last = q;
+            }
+            PathEl::LineTo(q) => {
+                edges.push((last, q));
+                last = q;
+            }
+            PathEl::ClosePath => {
+                edges.push((last, start));
+                last = start;
+            }
+            _ => {}
+        });
+        let mut ts = vec![0.0f64, 1.0];
+        for (q0, q1) in &edges {
+            let e = *q1 - *q0;
+            let den = d.x * e.y - d.y * e.x;
+            if den.abs() <= 1e-12 {
+                continue;
+            }
+            let r = *q0 - p0;
+            let t = (r.x * e.y - r.y * e.x) / den;
+            let u = (r.x * d.y - r.y * d.x) / den;
+            if t > 1e-9 && t < 1.0 - 1e-9 && (-1e-9..=1.0 + 1e-9).contains(&u) {
+                ts.push(t);
+            }
+        }
+        ts.sort_by(f64::total_cmp);
+        ts.windows(2).any(|w| {
+            if w[1] - w[0] <= 1e-6 {
+                return false;
+            }
+            let m = p0 + d * ((w[0] + w[1]) / 2.0);
+            let inside = if *even_odd { path.winding(m) % 2 != 0 } else { path.winding(m) != 0 };
+            inside && path.segments().map(|seg| seg.nearest(m, 1e-6).distance_sq.sqrt()).fold(f64::MAX, f64::min) > 1e-6
+        })
+    })
+}
+
+#[cfg(test)]
+mod crossing_tests {
+    use super::crosses_paths;
+    use deckcraft_geom::{BezPath, Point};
+
+    /// A rectangle outline; `clockwise` false reverses the winding.
+    fn rect(x0: f64, y0: f64, x1: f64, y1: f64, clockwise: bool) -> BezPath {
+        let corners = if clockwise { vec![(x0, y0), (x1, y0), (x1, y1), (x0, y1)] } else { vec![(x0, y0), (x0, y1), (x1, y1), (x1, y0)] };
+        let mut p = BezPath::new();
+        p.move_to(corners[0]);
+        for c in &corners[1..] {
+            p.line_to(*c);
+        }
+        p.close_path();
+        p
+    }
+
+    #[test]
+    fn a_segment_on_a_boundary_is_not_crossing() {
+        let a = vec![(rect(0.0, 0.0, 100.0, 100.0, true), false)];
+        assert!(!crosses_paths(Point::new(100.0, 50.0), Point::new(100.0, 50.0), &a), "a zero-length segment");
+        assert!(!crosses_paths(Point::new(50.0, 0.0), Point::new(150.0, 0.0), &a), "along an edge");
+        assert!(crosses_paths(Point::new(-10.0, 50.0), Point::new(110.0, 50.0), &a), "through the middle");
+    }
+
+    #[test]
+    fn separately_filled_paths_of_opposite_winding_do_not_cancel() {
+        let (p0, p1) = (Point::new(-10.0, 50.0), Point::new(110.0, 50.0));
+        let paths = vec![(rect(0.0, 0.0, 100.0, 100.0, true), false), (rect(0.0, 0.0, 100.0, 100.0, false), false)];
+        assert!(crosses_paths(p0, p1, &paths));
+    }
+
+    #[test]
+    fn boundary_distance_follows_the_curve_not_its_chord() {
+        let mut curved = BezPath::new();
+        curved.move_to((0.0, 0.0));
+        curved.line_to((100.0, 0.0));
+        curved.quad_to((100.1, 50.0), (100.0, 100.0));
+        curved.line_to((0.0, 100.0));
+        curved.close_path();
+        let (p0, p1) = (Point::new(100.0, 50.0), Point::new(100.0, 100.0));
+        assert!(crosses_paths(p0, p1, &[(curved, false)]), "inside the curve's bulge");
+        assert!(!crosses_paths(p0, p1, &[(rect(0.0, 0.0, 100.0, 100.0, true), false)]), "along a straight edge");
+    }
+}

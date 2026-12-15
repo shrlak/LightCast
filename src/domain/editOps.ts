@@ -10,7 +10,7 @@ import { copyFormat, paintElements, type CopiedStyle } from './formatPainter';
 import { sampleChart } from './chartTypes';
 import { recognizeStroke, type RecognizedInk } from './inkShapes';
 import {
-  mergeShapes, shapeSites, type MergeMode, type PathShape,
+  mergeShapes, shapeSiteCrossings, shapeSites, type MergeMode, type PathShape,
   alignBoxes, boundsOf, distributeBoxes, flipBoxes, newTable, orderIds, recognizeInk, rotateBoxes, shapeCatalog, smoothInk,
   type AlignEdge, type ChartData, type ChartKind, type EBox, type OrderHow,
 } from '../engine';
@@ -179,17 +179,29 @@ export function deleteSelection(slide: Slide, sel: string[]): Partial<Slide> {
   return { elements: elements.length ? elements : undefined, animations: animations?.length ? animations : undefined };
 }
 
-/** Copies of `source` with fresh ids (groups stay grouped among themselves), moved by `offset` (or [dx, dy]). */
+/**
+ * Copies of `source` with fresh ids (groups stay grouped among themselves), moved by `offset` (or [dx, dy]).
+ * A copied connector's end glued to an object copied with it is glued to that copy; an end glued to an
+ * object left behind comes unglued, keeping where it is, so a copy never snaps back onto the original
+ * (DeckCraft's `reid`, which Morph's connector pairing relies on: f820ab88 · 9166e618).
+ */
 export function cloneElements(source: Elements, offset: number | [number, number] = 0): Elements {
   const [ox, oy] = typeof offset === 'number' ? [offset, offset] : offset;
   const groups = new Map<string, string>();
+  const ids = new Map(source.map((e) => [e.id, uid('el')] as const));
+  const end = (x: { id: string; site: number } | undefined) => (x && ids.has(x.id) ? { ...x, id: ids.get(x.id)! } : undefined);
   return dropLoneGroups(source.map((e) => {
     let groupId = e.groupId;
     if (groupId) {
       if (!groups.has(groupId)) groups.set(groupId, uid('g'));
       groupId = groups.get(groupId);
     }
-    return { ...e, id: uid('el'), groupId, x: e.x + ox, y: e.y + oy };
+    const copy: SlideElement = { ...e, id: ids.get(e.id)!, groupId, x: e.x + ox, y: e.y + oy };
+    if (e.connect) {
+      const connect = { from: end(e.connect.from), to: end(e.connect.to) };
+      copy.connect = connect.from || connect.to ? connect : undefined;
+    }
+    return copy;
   }));
 }
 
@@ -395,11 +407,17 @@ const boxCentre = (e: Pick<SlideElement, 'x' | 'y' | 'w' | 'h'>): SitePt => [e.x
  * from its bottom), a tie going to the lower site index (an exact diagonal joins bottom to top;
  * shapes with one centre both take site 0). With one given, the other end is the other shape's
  * site closest to it. `a`, `b`: each shape's sites in slide space; `ca`, `cb`: their box centres.
+ * `crosses(i, j)`: whether the segment from a's site i to b's site j runs through either shape's
+ * inside (`shapeSiteCrossings`). When the facing pair does (a wide header over a child near its
+ * right end), the default is the best-aligned pair that crosses neither, the shorter on a tie; when
+ * every pair crosses (concentric shapes), the facing pair (DeckCraft b774a93d · 80065e2f · 80ec074a).
  */
-export function connectorSites(a: SitePt[], b: SitePt[], ca: SitePt, cb: SitePt, fromSite?: number, toSite?: number): [number, number] {
-  const facing = (v: SitePt[], c: SitePt, dx: number, dy: number) => {
+export function connectorSites(a: SitePt[], b: SitePt[], ca: SitePt, cb: SitePt, fromSite?: number, toSite?: number, crosses?: (i: number, j: number) => boolean): [number, number] {
+  const siteCos = (v: SitePt[], c: SitePt, dx: number, dy: number) => {
     const len = Math.max(Math.hypot(dx, dy), 1e-9);
-    const cos = v.map(([x, y]) => { const sx = x - c[0], sy = y - c[1]; return (sx * dx + sy * dy) / (Math.max(Math.hypot(sx, sy), 1e-9) * len); });
+    return v.map(([x, y]) => { const sx = x - c[0], sy = y - c[1]; return (sx * dx + sy * dy) / (Math.max(Math.hypot(sx, sy), 1e-9) * len); });
+  };
+  const facing = (cos: number[]) => {
     const best = Math.max(...cos);
     return Math.max(0, cos.findIndex((x) => x >= best - 1e-9));
   };
@@ -413,7 +431,40 @@ export function connectorSites(a: SitePt[], b: SitePt[], ca: SitePt, cb: SitePt,
   if (fi !== undefined && ti !== undefined) return [fi, ti];
   if (fi !== undefined) return [fi, closest(b, a[fi])];
   if (ti !== undefined) return [closest(a, b[ti]), ti];
-  return [facing(a, ca, cb[0] - ca[0], cb[1] - ca[1]), facing(b, cb, ca[0] - cb[0], ca[1] - cb[1])];
+  const dx = cb[0] - ca[0], dy = cb[1] - ca[1];
+  const cosA = siteCos(a, ca, dx, dy), cosB = siteCos(b, cb, -dx, -dy);
+  const pair: [number, number] = [facing(cosA), facing(cosB)];
+  if (!crosses?.(pair[0], pair[1])) return pair;
+  let best: [number, number, number, number] | null = null;
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      if (crosses(i, j)) continue;
+      const score = cosA[i] + cosB[j], len = Math.hypot(b[j][0] - a[i][0], b[j][1] - a[i][1]);
+      if (!best || score > best[2] + 1e-9 || (Math.abs(score - best[2]) <= 1e-9 && len < best[3] - 1e-9)) best = [i, j, score, len];
+    }
+  }
+  return best ? [best[0], best[1]] : pair;
+}
+
+/** Whether a rectangle's site `i` (0 top, 1 left, 2 bottom, 3 right) faces straight up or down on the
+ * slide, on a horizontal edge: the way it faces (-1 up, 1 down), else null (DeckCraft c9b5c52a). */
+function rectSiteVertical(e: SlideElement, i: number): number | null {
+  const ps = pathShapeOf(e);
+  if (ps.shape !== 'rect' || ps.path || !(e.w > 0) || !(e.h > 0) || i < 0 || i > 3) return null;
+  const r = ((e.rotation ?? 0) * Math.PI) / 180;
+  const turn = ([x, y]: SitePt): SitePt => {
+    const fx = e.flipH ? -x : x, fy = e.flipV ? -y : y;
+    return [fx * Math.cos(r) - fy * Math.sin(r), fx * Math.sin(r) + fy * Math.cos(r)];
+  };
+  const [out, edge] = ([[[0, -1], [1, 0]], [[-1, 0], [0, 1]], [[0, 1], [1, 0]], [[1, 0], [0, 1]]] as SitePt[][])[i].map(turn);
+  return Math.abs(out[0]) <= Math.abs(out[1]) * 1e-9 && Math.abs(edge[1]) <= Math.abs(edge[0]) * 1e-9 ? Math.sign(out[1]) : null;
+}
+
+/** An elbow (bentConnector3) from p0 to p1 turned a quarter, so both its end legs run up or down: its
+ * box swaps width and height about the same centre, its flips keep the ends (DeckCraft c9b5c52a). */
+function verticalElbow(p0: SitePt, p1: SitePt): Pick<SlideElement, 'x' | 'y' | 'w' | 'h' | 'flipH' | 'flipV' | 'rotation'> {
+  const dx = p1[0] - p0[0], dy = p1[1] - p0[1], w = Math.abs(dy), h = Math.abs(dx);
+  return { x: (p0[0] + p1[0] - w) / 2, y: (p0[1] + p1[1] - h) / 2, w, h, rotation: 90, flipH: dy < 0 || undefined, flipV: dx > 0 || undefined };
 }
 
 /** Glued connectors follow the objects they join (after a move, resize or rotation). */
@@ -444,12 +495,23 @@ export function routeConnectors(els: Elements): Elements {
     if (!sa.length || !sb.length) return e;
     // A site the object does not have (its shape changed, or a file named one it lacks) is chosen
     // again as DeckCraft's shape.connect does for a site left unsaid, and the end keeps the new one.
-    const [i, j] = connectorSites(sa, sb, boxCentre(a), boxCentre(b), e.connect.from!.site, e.connect.to!.site);
+    // Sites chosen again leave out pairs whose segment runs through either shape (asked of the engine only then).
+    let crossings: boolean[][] | null | undefined;
+    const crosses = (i: number, j: number) => !!(crossings === undefined ? (crossings = shapeSiteCrossings(pathShapeOf(a), pathShapeOf(b))) : crossings)?.[i]?.[j];
+    const [i, j] = connectorSites(sa, sb, boxCentre(a), boxCentre(b), e.connect.from!.site, e.connect.to!.site, crosses);
     const from = i === e.connect.from!.site ? e.connect.from! : { ...e.connect.from!, site: i };
     const to = j === e.connect.to!.site ? e.connect.to! : { ...e.connect.to!, site: j };
-    const box = lineBox(sa[i][0], sa[i][1], sb[j][0], sb[j][1]);
+    const p0 = sa[i], p1 = sb[j];
+    // An elbow between rectangle sites that face each other up and down leaves and enters vertically:
+    // it is turned a quarter, whatever its middle leg's adjustment (DeckCraft c9b5c52a · daebfb9f); ends
+    // in line stay a straight run. Otherwise it is an ordinary unturned frame again (4b837467).
+    const up = e.shape === 'bentConnector3' ? [rectSiteVertical(a, i), rectSiteVertical(b, j)] : [null, null];
+    const dy = p1[1] - p0[1];
+    const vertical = up[0] !== null && up[1] !== null && Math.abs(p1[0] - p0[0]) > 1e-6 && dy * up[0] > 0 && dy * up[1] < 0;
+    const box = vertical ? verticalElbow(p0, p1) : { ...lineBox(p0[0], p0[1], p1[0], p1[1]), rotation: undefined };
     const resited = from !== e.connect.from || to !== e.connect.to;
-    const same = !resited && box.x === e.x && box.y === e.y && box.w === e.w && box.h === e.h && !!box.flipH === !!e.flipH && !!box.flipV === !!e.flipV;
-    return same ? e : { ...e, ...box, rotation: undefined, ...(resited ? { connect: { from, to } } : {}) };
+    const same = !resited && box.x === e.x && box.y === e.y && box.w === e.w && box.h === e.h && !!box.flipH === !!e.flipH && !!box.flipV === !!e.flipV
+      && (box.rotation ?? 0) === (e.rotation ?? 0);
+    return same ? e : { ...e, ...box, ...(resited ? { connect: { from, to } } : {}) };
   }
 }

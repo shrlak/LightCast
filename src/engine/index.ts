@@ -253,7 +253,9 @@ export interface TableCellBox { r: number; c: number; x: number; y: number; w: n
 export type TableAction = 'insertRowAbove' | 'insertRowBelow' | 'insertColLeft' | 'insertColRight' | 'deleteRow' | 'deleteCol' | 'merge' | 'split' | 'distributeRows' | 'distributeCols';
 export const tableStyles = () => (once('tableStyles', () => engineCall<{ id: string; label: string }[]>('table.styles')) as { id: string; label: string }[] | null) ?? [];
 export const newTable = (rows: number, cols: number) => engineCall<TableData>('table.edit', { table: {}, action: 'new', r: rows, c: cols });
-export const editTable = (table: TableData, action: TableAction, r: number, c: number, r1 = r, c1 = c) => engineCall<TableData>('table.edit', { table, action, r, c, r1, c1 });
+/** `keepWidth` (insertColLeft / insertColRight): the columns shrink in proportion so their widths sum as before (DeckCraft keepWidth). */
+export const editTable = (table: TableData, action: TableAction, r: number, c: number, r1 = r, c1 = c, keepWidth?: boolean) =>
+  engineCall<TableData>('table.edit', { table, action, r, c, r1, c1, ...(keepWidth ? { keepWidth } : {}) });
 const tableCache = cached<TableCellBox[]>(500);
 export const layoutTable = (table: TableData, w: number, h: number, scheme?: string) =>
   tableCache(`${JSON.stringify(table)}|${w}|${h}|${scheme ?? ''}`, () => engineCall<{ cells: TableCellBox[] }>('table.layout', { table, w, h, scheme })?.cells ?? null) ?? [];
@@ -333,6 +335,9 @@ export const shapeToPath = (shape: PathShape) => engineCall<{ path: string; path
 export const connectShapes = (from: PathShape, to: PathShape, fromSite?: number, toSite?: number) =>
   engineCall<{ x0: number; y0: number; x1: number; y1: number; fromSite: number; toSite: number }>('shape.connect', { from, to, fromSite, toSite });
 export const shapeSites = (shape: PathShape) => engineCall<[number, number][]>('shape.sites', { shape }) ?? [];
+/** `[i][j]`: does the straight segment from `from`'s site i to `to`'s site j run through either shape's inside?
+ * Null when the engine cannot say (not loaded, or a build without it). */
+export const shapeSiteCrossings = (from: PathShape, to: PathShape) => engineCall<boolean[][]>('shape.siteCrossings', { from, to });
 
 // ── SmartArt ──────────────────────────────────────────────────────────────────────────────────
 export interface SmartArtCatalog { layouts: { id: string; label: string }[]; styles: { id: string; label: string }[]; colors: { id: string; label: string }[] }

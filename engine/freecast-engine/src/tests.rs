@@ -849,3 +849,110 @@ fn table_insert_column_copies_the_neighbours_width_and_formatting() {
     assert_eq!(inside["rows"][0][1]["hMerge"], true);
     assert_eq!(inside["rows"][0][1]["fill"], "#00ff00");
 }
+
+/// Non-zero winding of slide point (`px`, `py`) in a merge result (a box and `M…L…Z` polygons in it),
+/// as the slide fills a custom path.
+fn merged_winding(r: &Value, px: f64, py: f64) -> i32 {
+    let (ox, oy) = (r["x"].as_f64().unwrap(), r["y"].as_f64().unwrap());
+    let nums: Vec<f64> = r["path"].as_str().unwrap().split(|c: char| c == ' ' || c.is_ascii_alphabetic()).filter(|t| !t.is_empty()).map(|t| t.parse().unwrap()).collect();
+    let mut rings: Vec<Vec<[f64; 2]>> = vec![];
+    let mut k = 0;
+    for tok in r["path"].as_str().unwrap().split(' ') {
+        match tok.chars().next() {
+            Some('M') => rings.push(vec![]),
+            Some('Z') | None => continue,
+            _ => {}
+        }
+        if tok.starts_with('M') || tok.starts_with('L') {
+            rings.last_mut().unwrap().push([nums[k] + ox, nums[k + 1] + oy]);
+            k += 2;
+        }
+    }
+    let mut w = 0;
+    for ring in &rings {
+        for i in 0..ring.len() {
+            let (a, b) = (ring[i], ring[(i + 1) % ring.len()]);
+            let side = (b[0] - a[0]) * (py - a[1]) - (px - a[0]) * (b[1] - a[1]);
+            if a[1] <= py && b[1] > py && side > 0.0 {
+                w += 1;
+            } else if a[1] > py && b[1] <= py && side < 0.0 {
+                w -= 1;
+            }
+        }
+    }
+    w
+}
+
+/// DeckCraft ea6ddf70 · f03c1bc0: a donut's even-odd hole stays empty through every merge.
+#[test]
+fn every_merge_keeps_a_donut_hole_empty() {
+    let ring = json!({"shape": "donut", "x": 100, "y": 100, "w": 200, "h": 200});
+    for (mode, cutter) in [
+        ("union", json!({"shape": "rect", "x": 400, "y": 100, "w": 40, "h": 40})),
+        ("combine", json!({"shape": "rect", "x": 400, "y": 100, "w": 40, "h": 40})),
+        ("subtract", json!({"shape": "rect", "x": 400, "y": 100, "w": 40, "h": 40})),
+        ("intersect", json!({"shape": "rect", "x": 50, "y": 50, "w": 300, "h": 300})),
+        ("fragment", json!({"shape": "rect", "x": 400, "y": 100, "w": 40, "h": 40})),
+    ] {
+        let out = ok(json!({"op": "shape.merge", "mode": mode, "shapes": [ring, cutter]}));
+        let out = out.as_array().unwrap();
+        let filled = |x: f64, y: f64| out.iter().filter(|r| merged_winding(r, x, y) != 0).count();
+        assert_eq!(filled(135.0, 135.0), 1, "{mode}: the ring stays filled");
+        assert_eq!(filled(200.0, 200.0), 0, "{mode}: the hole stays empty");
+    }
+    // Fragment: one ring (with its hole) and one rectangle.
+    let frag = ok(json!({"op": "shape.merge", "mode": "fragment", "shapes": [ring, {"shape": "rect", "x": 400, "y": 100, "w": 40, "h": 40}]}));
+    assert_eq!(frag.as_array().unwrap().len(), 2);
+}
+
+/// DeckCraft 268c989c: Fragment gives each disconnected part its own shape (a ring cut by a cross
+/// is four quarters, not one shape per region).
+#[test]
+fn fragment_splits_disconnected_parts() {
+    let ring = json!({"shape": "donut", "x": 100, "y": 100, "w": 200, "h": 200});
+    let across = json!({"shape": "rect", "x": 80, "y": 190, "w": 240, "h": 20});
+    let down = json!({"shape": "rect", "x": 190, "y": 80, "w": 20, "h": 240});
+    let out = ok(json!({"op": "shape.merge", "mode": "fragment", "shapes": [ring, across, down]}));
+    let out = out.as_array().unwrap();
+    let at = |x: f64, y: f64| out.iter().position(|r| merged_winding(r, x, y) != 0);
+    let quarters: std::collections::HashSet<_> = [(135.0, 135.0), (265.0, 135.0), (135.0, 265.0), (265.0, 265.0)].iter().map(|&(x, y)| at(x, y).expect("a quarter")).collect();
+    assert_eq!(quarters.len(), 4, "each quarter of the ring is its own shape");
+    assert!(at(200.0, 200.0).is_some(), "the cutters still cover the centre");
+    for r in out {
+        assert_eq!(r["path"].as_str().unwrap().matches('M').count(), 1, "every fragment is one connected part: {r}");
+    }
+}
+
+/// DeckCraft aa43f55b: with nothing that cuts it, Fragment still separates a union's parts.
+#[test]
+fn fragment_separates_an_uncut_union() {
+    let left = json!({"shape": "rect", "x": 100, "y": 100, "w": 40, "h": 40});
+    let right = json!({"shape": "rect", "x": 220, "y": 100, "w": 40, "h": 40});
+    let union = ok(json!({"op": "shape.merge", "mode": "union", "shapes": [left, right]}));
+    assert_eq!(union.as_array().unwrap().len(), 1);
+    let empty = json!({"path": "", "x": 0, "y": 0, "w": 10, "h": 10});
+    let frag = ok(json!({"op": "shape.merge", "mode": "fragment", "shapes": [union[0], empty]}));
+    assert_eq!(frag.as_array().unwrap().len(), 2, "{frag}");
+    assert!(ok(json!({"op": "shape.merge", "mode": "fragment", "shapes": [empty, empty]})).as_array().unwrap().is_empty());
+    // An area-less first operand: the other one is the only fragment.
+    let one = ok(json!({"op": "shape.merge", "mode": "fragment", "shapes": [empty, {"shape": "rect", "x": 0, "y": 0, "w": 10, "h": 10}]}));
+    assert_eq!(one.as_array().unwrap().len(), 1);
+}
+
+/// DeckCraft b774a93d · 80065e2f · 80ec074a: which site pairs run through either shape, judged on
+/// the outline (a triangle's slanted side site is inside its box but on its outline).
+#[test]
+fn site_crossings_judge_the_outline_not_the_box() {
+    let header = json!({"shape": "rect", "x": 0, "y": 0, "w": 400, "h": 50});
+    let child = json!({"shape": "rect", "x": 300, "y": 100, "w": 100, "h": 50});
+    let m = ok(json!({"op": "shape.siteCrossings", "from": header, "to": child}));
+    assert_eq!(m.as_array().unwrap().len(), 4);
+    assert_eq!(m[3][1], true, "header right to child left enters the child through its top");
+    assert_eq!(m[2][1], false, "header bottom to child left crosses neither");
+    let tri = json!({"shape": "triangle", "x": 0, "y": 0, "w": 100, "h": 100});
+    let rect = json!({"shape": "rect", "x": 300, "y": 25, "w": 100, "h": 50});
+    assert_eq!(ok(json!({"op": "shape.siteCrossings", "from": tri, "to": rect}))[5][1], false);
+    let a = json!({"shape": "rect", "x": 0, "y": 0, "w": 100, "h": 100});
+    let touching = json!({"shape": "rect", "x": 100, "y": 0, "w": 100, "h": 100});
+    assert_eq!(ok(json!({"op": "shape.siteCrossings", "from": a, "to": touching}))[3][1], false, "one shared point crosses nothing");
+}

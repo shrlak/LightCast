@@ -151,6 +151,7 @@ pub fn handle(req: &Value) -> Res {
         "shape.toPath" => merge::to_path(args(req)?),
         "shape.connect" => merge::connect(args(req)?),
         "shape.sites" => merge::sites_of(args(req)?),
+        "shape.siteCrossings" => merge::site_crossings(args(req)?),
         "picture.catalog" => picture::catalog(),
         "picture.process" => picture::process(args(req)?),
         "smartart.catalog" => smartart_fc::catalog(),

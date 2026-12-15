@@ -23,7 +23,7 @@ import {
   lineBox, makeFreeform, pathShapeOf, routeConnectors,
 } from '../../domain/editOps';
 import { anchors, bounds as pathBounds, closePath, deletePoint, deleteSegment, insertPoint, moveAnchor, nearestOnPath, setHandle, openPath, parsePath, setPointType, setSegmentType, shiftPath, writePath, type Seg } from '../../domain/pathEdit';
-import { cancelledPress } from '../../domain/canvasGestures';
+import { cancelledPress, modifierPress } from '../../domain/canvasGestures';
 import { DEFAULT_GRID_PX, dragGuidePos, dropGuide, gridStep, guideAt, guideCount, guideLabel, type GuideAxis } from '../../domain/guides';
 import { boundsOf, hitBox, marqueeIds, resizeBox, rotateBoxes, rotateTo, shapeAdjust, shapeSites, snapBox, type EBox, type Handle } from '../../engine';
 import { aspectLocked, clickBox, constrain45, cycleSelection, drawBox, tabHasWork, duplicateOffset, FINE_NUDGE, freeformPath, lineEnds, moveLineEnd, movableIds, NUDGE, resizeFlip, scribbleCloses, selectAllIds, type LastDuplicate, type Pt } from '../../domain/shapeOps';
@@ -88,7 +88,9 @@ export interface ViewOptions {
 }
 
 type Drag =
-  | { mode: 'move'; ids: string[]; startX: number; startY: number; orig: Map<string, Box>; moved: boolean; copy: boolean; clickedText: string | null; enter?: { group: string; hit: string } }
+  | { mode: 'move'; ids: string[]; startX: number; startY: number; orig: Map<string, Box>; moved: boolean; copy: boolean; clickedText: string | null; enter?: { group: string; hit: string };
+      /** Shift pressed on a selected object: the selection a click (no drag) leaves (DeckCraft 24074e41). */
+      onClick?: string[] | null }
   | { mode: 'resize'; ids: string[]; handle: Handle; startX: number; startY: number; unit: EBox; orig: Map<string, Box & { rot: number }>; moved: boolean }
   | { mode: 'rotate'; id: string; ids: string[]; unit: EBox; moved: boolean }
   | { mode: 'lineEnd'; id: string; end: 0 | 1; moved: boolean; glue?: { id: string; site: number } | null }
@@ -543,11 +545,13 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
     const groupMembers = hitGroup ? elements.filter((x) => x.groupId === hitGroup).map((x) => x.id) : [];
     const enter = already && !inGroup && !(e.shiftKey || e.ctrlKey || e.metaKey) && !!hitGroup && sel.length === groupMembers.length && groupMembers.every((id) => sel.includes(id))
       ? { group: hitGroup!, hit } : undefined;
+    let onClick: string[] | null = null;
     if (e.shiftKey || e.ctrlKey || e.metaKey) {
       const group = expandSelection(elements, [hit]);
-      next = already ? next.filter((id) => !group.includes(id)) : [...next, hit];
-      onSelect(next);
-      if (already) return;
+      const press = modifierPress(next, hit, group, already, { shift: e.shiftKey, ctrl: e.ctrlKey, meta: e.metaKey, alt: e.altKey }, !!elOf(hit)?.locked);
+      if (press.selection !== next) { next = press.selection; onSelect(next); }
+      if (!press.drag) return;
+      onClick = press.onClick;
     } else if (!already) {
       next = [hit];
       onSelect(next);
@@ -557,7 +561,7 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
     const ids = movableIds(elements, all);
     const el = elOf(hit);
     drag.current = {
-      mode: 'move', ids, startX: x, startY: y, moved: false, copy: false, enter,
+      mode: 'move', ids, startX: x, startY: y, moved: false, copy: false, enter, onClick,
       orig: new Map(ids.map((id) => { const o = elOf(id)!; return [id, { x: o.x, y: o.y, w: o.w, h: o.h }]; })),
       clickedText: already && all.length === 1 && (el?.kind === 'text' || (el?.kind === 'shape' && !!el.text)) ? hit : el?.kind === 'text' && all.length === 1 && !el.groupId ? hit : null,
     };
@@ -906,6 +910,7 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
     }
     if (d.mode === 'move') {
       if (!d.moved) {
+        if (d.onClick) { onSelect(d.onClick); return; }
         if (d.enter && !(e.shiftKey || e.ctrlKey || e.metaKey)) { enterGroup(d.enter.group); onSelect([d.enter.hit]); return; }
         // A click on text (no drag) puts the cursor in it, as in PowerPoint.
         if (d.clickedText && !(e.shiftKey || e.ctrlKey || e.metaKey)) startEditing(d.clickedText, { start: { point: [e.clientX, e.clientY] } });
