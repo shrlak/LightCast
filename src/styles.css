@@ -1019,7 +1019,12 @@ body[data-view='team'][data-remote-appearance='light'] { --bg: #f5f6f8; --panel:
 .retreat-look { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(220px, 360px); gap: 16px; align-items: start; }
 .retreat-look-modal { width: min(920px, 96vw); }
 .retreat-look-preview { position: sticky; top: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
-.retreat-look-off { aspect-ratio: 4 / 3; display: grid; place-items: center; color: var(--muted); }
+.retreat-look-side { position: sticky; top: 0; gap: 8px; }
+.retreat-look-side .retreat-look-preview { position: static; }
+.retreat-look-parts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.retreat-look-part { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; font-size: 12px; }
+.retreat-look-part.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.retreat-look-part .canvas-frame { border-radius: 4px; overflow: hidden; pointer-events: none; }
 .motion-styles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .motion-style { display: flex; flex-direction: column; align-items: stretch; gap: 4px; padding: 4px; font-size: 12px; }
 .motion-style.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

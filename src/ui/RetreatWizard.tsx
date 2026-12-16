@@ -282,7 +282,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
               <div className="card stack">
                 <h3>배경</h3>
                 <p className="hint">수련회 슬라이드는 교회 수련회 PPT의 배경 사진을 그대로 씁니다 — 제목은 예배당, 찬양 · 가사 · 말씀 본문은 밤하늘, 설교말씀 · 설교는 성경, 기도 · 축도 · 광고는 각자의 사진. <b>움직이는 배경 사용</b>을 켜면 밤하늘 대신 주제에 맞는 움직이는 배경이 나오고, 만든 뒤에도 <b>수련회 배경</b>에서 바꿀 수 있습니다.</p>
-                <RetreatLookEditor look={look} theme={state.library.themes.find((t) => t.id === 'theme_bold') ?? state.library.themes[0]} showTheme={false}
+                <RetreatLookEditor look={look} themes={state.library.themes} name={d.name} showTheme={false}
                   onChange={(l) => set({ look: l, theme: l.theme })} />
               </div>
               <div className="card stack">
