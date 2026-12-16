@@ -91,10 +91,18 @@ export function defaultRetreat(friday: string): RetreatDraft {
  * the 수련회 lyrics theme: the 주일예배 font, every line kept on one line. Anything else is returned as is.
  */
 export function withRetreatLyricsTheme(p: Presentation): Presentation {
-  const retreatSong = p.retreatBg && p.folder === 'Songs' && p.themeId === 'theme_classic' && !p.slidesEdited
+  const retreatSong = p.retreatBg && p.folder === 'Songs' && !p.protected && !p.slidesEdited && (p.themeId === 'theme_classic' || p.themeId === RETREAT_LYRICS_THEME)
     && p.slides.length > 0 && p.slides.every((s) => /^Slide \d+$/.test(s.group) || s.group === 'Title');
-  return retreatSong ? { ...p, themeId: RETREAT_LYRICS_THEME } : p;
+  if (!retreatSong) return p;
+  // A song made before every song opened on its title gets that slide (an id from the song, so every
+  // computer adds the same one).
+  const titled = p.slides.some((s) => s.group === 'Title') ? p.slides : [{ ...songTitleSlide(p.title), id: `${p.id}-title` }, ...p.slides];
+  return titled === p.slides && p.themeId === RETREAT_LYRICS_THEME ? p : { ...p, themeId: RETREAT_LYRICS_THEME, slides: titled };
 }
+
+/** The 수련회 song title, as in the church's retreat deck: the same slide before every song's lyrics, bold and centred. */
+export const RETREAT_SONG_TITLE_STYLE = { fontSize: 108, fontWeight: 700 } as const;
+export const songTitleSlide = (title: string): Slide => ({ id: uid('s'), group: 'Title', text: title, style: { ...RETREAT_SONG_TITLE_STYLE } });
 
 /**
  * Text on the night sky is Calibri: every slide of a night-sky deck (a 수련회 찬양 · 말씀 deck, which
@@ -200,12 +208,9 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
             items.push({ id: uid('pli'), presentationId: linked.id });
             continue;
           }
-          const slides = lyricSlides(song.text, draft.linesPerSlide).map((t, i) => s(`Slide ${i + 1}`, t, { caption: song.title }));
-          if (!slides.length) {
-            warnings.push(`“${song.title}”: no lyrics`);
-            slides.push(s('Title', song.title));
-          }
-          add(song.title, slides, RETREAT_LYRICS_THEME, { folder: 'Songs' }, true);
+          const lyrics = lyricSlides(song.text, draft.linesPerSlide).map((t, i) => s(`Slide ${i + 1}`, t, { caption: song.title }));
+          if (!lyrics.length) warnings.push(`“${song.title}”: no lyrics`);
+          add(song.title, [songTitleSlide(song.title), ...lyrics], RETREAT_LYRICS_THEME, { folder: 'Songs' }, true);
         }
         break;
       }
