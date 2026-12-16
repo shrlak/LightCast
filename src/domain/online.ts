@@ -3,7 +3,7 @@
 import type { Presentation, Slide } from './types';
 import { uid } from './lyrics';
 import { songToPresentation, titleKey, type SongDraft } from './sunday/songs';
-import { CHURCH_BACKGROUNDS } from './defaults';
+import { CHURCH_BACKGROUNDS, RETREAT_LYRICS_THEME } from './defaults';
 
 /** Default server: the church's GitHub repo (public/ folder). Any server with the same files works. */
 export const DEFAULT_SERVER = 'https://raw.githubusercontent.com/shrlak/ppt/main/public/';
@@ -111,7 +111,7 @@ export async function fetchOnlineSongs(linesPerSlide: number): Promise<Presentat
       if (!id || seen.has(id) || !Array.isArray(s.slides)) continue;
       seen.add(id);
       const slides: Slide[] = s.slides.map((lines, i) => ({ id: uid('s'), group: `Slide ${i + 1}`, text: lines.join('\n') }));
-      out.push({ id, title: s.title, slides, themeId: 'theme_bold', folder: ONLINE_FOLDER, online: true, background: CHURCH_BACKGROUNDS.nightSky });
+      out.push({ id, title: s.title, slides, themeId: RETREAT_LYRICS_THEME, folder: ONLINE_FOLDER, online: true, background: CHURCH_BACKGROUNDS.nightSky });
     }
   } catch {
     // optional file
