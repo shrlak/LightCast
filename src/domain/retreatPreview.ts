@@ -1,0 +1,30 @@
+import { RETREAT_BACKGROUNDS } from './defaults';
+import type { Background, Slide } from './types';
+
+/** One kind of slide in the 수련회 PPT, as the 배경 preview shows it. */
+export interface RetreatPreviewPart {
+  id: string;
+  label: string;
+  slide: Slide;
+  themeId: string;
+  background: Background;
+  /** Takes the moving background instead of its photo while 움직이는 배경 is on. */
+  follows: boolean;
+}
+
+/**
+ * The slides of a 수련회 PPT, one of each kind, with the photo `buildMeeting` gives it:
+ * 제목 on the chapel, 찬양 · 가사 on the night sky, 설교말씀 on the Bible, then 기도, 축도 and 광고.
+ */
+export function retreatPreviewParts(name: string, theme: string): RetreatPreviewPart[] {
+  const bg = RETREAT_BACKGROUNDS;
+  const slide = (id: string, group: string, text: string, subtext?: string): Slide => ({ id: `retreat-preview-${id}`, group, text, subtext });
+  return [
+    { id: 'title', label: '제목', slide: slide('title', 'Title', name.trim() || '수련회', theme.trim() || undefined), themeId: 'theme_bold', background: bg.title, follows: false },
+    { id: 'worship', label: '찬양 · 가사', slide: slide('worship', 'Slide 1', '주님의 빛 가운데\n우리 함께 걸어가리'), themeId: 'theme_classic', background: bg.nightSky, follows: true },
+    { id: 'scripture', label: '설교말씀', slide: slide('scripture', '설교말씀', '설교말씀', '본문'), themeId: 'theme_bold', background: bg.bible, follows: false },
+    { id: 'prayer', label: '기도', slide: slide('prayer', 'Prayer', '기도'), themeId: 'theme_bold', background: bg.prayer, follows: false },
+    { id: 'benediction', label: '축도', slide: slide('benediction', 'Benediction', '축도'), themeId: 'theme_bold', background: bg.benediction, follows: false },
+    { id: 'announcements', label: '광고', slide: slide('announcements', '광고', '광고'), themeId: 'theme_info', background: bg.announcements, follows: false },
+  ];
+}
