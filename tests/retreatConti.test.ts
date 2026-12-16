@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import plan2027 from './fixtures/retreat/conti-2027-plan.json';
 import {
-  cleanSongTitle, draftFromConti, lyricBatches, lyricsFor, matchSheets, meetingDate, meetingKind, readableText, sheetGroups,
+  cleanSongTitle, draftFromConti, joinedName, lyricBatches, lyricsFor, matchSheets, meetingDate, meetingKind, readableText, sheetGroups,
   type ContiPlan,
 } from '../src/domain/retreatConti';
-import { buildMeeting, defaultRetreat, meetingTag } from '../src/domain/retreat';
+import { buildMeeting, defaultRetreat, meetingFileName, meetingTag } from '../src/domain/retreat';
 import { readConti, type ContiReaderDeps } from '../src/domain/retreatContiRead';
 import { isEmptyPlaylist, playlistsToAutoDelete } from '../src/domain/playlistCleanup';
 import { createSeedLibrary } from '../src/domain/defaults';
@@ -85,32 +85,44 @@ describe('the draft the 2027 콘티 makes', () => {
     expect(d.subtitle).toBe('피츠버그 한인 중앙교회 대학청년부');
     expect(d.translations).toEqual(base.translations);
   });
-  it('has the seven meetings on their dates', () => {
+  it('makes five PPTs: each 기도회 joins the 예배 before it', () => {
     expect(d.meetings.map((m) => [m.name, m.date])).toEqual([
-      ['금 오후 예배', '2027-01-15'], ['금 오후 기도회', '2027-01-15'], ['토 오전 특강 전', '2027-01-16'], ['토 오후 예배', '2027-01-16'],
-      ['토 오후 기도회', '2027-01-16'], ['토 찬양집회', '2027-01-16'], ['주일 예배', '2027-01-17'],
+      ['금 오후 예배 + 기도회', '2027-01-15'], ['토 오전 특강 전', '2027-01-16'], ['토 오후 예배 + 기도회', '2027-01-16'],
+      ['토 찬양집회', '2027-01-16'], ['주일 예배', '2027-01-17'],
     ]);
+    expect(d.meetings.map(meetingFileName)).toEqual(['0115_Retreat_Afternoon', '0116_Retreat_Lecture', '0116_Retreat_Afternoon', '0116_Retreat_Praise', '0117_Retreat_Sunday']);
   });
   it('lays each meeting out by its kind, with its songs', () => {
     const kinds = d.meetings.map((m) => m.blocks.map((b) => b.kind).join(' '));
-    expect(kinds[0]).toBe('title worship scripture sermonTitle blank prayer benediction announcements');
-    expect(kinds[1]).toBe('worship prayer');
-    expect(kinds[2]).toBe('title worship');
-    expect(kinds[5]).toBe('title worship prayer');
-    const songs = (i: number) => d.meetings[i].blocks.flatMap((b) => (b.kind === 'worship' ? b.songs.map((s) => s.title) : []));
-    expect(songs(2)).toEqual(['주의 자비가 내려와', '천국은 마치', 'Sing sing sing']);
-    expect(songs(5)).toHaveLength(14);
-    expect(songs(6)).toEqual(['시편 139편', '교회여 일어나라', '마음이 상한 자를', '임재', '우리는 주의 움직이는 교회']);
-    const heading = d.meetings[1].blocks.find((b) => b.kind === 'worship');
-    expect(heading).toMatchObject({ heading: '기도회' });
+    expect(kinds[0]).toBe('title worship scripture sermonTitle blank worship prayer benediction announcements');
+    expect(kinds[1]).toBe('title worship');
+    expect(kinds[2]).toBe(kinds[0]);
+    expect(kinds[3]).toBe('title worship prayer');
+    expect(kinds[4]).toBe('title worship scripture sermonTitle blank prayer benediction announcements');
+    const worship = (i: number) => d.meetings[i].blocks.flatMap((b) => (b.kind === 'worship' ? [[b.heading, ...b.songs.map((s) => s.title)]] : []));
+    expect(worship(0)).toEqual([
+      ['찬양', '내 안에 부어주소서', '주 안에서 기뻐해', 'another one', '마음이 상한 자를'],
+      ['기도회', '비 준비하시니', '모든 상황 속에서', '주 은혜임을', '십자가를 참으신'],
+    ]);
+    expect(worship(2)).toEqual([
+      ['찬양', '교회여 일어나라', '깊어진 삶을 주께', '나의 맘 받으소서'],
+      ['기도회', '그가 오신 이유', '믿음이 없이는', '내 삶은 주의 것', '여호와께 돌아가자'],
+    ]);
+    expect(worship(1)).toEqual([['찬양', '주의 자비가 내려와', '천국은 마치', 'Sing sing sing']]);
+    expect(worship(3)[0]).toHaveLength(15);
+    expect(worship(4)).toEqual([['찬양', '시편 139편', '교회여 일어나라', '마음이 상한 자를', '임재', '우리는 주의 움직이는 교회']]);
+  });
+  it('keeps a 기도회 on another day, or after something other than a 예배, on its own', () => {
+    const own: ContiPlan = { ...plan, meetings: [plan.meetings[0], { ...plan.meetings[1], date: '2027-01-16' }, plan.meetings[2], { ...plan.meetings[4] }] };
+    expect(draftFromConti(base, own, (_m, _k, title) => ({ title, text: '' }), '2026-12-18').meetings.map((m) => m.name)).toEqual(['금 오후 예배', '금 오후 기도회', '토 오전 특강 전', '토 오후 기도회']);
   });
   it('puts each sermon at the first 예배 under it', () => {
     const of = (i: number) => d.meetings[i].blocks.flatMap((b) => (b.kind === 'scripture' ? [b.refs] : b.kind === 'sermonTitle' ? [b.title] : []));
     expect(of(0)).toEqual(['학개 1장 1-13절', '마음이 움직여 지지 않을 때']);
-    expect(of(3)).toEqual(['학개 2장 10-19절', '마음이 움직인 그 이후..']);
-    expect(of(6)).toEqual(['', '']);
+    expect(of(2)).toEqual(['학개 2장 10-19절', '마음이 움직인 그 이후..']);
+    expect(of(4)).toEqual(['', '']);
     expect(d.meetings[0].blocks.at(-1)).toMatchObject({ kind: 'announcements', heading: 'OT | 광고' });
-    expect(d.meetings[3].blocks.at(-1)).toMatchObject({ kind: 'announcements', heading: '광고' });
+    expect(d.meetings[2].blocks.at(-1)).toMatchObject({ kind: 'announcements', heading: '광고' });
   });
   it('leaves struck songs out', () => {
     const struck: ContiPlan = { ...plan, meetings: [{ ...plan.meetings[0], songs: [...plan.meetings[0].songs, { title: 'Celebrate the light', key: '', struck: true, medleyWithNext: false }] }] };
@@ -211,5 +223,8 @@ describe('수련회 playlists are deleted only by hand', () => {
   it('names the 주일 file apart from the others', () => {
     expect(meetingTag('주일 예배')).toBe('Sunday');
     expect(meetingTag('금 오후 기도회')).toBe('Prayer');
+    expect(meetingTag('금 오후 예배 + 기도회')).toBe('Afternoon');
+    expect(joinedName('금 오후 예배', '금 오후 기도회')).toBe('금 오후 예배 + 기도회');
+    expect(joinedName('금요일 저녁예배', '기도회')).toBe('금요일 저녁예배 + 기도회');
   });
 });

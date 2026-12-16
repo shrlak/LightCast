@@ -166,12 +166,28 @@ export function meetingKind(name: string): MeetingKind {
   return 'other';
 }
 
+/** "금 오후 예배" + "금 오후 기도회" → "금 오후 예배 + 기도회" (the words they share are said once). */
+export function joinedName(first: string, second: string): string {
+  const a = first.split(/\s+/);
+  const b = second.split(/\s+/);
+  let n = 0;
+  while (n < a.length - 1 && n < b.length - 1 && a[n] === b[n]) n++;
+  return `${first} + ${b.slice(n).join(' ')}`;
+}
+
 const block = <K extends RetreatBlock['kind']>(kind: K, patch: Partial<Extract<RetreatBlock, { kind: K }>> = {}) => ({ ...newBlock(kind), ...patch }) as RetreatBlock;
 
 /** The order of a meeting of each kind, as the retreat decks are usually shown. */
-export function meetingBlocks(kind: MeetingKind, songs: RetreatSong[], sermon?: { title: string; passage: string }, first = false): RetreatBlock[] {
+export function meetingBlocks(kind: MeetingKind, songs: RetreatSong[], sermon?: { title: string; passage: string }, first = false, prayerSongs?: RetreatSong[]): RetreatBlock[] {
   switch (kind) {
     case 'service':
+      // A 기도회 right after the 예배 is part of it: its songs after the sermon, then 기도 and 축도.
+      if (prayerSongs) return [
+        block('title'), block('worship', { heading: '찬양', songs }),
+        block('scripture', { refs: sermon?.passage ?? '' }), block('sermonTitle', { title: sermon?.title ?? '' }),
+        block('blank'), block('worship', { heading: '기도회', songs: prayerSongs }), block('prayer', { title: '기도' }), block('benediction'),
+        block('announcements', { heading: first ? 'OT | 광고' : '광고' }),
+      ];
       return [
         block('title'), block('worship', { heading: '찬양', songs }),
         block('scripture', { refs: sermon?.passage ?? '' }), block('sermonTitle', { title: sermon?.title ?? '' }),
@@ -201,18 +217,29 @@ export function draftFromConti(
   fallbackFriday: string,
 ): RetreatDraft {
   const friday = retreatFriday(plan, fallbackFriday);
+  const read = plan.meetings.map((m, i) => ({
+    name: m.name.trim() || `집회 ${i + 1}`,
+    kind: meetingKind(m.name),
+    date: meetingDate(m, friday),
+    sermon: m.sermon,
+    songs: meetingSongs(m).map((s, k) => song(i, k, s.title)),
+  }));
   let firstService = true;
   // A sermon header spans several columns (예배, 기도회, 특강 …): it is preached at the first 예배 under it.
   const preached = new Set<number>();
-  const meetings: Meeting[] = plan.meetings.map((m, i) => {
-    const kind = meetingKind(m.name);
-    const songs = meetingSongs(m).map((s, k) => song(i, k, s.title));
-    const sermon = kind === 'service' && m.sermon > 0 && !preached.has(m.sermon) ? plan.sermons[m.sermon - 1] : undefined;
+  const meetings: Meeting[] = [];
+  for (let i = 0; i < read.length; i++) {
+    const m = read[i];
+    // 금 오후 예배 + 금 오후 기도회 are one PPT: a 기도회 straight after a 예배 on the same day joins it.
+    const next = read[i + 1];
+    const prayer = m.kind === 'service' && next?.kind === 'prayer' && next.date === m.date ? next : undefined;
+    const sermon = m.kind === 'service' && m.sermon > 0 && !preached.has(m.sermon) ? plan.sermons[m.sermon - 1] : undefined;
     if (sermon) preached.add(m.sermon);
-    const blocks = meetingBlocks(kind, songs, sermon, kind === 'service' && firstService);
-    if (kind === 'service') firstService = false;
-    return { id: uid('mt'), name: m.name.trim() || `집회 ${i + 1}`, date: meetingDate(m, friday), blocks };
-  });
+    const blocks = meetingBlocks(m.kind, m.songs, sermon, m.kind === 'service' && firstService, prayer?.songs);
+    if (m.kind === 'service') firstService = false;
+    meetings.push({ id: uid('mt'), name: prayer ? joinedName(m.name, prayer.name) : m.name, date: m.date, blocks });
+    if (prayer) i++;
+  }
   const name = plan.title.replace(/\s*찬양\s*$/, '').trim();
   return {
     ...base,
