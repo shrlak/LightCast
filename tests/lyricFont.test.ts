@@ -44,7 +44,7 @@ describe('찬양 lyrics: one size and one-line layout everywhere, Calibri on the
     expect(loaded.themes.some((t) => t.id === RETREAT_LYRICS_THEME)).toBe(true);
   });
 
-  it('puts every text of a 수련회 meeting on the night sky in Calibri, and nothing on a photo', () => {
+  it('puts every text of a 수련회 meeting on the night sky in Calibri', () => {
     const d = defaultRetreat('2027-01-15');
     const m = d.meetings[0];
     for (const b of m.blocks) {
@@ -57,12 +57,14 @@ describe('찬양 lyrics: one size and one-line layout everywhere, Calibri on the
     const decks = buildMeeting(createSeedLibrary(), d, m, new Map([[scripture.id, [{ id: 'v', group: '마태복음 14:22', text: '22 예수께서 …' }]]])).presentations;
     const onSky = decks.flatMap((p) => p.slides.filter((s) => (s.background ?? p.background) === RETREAT_BACKGROUNDS.nightSky || (!s.background && p.retreatBg)).map((s) => ({ p, s })));
     expect(onSky.length).toBeGreaterThan(3);
-    for (const { p, s } of onSky) expect(s.style?.fontFamily ?? DEFAULT_THEMES.find((t) => t.id === p.themeId)!.fontFamily).toBe(NIGHT_SKY_FONT);
-    const onPhotos = decks.flatMap((p) => p.slides.filter((s) => s.background && s.background !== RETREAT_BACKGROUNDS.nightSky));
-    expect(onPhotos.length).toBeGreaterThan(0);
-    for (const s of onPhotos) expect(s.style?.fontFamily).toBeUndefined();
+    const fonts = ({ p, s }: { p: Presentation; s: Presentation['slides'][number] }) => [
+      ...(s.text ? [s.style?.fontFamily ?? DEFAULT_THEMES.find((t) => t.id === p.themeId)!.fontFamily] : []),
+      ...(s.elements ?? []).filter((e) => e.kind === 'text').map((e) => e.fontFamily),
+    ];
+    for (const x of onSky) expect(new Set(fonts(x))).toEqual(new Set([NIGHT_SKY_FONT]));
+    // The 수련회 dividers on the photos are Calibri too, as in the church's deck.
     const ann = decks.find((p) => p.slides[0].background === RETREAT_BACKGROUNDS.announcements)!;
-    expect(ann.slides.map((s) => s.style?.fontFamily)).toEqual([undefined, NIGHT_SKY_FONT]);
+    expect(ann.slides.map((s) => s.style?.fontFamily)).toEqual([NIGHT_SKY_FONT, NIGHT_SKY_FONT]);
   });
 
   it('moves any deck on the night sky to Calibri, keeping a font chosen by hand', () => {

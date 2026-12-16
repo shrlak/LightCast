@@ -3,6 +3,7 @@ import { defaultRetreatLook, retreatBackground, withTheme } from './motion';
 import { uid } from './lyrics';
 import { isNightSky, NIGHT_SKY_FONT, RETREAT_BACKGROUNDS, RETREAT_LYRICS_THEME } from './defaults';
 import { findSong } from './sunday/songs';
+import { retreatLabelSlide, retreatPassage, retreatPassageSlide, retreatSermonSlide, retreatVerseSlide } from './retreatSlides';
 import { announcementPages, parseAnnouncements } from './sunday/announcements';
 import { qrElements } from './qrElements';
 import { mmdd } from './sunday/notice';
@@ -120,6 +121,50 @@ export function withNightSkyFont(p: Presentation): Presentation {
   return changed ? { ...p, slides } : p;
 }
 
+export interface MeetingSermon { refs: string; title: string; preacher: string }
+
+/** A meeting's sermon: its first 설교 본문 and 설교 제목 (empty when it has none). */
+export function meetingSermon(m: Meeting): MeetingSermon {
+  const scripture = m.blocks.find((b) => b.kind === 'scripture');
+  const sermon = m.blocks.find((b) => b.kind === 'sermonTitle');
+  return {
+    refs: scripture?.kind === 'scripture' ? scripture.refs : '',
+    title: sermon?.kind === 'sermonTitle' ? sermon.title : '',
+    preacher: sermon?.kind === 'sermonTitle' ? sermon.preacher : '',
+  };
+}
+
+/**
+ * The meeting with this sermon: its 설교 본문 / 설교 제목 are filled in, and a meeting without them (a
+ * 기도회, 특강, 찬양집회) gets them where they go in a 예배 — after the first 찬양, 설교말씀 then 설교.
+ */
+export function withMeetingSermon(m: Meeting, patch: Partial<MeetingSermon>): Meeting {
+  const blocks = [...m.blocks];
+  const at = () => {
+    const scripture = blocks.findIndex((b) => b.kind === 'scripture');
+    if (scripture >= 0) return scripture + 1;
+    const worship = blocks.findIndex((b) => b.kind === 'worship');
+    if (worship >= 0) return worship + 1;
+    const title = blocks.findIndex((b) => b.kind === 'title');
+    return title + 1;
+  };
+  if (patch.refs !== undefined) {
+    if (!blocks.some((b) => b.kind === 'scripture')) {
+      const sermon = blocks.findIndex((b) => b.kind === 'sermonTitle');
+      blocks.splice(sermon >= 0 ? sermon : at(), 0, newBlock('scripture'));
+    }
+    const i = blocks.findIndex((b) => b.kind === 'scripture');
+    blocks[i] = { ...blocks[i], refs: patch.refs } as RetreatBlock;
+  }
+  if (patch.title !== undefined || patch.preacher !== undefined) {
+    if (!blocks.some((b) => b.kind === 'sermonTitle')) blocks.splice(at(), 0, newBlock('sermonTitle'));
+    const i = blocks.findIndex((b) => b.kind === 'sermonTitle');
+    const b = blocks[i] as Extract<RetreatBlock, { kind: 'sermonTitle' }>;
+    blocks[i] = { ...b, ...(patch.title !== undefined ? { title: patch.title } : {}), ...(patch.preacher !== undefined ? { preacher: patch.preacher } : {}) };
+  }
+  return { ...m, blocks };
+}
+
 export function lyricSlides(text: string, maxLines: number): string[] {
   const out: string[] = [];
   for (const stanza of text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
@@ -201,7 +246,7 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
         break;
       case 'worship': {
         header(b.heading || '찬양');
-        add(b.heading || '찬양', [s('Section', b.heading || '찬양')], 'theme_bold', {}, true);
+        add(b.heading || '찬양', [retreatLabelSlide('Section', b.heading || '찬양')], 'theme_bold', {}, true);
         for (const song of b.songs) {
           const linked = (song.presentationId && lib.presentations.find((p) => p.id === song.presentationId)) || (!song.text.trim() ? findSong(lib.presentations, song.title) : undefined);
           if (linked) {
@@ -216,26 +261,27 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
       }
       case 'scripture': {
         // 설교말씀 + 본문 범위 on the open Bible, then the verses on the night sky, as in the retreat deck.
-        const verses = scripture.get(b.id) ?? [];
-        const divider = verses.length ? [s('설교말씀', BLOCK_LABELS.scripture, { subtext: b.refs.trim() || undefined, background: bg.bible })] : [];
+        const passage = retreatPassage(b.refs);
+        const verses = (scripture.get(b.id) ?? []).map((v) => retreatVerseSlide(v, passage));
+        const divider = b.refs.trim() ? [retreatPassageSlide(b.refs, bg.bible)] : [];
         add(BLOCK_LABELS.scripture, [...divider, ...verses], 'theme_scripture', {}, true);
         break;
       }
       case 'sermonTitle':
-        if (b.title.trim()) add(BLOCK_LABELS.sermonTitle, [s('Sermon', b.title.trim(), { subtext: b.preacher || undefined })], 'theme_bold', { background: bg.bible });
+        if (b.title.trim()) add(BLOCK_LABELS.sermonTitle, [retreatSermonSlide(b.title, b.preacher)], 'theme_bold', { background: bg.bible });
         break;
       case 'blank':
         add(BLOCK_LABELS.blank, [s('Blank', '')], 'theme_classic', { background: bg.blank });
         break;
       case 'prayer':
-        add(b.title || '기도', [s('Prayer', b.title || '기도')], 'theme_bold', { background: bg.prayer });
+        add(b.title || '기도', [retreatLabelSlide('Prayer', b.title || '기도')], 'theme_bold', { background: bg.prayer });
         break;
       case 'benediction':
-        add(BLOCK_LABELS.benediction, [s('Benediction', '축도')], 'theme_bold', { background: bg.benediction });
+        add(BLOCK_LABELS.benediction, [retreatLabelSlide('Benediction', '축도')], 'theme_bold', { background: bg.benediction });
         break;
       case 'announcements': {
         const anns = parseAnnouncements(b.text);
-        const slides = [s('광고', b.heading || '광고', { background: bg.announcements }), ...anns.flatMap((a, i) => announcementPages(a).map((pg) => s('광고', pg.body.join('\n'), { title: `${i + 1}. ${a.title}`, elements: pg.links.length ? qrElements(pg.links) : undefined, caption })))];
+        const slides = [retreatLabelSlide('광고', b.heading || '광고', bg.announcements), ...anns.flatMap((a, i) => announcementPages(a).map((pg) => s('광고', pg.body.join('\n'), { title: `${i + 1}. ${a.title}`, elements: pg.links.length ? qrElements(pg.links) : undefined, caption })))];
         add(b.heading || '광고', slides, 'theme_info');
         break;
       }
