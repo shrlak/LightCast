@@ -5,6 +5,14 @@ const SANS = 'Inter, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", Hel
 const SERIF = 'Georgia, "Nanum Myeongjo", "AppleMyungjo", "Times New Roman", serif';
 
 const base = { subColor: '#fde68a', subScale: 0.62 };
+
+/**
+ * The one 찬양 가사 font of every PPT, 주일예배 and 수련회 alike: the church song template's lyric font
+ * (Arial, Korean in the system Korean font), as the template is read.
+ */
+export const LYRIC_FONT = '"Arial", Arimo, "Apple SD Gothic Neo", "Malgun Gothic", "Nanum Gothic", sans-serif';
+/** The theme of 수련회 lyric slides: the 주일예배 lyrics (font, size, weight, spacing) in white on the night sky. */
+export const RETREAT_LYRICS_THEME = 'theme_retreat_lyrics';
 export const DEFAULT_THEMES: Theme[] = [
   { id: 'theme_classic', name: 'Classic', fontFamily: SANS, fontSize: 84, fontWeight: 600, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.3, padding: 120, shadow: true, uppercase: false, ...base },
   { id: 'theme_lower', name: 'Lower Third', fontFamily: SANS, fontSize: 60, fontWeight: 600, color: '#ffffff', align: 'center', vAlign: 'bottom', lineHeight: 1.2, padding: 80, shadow: true, uppercase: false, ...base },
@@ -15,6 +23,8 @@ export const DEFAULT_THEMES: Theme[] = [
   { id: 'theme_sunday_info', name: '주일 광고 (수채화)', fontFamily: SANS, fontSize: 50, fontWeight: 500, color: '#1f2937', align: 'left', vAlign: 'top', lineHeight: 1.45, padding: 130, shadow: false, uppercase: false, subColor: '#1e40af', subScale: 0.62 },
   { id: 'theme_kccp', name: 'KCCP 네이비', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.35, padding: 130, shadow: true, uppercase: false, subColor: '#fde718', subScale: 0.62 },
   { id: 'theme_kccp_light', name: 'KCCP 화이트', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#163a62', align: 'center', vAlign: 'middle', lineHeight: 1.35, padding: 130, shadow: false, uppercase: false, subColor: '#2e9e66', subScale: 0.62 },
+  // Every lyric line on one line, the font made smaller rather than a line broken (as in 주일예배).
+  { id: RETREAT_LYRICS_THEME, name: '수련회 (가사)', fontFamily: LYRIC_FONT, fontSize: 82, fontWeight: 400, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.44, padding: 120, shadow: true, uppercase: false, noWrap: true, ...base },
   { id: 'theme_info', name: 'Info / 광고', fontFamily: SANS, fontSize: 52, fontWeight: 500, color: '#ffffff', align: 'left', vAlign: 'top', lineHeight: 1.45, padding: 120, shadow: false, uppercase: false, ...base },
 ];
 
