@@ -85,7 +85,6 @@ export function defaultRetreat(friday: string): RetreatDraft {
   };
 }
 
-/** Split a song's lyrics into slides: blank line = new slide; long stanzas split evenly at `maxLines`. */
 /**
  * A 수련회 song deck made before the lyrics had one font everywhere (the plain sans theme), moved onto
  * the 수련회 lyrics theme: the 주일예배 font, every line kept on one line. Anything else is returned as is.
@@ -164,16 +163,14 @@ export function withMeetingSermon(m: Meeting, patch: Partial<MeetingSermon>): Me
   return { ...m, blocks };
 }
 
-export function lyricSlides(text: string, maxLines: number): string[] {
-  const out: string[] = [];
-  for (const stanza of text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
-    const lines = stanza.split('\n').map((l) => l.trim()).filter(Boolean);
-    if (!lines.length) continue;
-    const parts = Math.ceil(lines.length / maxLines);
-    const size = Math.ceil(lines.length / parts);
-    for (let i = 0; i < lines.length; i += size) out.push(lines.slice(i, i + size).join('\n'));
-  }
-  return out;
+/**
+ * A 수련회 song's slides: one paragraph (lines up to a blank line) is one slide, however many lines it
+ * has — three, four or five lines of one paragraph stay together, as the church's retreat decks show them.
+ */
+export function lyricSlides(text: string, _maxLines?: number): string[] {
+  return text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)
+    .map((stanza) => stanza.split('\n').map((l) => l.trim()).filter(Boolean).join('\n'))
+    .filter(Boolean);
 }
 
 /** "토요일 저녁예배" → "Evening" for the file name (0117_Retreat_Evening.pptx). */

@@ -7,6 +7,8 @@ import {
 } from '../domain/retreat';
 import { findSong, titleKey } from '../domain/sunday/songs';
 import { draftFromConti } from '../domain/retreatConti';
+import { fitRetreatLyrics, onlineParagraphs, type OnlineLyrics } from '../domain/retreatLyricsFit';
+import { searchSongLyrics } from '../domain/sunday/songLookup';
 import { buildSundayMeeting, isSundayStyle } from '../domain/retreatSunday';
 import { loadServiceTemplates } from '../domain/templates/serviceTemplates';
 import { withSharedSongs } from '../domain/online';
@@ -114,6 +116,28 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
     return linked ? { title, text: '', presentationId: linked.id } : { title, text: '' };
   };
 
+  /** Online lyrics for a title, as paragraphs of lines (none when the search cannot help). */
+  const searchLines = async (title: string): Promise<OnlineLyrics[]> =>
+    (await searchSongLyrics(title)).map((o) => ({ title: o.title, host: o.host, paragraphs: onlineParagraphs(o.sections, o.order) }));
+
+  /** Every song's line breaks: from the internet when a page prints the same words, else the library song as it is. */
+  const fitLyrics = (draft: RetreatDraft) => fitRetreatLyrics(draft, lib, searchLines, (n, total) => setBusy(`가사 줄 맞춤을 인터넷에서 찾는 중… ${n}/${total}`));
+  const fitSummary = (f: { online: number; library: number }) => `줄 맞춤: 인터넷 ${f.online}곡 · 라이브러리 ${f.library}곡`;
+
+  /** 가사 줄 맞춤 다시: the same lookup for the songs as they are now. */
+  const refit = async () => {
+    try {
+      const f = await fitLyrics(d);
+      setD(f.draft);
+      setReadSongs(f.draft.meetings.flatMap((m) => m.blocks.flatMap((b) => (b.kind === 'worship' ? b.songs.filter((s) => s.text).map((s) => ({ title: s.title, lyrics: s.text })) : []))));
+      notify(`${fitSummary(f)} — 수련회 PPT 모두 만들기로 다시 만드세요`);
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   /**
    * 콘티 PDF → the whole retreat: every meeting with its date, songs (lyrics from the sheets) and sermon,
    * then every meeting's PPT made at once.
@@ -124,12 +148,14 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
       const r = await readContiFiles(Array.from(files), lib, { render: renderPdf, toBase64: blobToBase64, plan: ai.retreatPlan, lyrics: ai.retreatLyrics }, setBusy);
       const filled = d.meetings.some((m) => m.blocks.some((b) => b.kind === 'worship' && b.songs.length));
       if (filled && !confirm(`콘티에서 집회 ${r.plan.meetings.length}개를 읽었습니다. 지금 작성된 집회 순서를 콘티 내용으로 바꿀까요?`)) return;
-      const next = draftFromConti(d, r.plan, r.song, nextFriday());
+      const fitted = await fitLyrics(draftFromConti(d, r.plan, r.song, nextFriday()));
+      const next = fitted.draft;
       const read = { ...next, look: withTheme(look, next.theme) };
       setD(read);
       setReadSongs(read.meetings.flatMap((m) => m.blocks.flatMap((b) => (b.kind === 'worship' ? b.songs.filter((s) => s.text).map((s) => ({ title: s.title, lyrics: s.text })) : []))));
       const parts = [`콘티: 집회 ${read.meetings.length}개 · 악보에서 가사 ${r.fromSheets}곡`];
       if (r.fromLibrary) parts.push(`찬양 라이브러리 ${r.fromLibrary}곡`);
+      parts.push(fitSummary(fitted));
       if (r.missing.length) parts.push(`가사 없음: ${r.missing.join(', ')}`);
       if (r.failed.length) parts.push(`못 읽은 악보: ${r.failed.join(' / ')}`);
       notify(parts.join(' · '));
@@ -363,6 +389,10 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                 <div className="row gap-s wrap">
                   <button className="primary" disabled={!!busy || !d.meetings.length} onClick={() => buildAll(d, false)}>수련회 PPT 모두 만들기 ({d.meetings.length}개)</button>
                   <button disabled={!!busy || !d.meetings.length} onClick={() => buildAll(d, true)}>모두 만들고 .pptx 파일도 저장</button>
+                </div>
+                <p className="hint">가사는 한 문단이 한 슬라이드입니다 (세 줄이든 다섯 줄이든 같은 문단은 같은 슬라이드). 줄 맞춤은 인터넷에서 같은 가사를 찾아 맞추고, 못 찾으면 찬양 라이브러리의 같은 찬양 가사를 그대로 씁니다.</p>
+                <div className="row gap-s wrap">
+                  <button disabled={!!busy || !d.meetings.length} onClick={refit}>가사 줄 맞춤 다시 찾기</button>
                 </div>
               </div>
               {d.meetings.map((m) => (

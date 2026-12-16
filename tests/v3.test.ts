@@ -56,7 +56,7 @@ describe('song formats', () => {
 
 describe('수련회 builder', () => {
   it('splits long stanzas evenly at the line limit', () => {
-    expect(lyricSlides('1\n2\n3\n4\n5\n6\n\n7', 4)).toEqual(['1\n2\n3', '4\n5\n6', '7']);
+    expect(lyricSlides('1\n2\n3\n4\n5\n6\n\n7', 4)).toEqual(['1\n2\n3\n4\n5\n6', '7']);
   });
 
   it('builds a meeting in block order with poster, songs, scripture and QR announcements', () => {
