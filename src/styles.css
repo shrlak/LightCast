@@ -1828,7 +1828,7 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .dlg-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 @media (max-width: 600px) { .ppt-dialog.center, .ppt-dialog.center.wide { width: calc(100vw - 32px); } .dlg-grid3, .dlg-grid4 { grid-template-columns: 1fr 1fr; } }
 .dlg-indent { display: flex; flex-direction: column; gap: 4px; padding-left: 22px; }
-.smartart-dlg { display: grid; grid-template-columns: 170px 1fr; gap: 10px; }
+.smartart-dlg { display: grid; grid-template-columns: 300px 1fr; gap: 10px; }
 .smartart-layouts { max-height: 420px; }
 .smartart-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .smartart-preview { border: 1px solid #e1dfdd; aspect-ratio: 4 / 3; background: #000; overflow: hidden; }
@@ -1843,8 +1843,13 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 @media (max-width: 600px) { .smartart-dlg { grid-template-columns: 1fr; } .smartart-layouts { max-height: 140px; } }
 .smartart-cat { display: flex; flex-direction: column; }
 .smartart-cat-head { font-size: 11px; font-weight: 600; color: #605e5c; padding: 6px 8px 2px; background: #faf9f8; position: sticky; top: 0; }
-.smartart-cat > button { text-align: left; border: 0; background: transparent; padding: 4px 8px 4px 14px; }
-.smartart-cat > button.on { background: #e1dfdd; }
+.smartart-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px 6px; }
+.smartart-tiles > button { display: flex; flex-direction: column; align-items: center; gap: 2px; border: 1px solid transparent; background: transparent; padding: 3px; font-size: 11px; line-height: 1.2; text-align: center; min-width: 0; color: #323130; }
+.smartart-tiles > button > span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-width: 100%; }
+.smartart-tiles > button:hover { background: #f3f2f1; }
+.smartart-tiles > button.on { background: #e9f5ee; border-color: #2e9e66; }
+.smartart-thumb { width: 100%; aspect-ratio: 96 / 60; background: #fff; border: 1px solid #e1dfdd; }
+.smartart-layouts:focus-visible { outline: 2px solid #2e9e66; outline-offset: -2px; }
 .ce-point.on { background: #0078d4; }
 .ce-point.ctrl { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #fff; border: 1px solid #0078d4; border-radius: 50%; }
 .ce-handles-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
