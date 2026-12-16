@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import plan2027 from './fixtures/retreat/conti-2027-plan.json';
 import {
-  cleanSongTitle, draftFromConti, joinedName, lyricBatches, lyricsFor, matchSheets, meetingDate, meetingKind, readableText, sheetGroups,
+  cleanSongTitle, draftFromConti, joinedName, sundayBlocks, lyricBatches, lyricsFor, matchSheets, meetingDate, meetingKind, readableText, sheetGroups,
   type ContiPlan,
 } from '../src/domain/retreatConti';
 import { buildMeeting, defaultRetreat, meetingFileName, meetingTag } from '../src/domain/retreat';
 import { readConti, type ContiReaderDeps } from '../src/domain/retreatContiRead';
 import { isEmptyPlaylist, playlistsToAutoDelete } from '../src/domain/playlistCleanup';
 import { createSeedLibrary } from '../src/domain/defaults';
+import { buildSundayMeeting, sundaySong } from '../src/domain/retreatSunday';
+import { finishedServices } from '../src/domain/sunday/cleanup';
 import type { Presentation } from '../src/domain/types';
 
 // The 2027 겨울수련회 콘티 as the AI's plan pass read it: 46 pages, a cover page per meeting, sheets after each.
@@ -98,7 +100,8 @@ describe('the draft the 2027 콘티 makes', () => {
     expect(kinds[1]).toBe('title worship');
     expect(kinds[2]).toBe(kinds[0]);
     expect(kinds[3]).toBe('title worship prayer');
-    expect(kinds[4]).toBe('title worship scripture sermonTitle blank prayer benediction announcements');
+    expect(kinds[4]).toBe('worship scripture sermonTitle announcements');
+    expect(d.meetings.map((m) => m.style ?? '')).toEqual(['', '', '', '', 'sunday']);
     const worship = (i: number) => d.meetings[i].blocks.flatMap((b) => (b.kind === 'worship' ? [[b.heading, ...b.songs.map((s) => s.title)]] : []));
     expect(worship(0)).toEqual([
       ['찬양', '내 안에 부어주소서', '주 안에서 기뻐해', 'another one', '마음이 상한 자를'],
@@ -226,5 +229,39 @@ describe('수련회 playlists are deleted only by hand', () => {
     expect(meetingTag('금 오후 예배 + 기도회')).toBe('Afternoon');
     expect(joinedName('금 오후 예배', '금 오후 기도회')).toBe('금 오후 예배 + 기도회');
     expect(joinedName('금요일 저녁예배', '기도회')).toBe('금요일 저녁예배 + 기도회');
+  });
+});
+
+describe('the 주일 예배 keeps the usual Sunday service', () => {
+  const lib = createSeedLibrary();
+  const song = lib.presentations.find((p) => p.folder === 'Songs')!;
+  const m = {
+    id: 'mt', name: '주일 예배', date: '2027-01-17', style: 'sunday' as const,
+    blocks: sundayBlocks([{ title: '새 노래', text: '첫 줄\n둘째 줄\n\n후렴' }, { title: song.title, text: '', presentationId: song.id }], { title: '설교 제목', passage: '' }),
+  };
+  const built = buildSundayMeeting(lib, m, { templates: null, refs: [], chunks: [], scriptureSlides: [] });
+
+  it('is built like a 주일예배, with the Front and Back', () => {
+    const headers = built.playlist.items.flatMap((i) => (i.kind === 'header' ? [i.title] : []));
+    expect(headers[0]).toBe('Front');
+    expect(headers).toContain('찬양');
+    expect(headers.at(-1)).toBe('Back / End');
+    const songDeck = built.presentations.find((p) => p.title === '새 노래')!;
+    expect(songDeck.slides.map((s) => s.text)).toEqual(['첫 줄\n둘째 줄', '후렴']);
+    expect(built.playlist.items.some((i) => i.kind !== 'header' && i.presentationId === song.id)).toBe(true);
+  });
+  it('stays a 수련회 PPT: named for the retreat, marked, never cleaned up', () => {
+    expect(built.playlist).toMatchObject({ name: '0117 수련회 · 주일 예배', retreat: true });
+    expect(built.presentations.some((p) => p.folder === '0117 주일예배')).toBe(false);
+    expect(built.presentations.filter((p) => p.folder !== 'Songs').every((p) => p.folder === '0117 수련회')).toBe(true);
+    const withIt = { ...lib, presentations: [...lib.presentations, ...built.presentations], playlists: [...lib.playlists, built.playlist] };
+    expect(finishedServices(withIt, new Date('2027-01-18T12:00:00')).playlistIds).toEqual([]);
+    // Even a list that happens to be named like a 주일예배 is left alone when it is a 수련회 list.
+    const named = { ...withIt, playlists: [...lib.playlists, { ...built.playlist, name: '0117 주일예배' }] };
+    expect(finishedServices(named, new Date('2027-01-18T12:00:00')).playlistIds).toEqual([]);
+  });
+  it('takes library songs as they are and lyrics as parts', () => {
+    expect(sundaySong({ title: 'a', text: '', presentationId: 'p1' })).toEqual({ title: 'a', sections: [], presentationId: 'p1' });
+    expect(sundaySong({ title: 'b', text: 'x\ny\n\nz' }).sections).toEqual([{ label: 'Verse 1', lines: ['x', 'y'] }, { label: 'Verse 2', lines: ['z'] }]);
   });
 });

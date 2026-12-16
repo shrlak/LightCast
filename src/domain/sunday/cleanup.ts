@@ -45,7 +45,8 @@ export const isServicePlaylist = (name: string): boolean => SERVICE_NAME.test(na
 
 /** Manual and automatic service deletion share the same ownership rules. */
 export function deletedServices(lib: Library, playlistIds: string[]): ServiceCleanup {
-  const done = lib.playlists.filter((pl) => playlistIds.includes(pl.id) && isServicePlaylist(pl.name));
+  // A 수련회 list (its 주일 예배 included) is never a 주일예배 to clean up.
+  const done = lib.playlists.filter((pl) => playlistIds.includes(pl.id) && isServicePlaylist(pl.name) && !pl.retreat);
   const doneIds = new Set(done.map((pl) => pl.id));
   const folders = new Set(done.map((pl) => pl.name));
   const usedElsewhere = new Set(

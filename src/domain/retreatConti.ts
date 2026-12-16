@@ -166,6 +166,17 @@ export function meetingKind(name: string): MeetingKind {
   return 'other';
 }
 
+const SUNDAY = /^\s*(주일|일요일|sunday)/i;
+
+/** A 주일 예배 laid out for the Sunday builder: 찬양, 설교 본문 and 제목, 광고 (Front, 기도 and Back come from the templates). */
+export function sundayBlocks(songs: RetreatSong[], sermon?: { title: string; passage: string }): RetreatBlock[] {
+  return [
+    block('worship', { heading: '찬양', songs }),
+    block('scripture', { refs: sermon?.passage ?? '' }), block('sermonTitle', { title: sermon?.title ?? '' }),
+    block('announcements', { heading: '광고' }),
+  ];
+}
+
 /** "금 오후 예배" + "금 오후 기도회" → "금 오후 예배 + 기도회" (the words they share are said once). */
 export function joinedName(first: string, second: string): string {
   const a = first.split(/\s+/);
@@ -235,6 +246,11 @@ export function draftFromConti(
     const prayer = m.kind === 'service' && next?.kind === 'prayer' && next.date === m.date ? next : undefined;
     const sermon = m.kind === 'service' && m.sermon > 0 && !preached.has(m.sermon) ? plan.sermons[m.sermon - 1] : undefined;
     if (sermon) preached.add(m.sermon);
+    // The 주일 예배 keeps the usual Sunday service (retreatSunday.ts): its songs, sermon and 광고 only.
+    if (m.kind === 'service' && !prayer && SUNDAY.test(m.name)) {
+      meetings.push({ id: uid('mt'), name: m.name, date: m.date, style: 'sunday', blocks: sundayBlocks(m.songs, sermon) });
+      continue;
+    }
     const blocks = meetingBlocks(m.kind, m.songs, sermon, m.kind === 'service' && firstService, prayer?.songs);
     if (m.kind === 'service') firstService = false;
     meetings.push({ id: uid('mt'), name: prayer ? joinedName(m.name, prayer.name) : m.name, date: m.date, blocks });
