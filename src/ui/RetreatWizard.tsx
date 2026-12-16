@@ -7,9 +7,13 @@ import {
 } from '../domain/retreat';
 import { findSong, titleKey } from '../domain/sunday/songs';
 import { draftFromConti } from '../domain/retreatConti';
+import { buildSundayMeeting, isSundayStyle } from '../domain/retreatSunday';
+import { loadServiceTemplates } from '../domain/templates/serviceTemplates';
+import { withSharedSongs } from '../domain/online';
+import { DEFAULT_CONFESSION_SONG } from '../domain/defaults';
 import { readConti as readContiFiles } from '../domain/retreatContiRead';
 import { parseRefs, formatRef } from '../domain/bible/refs';
-import { buildScripture } from '../domain/bible/slides';
+import { buildScripture, loadScriptureChunks } from '../domain/bible/slides';
 import { renderPdf, blobToBase64 } from '../domain/io/pdf';
 import { exportPptx } from '../domain/io/pptxExport';
 import { putMedia } from '../domain/media';
@@ -134,13 +138,30 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
       const { refs } = parseRefs(b.refs);
       if (refs.length && picked.length) scripture.set(b.id, await buildScripture(refs, { translations: picked, versesPerSlide: 1 }));
     }
-    const built = buildMeeting(state.library, { ...draft, look: draft.look ?? look }, m, scripture);
+    const built = isSundayStyle(m) ? await makeSunday(m, picked) : buildMeeting(state.library, { ...draft, look: draft.look ?? look }, m, scripture);
     dispatch({ type: 'presentation/createMany', presentations: built.presentations, playlist: built.playlist });
     if (pptx) {
       const merged = { ...state.library, presentations: [...state.library.presentations, ...built.presentations] };
       await exportPptx(merged, { playlist: built.playlist }, fileName);
     }
     return built;
+  };
+
+  /** The 주일 예배 as the usual Sunday service: the 주일예배 wizard's church templates and settings. */
+  const makeSunday = async (m: Meeting, picked: typeof translations) => {
+    const { sunday } = state.library;
+    const scriptureBlock = m.blocks.find((b) => b.kind === 'scripture');
+    const refs = scriptureBlock?.kind === 'scripture' ? parseRefs(scriptureBlock.refs).refs : [];
+    const verses = { translations: picked, versesPerSlide: sunday.versesPerSlide };
+    const [templates, chunks, scriptureSlides] = await Promise.all([
+      loadServiceTemplates().catch(() => loadServiceTemplates(true)).catch(() => {
+        throw new Error(`${m.name}: 교회 주일예배 PPT 템플릿을 불러오지 못했습니다 — 인터넷 연결을 확인하고 다시 만들어 주세요`);
+      }),
+      refs.length && picked.length ? loadScriptureChunks(refs, verses) : Promise.resolve([]),
+      refs.length && picked.length ? buildScripture(refs, verses) : Promise.resolve([]),
+    ]);
+    const library = { ...state.library, presentations: await withSharedSongs(state.library.presentations, [sunday.confessionSong, DEFAULT_CONFESSION_SONG], sunday.linesPerSlide) };
+    return buildSundayMeeting(library, m, { templates, refs, chunks, scriptureSlides });
   };
 
   /** Keep the retreat's look in the library, so 수련회 배경 can change it later for every deck. */
@@ -281,7 +302,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                     onClick={() => set({ translations: d.translations.includes(t.id) ? d.translations.filter((x) => x !== t.id) : [...d.translations, t.id].slice(-2) })}>{t.name}</button>
                 ))}
               </div>
-              <p className="hint">주일 예배도 여기서 수련회 디자인으로 만들어집니다. 수련회 재생목록은 자동 삭제되지 않고, 직접 지울 때만 삭제됩니다.</p>
+              <p className="hint">콘티의 주일 예배는 <b>주일예배 형태</b>(교회 주일예배 템플릿: Front · 찬양 · 기도 · 성경 말씀 · 설교 · 광고 · Back)로 만들어집니다. 수련회 재생목록은 주일 예배까지 자동 삭제되지 않고, 직접 지울 때만 삭제됩니다.</p>
               <button className="danger" onClick={() => confirm('Start a new retreat? This clears the current draft.') && setD(defaultRetreat(nextFriday()))}>새 수련회 시작</button>
             </div>
           )}
@@ -294,6 +315,9 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                     <input type="date" value={m.date} onChange={(e) => setMeeting(m.id, { date: e.target.value })} onClick={(e) => e.stopPropagation()} />
                     <label className="small" onClick={(e) => e.stopPropagation()}>설교 포스터 <input type="file" accept="image/*,.wmf,.emf,.svgz" onChange={(e) => setPoster(m, e.target.files?.[0])} /></label>
                     {m.posterMediaId && <span className="ok small">✓ poster</span>}
+                    <label className="small" title="교회 주일예배 템플릿(Front · 찬양 · 기도 · 성경 말씀 · 설교 · 광고 · Back)으로 만듭니다" onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" checked={isSundayStyle(m)} onChange={(e) => setMeeting(m.id, { style: e.target.checked ? 'sunday' : undefined })} /> 주일예배 형태
+                    </label>
                     <button className="mini-btn danger" onClick={(e) => { e.preventDefault(); setD((x) => ({ ...x, meetings: x.meetings.filter((y) => y.id !== m.id) })); }}>집회 삭제</button>
                   </summary>
                   <div className="stack">
@@ -320,7 +344,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
               </div>
               {d.meetings.map((m) => (
                 <div key={m.id} className="card row gap-s wrap">
-                  <strong className="grow">{m.name} <span className="muted small">{m.date} · {m.blocks.map((b) => BLOCK_LABELS[b.kind]).join(' → ')}</span></strong>
+                  <strong className="grow">{m.name} <span className="muted small">{m.date} · {isSundayStyle(m) ? '주일예배 형태 (Front → 찬양 → 성경 말씀 → 설교 → 광고 → Back)' : m.blocks.map((b) => BLOCK_LABELS[b.kind]).join(' → ')}</span></strong>
                   {builtNames.has(meetingPlaylistName(m)) && <span className="ok small">✓ 만듦</span>}
                   <button disabled={!!busy} onClick={() => buildOne(m, false)}>재생목록 만들기</button>
                   <button disabled={!!busy} onClick={() => buildOne(m, true)}>+ {meetingFileName(m)}.pptx</button>

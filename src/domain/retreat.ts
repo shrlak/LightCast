@@ -33,6 +33,8 @@ export interface Meeting {
   date: string;
   posterMediaId?: string;
   blocks: RetreatBlock[];
+  /** 'sunday': built as the usual 주일예배 (church templates, Front … Back) instead of the retreat design. */
+  style?: 'sunday';
 }
 
 export interface RetreatDraft {
