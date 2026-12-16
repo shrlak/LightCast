@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type Dispatch } from 'react';
 import type { Action, AppState } from '../domain/reducer';
 import type { Slide } from '../domain/types';
 import {
-  BLOCK_LABELS, buildMeeting, defaultRetreat, lyricSlides, meetingFileName, meetingPlaylistName, newBlock, uniqueFileNames,
+  BLOCK_LABELS, buildMeeting, defaultRetreat, lyricSlides, meetingFileName, meetingPlaylistName, meetingSermon, newBlock, uniqueFileNames, withMeetingSermon,
   type BlockKind, type Meeting, type RetreatBlock, type RetreatDraft,
 } from '../domain/retreat';
 import { findSong, titleKey } from '../domain/sunday/songs';
@@ -21,6 +21,7 @@ import { uid } from '../domain/lyrics';
 import { ai } from '../domain/ai';
 import { defaultRetreatLook, withTheme } from '../domain/motion';
 import { RetreatLookEditor } from './RetreatLookEditor';
+import { koreanPassage } from '../domain/retreatSlides';
 import { loadTranslations } from './BibleModal';
 import { AutoTextarea } from './AutoTextarea';
 
@@ -74,6 +75,27 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
 
   const set = (patch: Partial<RetreatDraft>) => setD((x) => ({ ...x, ...patch }));
   const setMeeting = (id: string, patch: Partial<Meeting>) => setD((x) => ({ ...x, meetings: x.meetings.map((m) => (m.id === id ? { ...m, ...patch } : m)) }));
+  // 설교 말씀 · 설교 제목 of each 수련회 PPT, right on the meeting: a meeting without them gets them after 찬양.
+  const setSermon = (id: string, patch: Parameters<typeof withMeetingSermon>[1]) =>
+    setD((x) => ({ ...x, meetings: x.meetings.map((m) => (m.id === id ? withMeetingSermon(m, patch) : m)) }));
+  const sermonFields = (m: Meeting) => {
+    const s = meetingSermon(m);
+    const read = parseRefs(s.refs).refs;
+    return (
+      <div className="retreat-sermon row gap-xs wrap" onClick={(e) => e.stopPropagation()}>
+        <label className="stack small grow">설교 말씀
+          <input placeholder="예: 마태복음 14:13-21" value={s.refs} onChange={(e) => setSermon(m.id, { refs: e.target.value })} />
+        </label>
+        <label className="stack small grow">설교 제목
+          <input placeholder="예: Go Beyond Your Limits" value={s.title} onChange={(e) => setSermon(m.id, { title: e.target.value })} />
+        </label>
+        <label className="stack small">설교자
+          <input value={s.preacher} onChange={(e) => setSermon(m.id, { preacher: e.target.value })} />
+        </label>
+        {s.refs.trim() && <span className="muted small full-row">{read.length ? read.map((r) => koreanPassage(r)).join(', ') : '본문을 읽지 못했습니다 — 예: 마태복음 14:13-21'}</span>}
+      </div>
+    );
+  };
   const setBlock = (m: Meeting, id: string, patch: Partial<RetreatBlock>) =>
     setMeeting(m.id, { blocks: m.blocks.map((b) => (b.id === id ? ({ ...b, ...patch } as RetreatBlock) : b)) });
   const moveBlock = (m: Meeting, i: number, dir: number) => {
@@ -321,6 +343,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                     <button className="mini-btn danger" onClick={(e) => { e.preventDefault(); setD((x) => ({ ...x, meetings: x.meetings.filter((y) => y.id !== m.id) })); }}>집회 삭제</button>
                   </summary>
                   <div className="stack">
+                    {sermonFields(m)}
                     {m.blocks.map((b, i) => blockEditor(m, b, i))}
                     <select value="" onChange={(e) => e.target.value && setMeeting(m.id, { blocks: [...m.blocks, newBlock(e.target.value as BlockKind)] })}>
                       <option value="">＋ 순서 추가…</option>
@@ -346,6 +369,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                 <div key={m.id} className="card row gap-s wrap">
                   <strong className="grow">{m.name} <span className="muted small">{m.date} · {isSundayStyle(m) ? '주일예배 형태 (Front → 찬양 → 성경 말씀 → 설교 → 광고 → Back)' : m.blocks.map((b) => BLOCK_LABELS[b.kind]).join(' → ')}</span></strong>
                   {builtNames.has(meetingPlaylistName(m)) && <span className="ok small">✓ 만듦</span>}
+                  <div className="retreat-sermon-row">{sermonFields(m)}</div>
                   <button disabled={!!busy} onClick={() => buildOne(m, false)}>재생목록 만들기</button>
                   <button disabled={!!busy} onClick={() => buildOne(m, true)}>+ {meetingFileName(m)}.pptx</button>
                 </div>

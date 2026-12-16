@@ -136,7 +136,7 @@ describe('수련회 builder', () => {
     expect(bgOf(by('찬양'))).toEqual(RETREAT_BACKGROUNDS.nightSky);
     expect(bgOf(by('새 노래'))).toEqual(RETREAT_BACKGROUNDS.nightSky);
     expect(bgOf(by('설교말씀'), 0)).toEqual(RETREAT_BACKGROUNDS.bible);
-    expect(by('설교말씀').slides[0]).toMatchObject({ text: '설교말씀', subtext: '마태복음 14:22-33' });
+    expect(by('설교말씀').slides[0].elements!.filter((e) => e.kind === 'text').map((e) => e.text)).toEqual(['설교말씀', '마태복음 14장 22-33절']);
     expect(bgOf(by('설교말씀'), 1)).toEqual(RETREAT_BACKGROUNDS.nightSky);
     expect(bgOf(by('설교 제목'))).toEqual(RETREAT_BACKGROUNDS.bible);
     expect(bgOf(by('기도'))).toEqual(RETREAT_BACKGROUNDS.prayer);
