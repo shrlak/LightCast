@@ -797,6 +797,8 @@ export type PlaylistItem =
 export interface Playlist {
   /** Keep this service until the next weekly cleanup, even after its own service ends. */
   autoDeleteAfter?: number;
+  /** Made by the 수련회 builder: removed only by hand, never by an automatic cleanup (even when it is empty). */
+  retreat?: boolean;
   id: string;
   name: string;
   items: PlaylistItem[];

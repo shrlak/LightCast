@@ -1,0 +1,487 @@
+{
+ "title": "2027 겨울수련회 찬양",
+ "theme": "학개를 통해 나를 점검 학개",
+ "themeVerse": "“만군의 여호와가 말하노니 너희는 자기의 행위를 살필지니라” (학개 1:7)",
+ "sermons": [
+  {
+   "title": "마음이 움직여 지지 않을 때",
+   "passage": "학개 1장 1-13절"
+  },
+  {
+   "title": "마음이 움직인 그 이후..",
+   "passage": "학개 2장 10-19절"
+  }
+ ],
+ "meetings": [
+  {
+   "name": "금 오후 예배",
+   "coverPage": 2,
+   "date": "2027-01-15",
+   "sermon": 1,
+   "songs": [
+    {
+     "title": "내 안에 부어주소서",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "주 안에서 기뻐해",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "another one",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "마음이 상한 자를",
+     "key": "F",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  },
+  {
+   "name": "금 오후 기도회",
+   "coverPage": 7,
+   "date": "2027-01-15",
+   "sermon": 1,
+   "songs": [
+    {
+     "title": "비 준비하시니",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "모든 상황 속에서",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "주 은혜임을",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "십자가를 참으신",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  },
+  {
+   "name": "토 오전 특강 전",
+   "coverPage": 12,
+   "date": "2027-01-16",
+   "sermon": 1,
+   "songs": [
+    {
+     "title": "주의 자비가 내려와",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": true
+    },
+    {
+     "title": "천국은 마치",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "Sing sing sing",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  },
+  {
+   "name": "토 오후 예배",
+   "coverPage": 16,
+   "date": "2027-01-16",
+   "sermon": 2,
+   "songs": [
+    {
+     "title": "교회여 일어나라",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "깊어진 삶을 주께",
+     "key": "E",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "나의 맘 받으소서",
+     "key": "D",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  },
+  {
+   "name": "토 오후 기도회",
+   "coverPage": 20,
+   "date": "2027-01-16",
+   "sermon": 2,
+   "songs": [
+    {
+     "title": "그가 오신 이유",
+     "key": "G",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "믿음이 없이는",
+     "key": "G",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "내 삶은 주의 것",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "여호와께 돌아가자",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  },
+  {
+   "name": "토 찬양집회",
+   "coverPage": 25,
+   "date": "2027-01-16",
+   "sermon": 2,
+   "songs": [
+    {
+     "title": "주의 자비가 내려와",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": true
+    },
+    {
+     "title": "천국은 마치",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "내 안에 부어주소서",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "시편 139편",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "풀은 마르고",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "모든 생명들아 소리쳐",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "온 땅의 주인",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": true
+    },
+    {
+     "title": "사랑한다 말하시네",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "멈출 수 없네",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": true
+    },
+    {
+     "title": "성령의 불타는 교회",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": true
+    },
+    {
+     "title": "부흥 있으리라",
+     "key": "G",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "Take it all",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "내 마음을 가득 채운",
+     "key": "E",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "하나님의 사랑이",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  },
+  {
+   "name": "주일 예배",
+   "coverPage": 40,
+   "date": "2027-01-17",
+   "sermon": 2,
+   "songs": [
+    {
+     "title": "시편 139편",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "교회여 일어나라",
+     "key": "",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "마음이 상한 자를",
+     "key": "F",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "임재",
+     "key": "G",
+     "struck": false,
+     "medleyWithNext": false
+    },
+    {
+     "title": "우리는 주의 움직이는 교회",
+     "key": "G",
+     "struck": false,
+     "medleyWithNext": false
+    }
+   ]
+  }
+ ],
+ "sheets": [
+  {
+   "page": 3,
+   "title": "내 안에 부어주소서",
+   "continued": false
+  },
+  {
+   "page": 4,
+   "title": "주 안에서 기뻐해",
+   "continued": false
+  },
+  {
+   "page": 5,
+   "title": "Another One",
+   "continued": false
+  },
+  {
+   "page": 6,
+   "title": "마음이 상한 자를",
+   "continued": false
+  },
+  {
+   "page": 8,
+   "title": "비 준비하시니",
+   "continued": false
+  },
+  {
+   "page": 9,
+   "title": "모든 상황 속에서",
+   "continued": false
+  },
+  {
+   "page": 10,
+   "title": "주 은혜임을",
+   "continued": false
+  },
+  {
+   "page": 11,
+   "title": "십자가를 참으신",
+   "continued": false
+  },
+  {
+   "page": 13,
+   "title": "주의 자비가 내려와",
+   "continued": false
+  },
+  {
+   "page": 14,
+   "title": "천국은 마치",
+   "continued": false
+  },
+  {
+   "page": 15,
+   "title": "모두 찬양해",
+   "continued": false
+  },
+  {
+   "page": 17,
+   "title": "교회여 일어나라",
+   "continued": false
+  },
+  {
+   "page": 18,
+   "title": "깊어진 삶을 주께",
+   "continued": false
+  },
+  {
+   "page": 19,
+   "title": "나의 맘 받으소서",
+   "continued": false
+  },
+  {
+   "page": 21,
+   "title": "그가 오신 이유",
+   "continued": false
+  },
+  {
+   "page": 22,
+   "title": "믿음이 없이는",
+   "continued": false
+  },
+  {
+   "page": 23,
+   "title": "내 삶은 주의 것",
+   "continued": false
+  },
+  {
+   "page": 24,
+   "title": "Love Never Fails",
+   "continued": false
+  },
+  {
+   "page": 26,
+   "title": "주의 자비가 내려와",
+   "continued": false
+  },
+  {
+   "page": 27,
+   "title": "천국은 마치",
+   "continued": false
+  },
+  {
+   "page": 28,
+   "title": "내 안에 부어주소서",
+   "continued": false
+  },
+  {
+   "page": 29,
+   "title": "시편 139편(Psalm 139)",
+   "continued": false
+  },
+  {
+   "page": 30,
+   "title": "풀은 마르고 Lead Sheet",
+   "continued": false
+  },
+  {
+   "page": 31,
+   "title": "모든 생명들아 소리쳐",
+   "continued": false
+  },
+  {
+   "page": 32,
+   "title": "온 땅의 주인",
+   "continued": false
+  },
+  {
+   "page": 33,
+   "title": "사랑한다 말하시네",
+   "continued": false
+  },
+  {
+   "page": 34,
+   "title": "멈출 수 없네",
+   "continued": false
+  },
+  {
+   "page": 35,
+   "title": "성령님이 임하시면",
+   "continued": false
+  },
+  {
+   "page": 36,
+   "title": "부흥 있으리라",
+   "continued": false
+  },
+  {
+   "page": 37,
+   "title": "Take It All",
+   "continued": false
+  },
+  {
+   "page": 38,
+   "title": "내 마음을 가득 채운",
+   "continued": false
+  },
+  {
+   "page": 39,
+   "title": "93. 하나님의 사랑이",
+   "continued": false
+  },
+  {
+   "page": 41,
+   "title": "시편 139편(Psalm 139)",
+   "continued": false
+  },
+  {
+   "page": 42,
+   "title": "교회여 일어나라",
+   "continued": false
+  },
+  {
+   "page": 43,
+   "title": "마음이 상한 자를",
+   "continued": false
+  },
+  {
+   "page": 44,
+   "title": "임재",
+   "continued": false
+  },
+  {
+   "page": 45,
+   "title": "우리는 주의 움직이는 교회",
+   "continued": false
+  },
+  {
+   "page": 46,
+   "title": "우리는 주의 움직이는 교회",
+   "continued": false
+  }
+ ]
+}
