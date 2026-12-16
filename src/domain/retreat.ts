@@ -1,7 +1,7 @@
 import type { Library, Playlist, PlaylistItem, Presentation, RetreatLook, Slide } from './types';
 import { defaultRetreatLook, retreatBackground, withTheme } from './motion';
 import { uid } from './lyrics';
-import { RETREAT_BACKGROUNDS } from './defaults';
+import { RETREAT_BACKGROUNDS, RETREAT_LYRICS_THEME } from './defaults';
 import { findSong } from './sunday/songs';
 import { announcementPages, parseAnnouncements } from './sunday/announcements';
 import { qrElements } from './qrElements';
@@ -86,6 +86,16 @@ export function defaultRetreat(friday: string): RetreatDraft {
 }
 
 /** Split a song's lyrics into slides: blank line = new slide; long stanzas split evenly at `maxLines`. */
+/**
+ * A 수련회 song deck made before the lyrics had one font everywhere (the plain sans theme), moved onto
+ * the 수련회 lyrics theme: the 주일예배 font, every line kept on one line. Anything else is returned as is.
+ */
+export function withRetreatLyricsTheme(p: Presentation): Presentation {
+  const retreatSong = p.retreatBg && p.folder === 'Songs' && p.themeId === 'theme_classic' && !p.slidesEdited
+    && p.slides.length > 0 && p.slides.every((s) => /^Slide \d+$/.test(s.group) || s.group === 'Title');
+  return retreatSong ? { ...p, themeId: RETREAT_LYRICS_THEME } : p;
+}
+
 export function lyricSlides(text: string, maxLines: number): string[] {
   const out: string[] = [];
   for (const stanza of text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
@@ -179,7 +189,7 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
             warnings.push(`“${song.title}”: no lyrics`);
             slides.push(s('Title', song.title));
           }
-          add(song.title, slides, 'theme_classic', { folder: 'Songs' }, true);
+          add(song.title, slides, RETREAT_LYRICS_THEME, { folder: 'Songs' }, true);
         }
         break;
       }

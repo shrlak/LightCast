@@ -13,7 +13,7 @@ import { loadScriptureChunks } from '../../domain/bible/slides';
 import { uid } from '../../domain/lyrics';
 import { loadServiceTemplates, type ServiceTemplates } from '../../domain/templates/serviceTemplates';
 import { templateDeckUpdates } from '../../domain/templates/register';
-import { announcementSlides, scriptureSlides, sermonTitleSlide, songInTemplate, songStyleUpdates, templateLyricsTheme } from '../../domain/templates/fill';
+import { announcementSlides, scriptureSlides, sermonTitleSlide, songInTemplate, songStyleUpdates, templateLyricsTheme, retreatLyricsTheme } from '../../domain/templates/fill';
 import { createLiveService, findLiveService, ensureServiceSection, insertIntoSection, liveFolder, SECTION, sectionRange, sectionPresentations, type SectionTitle } from '../../domain/sunday/liveDeck';
 import { DEFAULT_CONFESSION_SONG } from '../../domain/defaults';
 import { withSharedSongs } from '../../domain/online';
@@ -101,11 +101,14 @@ export function useServiceUploads(library: Library, dispatch: Dispatch<Action>, 
         if (!current) return;
         tpl.current = t;
         // The lyrics theme follows the church template — unless the operator has changed it since.
-        const theme = themeWithFingerprint(templateLyricsTheme(t));
-        const have = lib.current.themes.find((x) => x.id === theme.id);
-        // (A theme from before fingerprints was written by LightCast alone, so it counts as untouched.)
-        const untouched = !have || !have.generated || have.generated === themeWithFingerprint(have).generated;
-        if (untouched && have?.generated !== theme.generated) dispatch({ type: 'theme/upsert', theme });
+        // The 수련회 lyrics take the same font, size and weight, so 찬양 looks the same in every PPT.
+        const lyrics = templateLyricsTheme(t);
+        for (const theme of [themeWithFingerprint(lyrics), themeWithFingerprint(retreatLyricsTheme(lyrics))]) {
+          const have = lib.current.themes.find((x) => x.id === theme.id);
+          // (A theme from before fingerprints was written by LightCast alone, so it counts as untouched.)
+          const untouched = !have || !have.generated || have.generated === themeWithFingerprint(have).generated;
+          if (untouched && have?.generated !== theme.generated) dispatch({ type: 'theme/upsert', theme });
+        }
         setTemplates('ok');
       })
       .catch(() => { if (current) setTemplates('error'); });

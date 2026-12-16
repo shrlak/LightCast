@@ -4,6 +4,7 @@
 // title and one 광고 slide per announcement.
 import type { Presentation, Slide, SlideElement, Theme } from '../types';
 import { uid } from '../lyrics';
+import { DEFAULT_THEMES, LYRIC_FONT, RETREAT_LYRICS_THEME } from '../defaults';
 import { formatRefs, type BibleRef } from '../bible/refs';
 import type { ScriptureChunk } from '../bible/slides';
 import { announcementPages, type Announcement } from '../sunday/announcements';
@@ -164,13 +165,23 @@ export function templateLyricsTheme(tpl: ServiceTemplates): Theme {
   const p = lyrics?.paragraphs?.find((x) => x.text.trim());
   return {
     id: TEMPLATE_LYRICS_THEME, name: '주일 템플릿 (가사)',
-    fontFamily: lyrics?.fontFamily ?? '"Arial", Arimo, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif',
+    fontFamily: lyrics?.fontFamily ?? LYRIC_FONT,
     fontSize: p?.fontSize ?? lyrics?.fontSize ?? 82, fontWeight: p?.bold ? 700 : 400,
     color: p?.color ?? lyrics?.color ?? '#000000', align: 'center', vAlign: 'middle',
     // The ppt program sets lyric lines to 125% spacing; PowerPoint's single spacing for Arial is ~1.15 em.
     lineHeight: 1.44, padding: Math.round(lyrics ? Math.max(lyrics.x, CANVAS_W - lyrics.x - lyrics.w, 120) : 260),
     shadow: false, uppercase: false, subColor: '#555555', subScale: 0.62,
   };
+}
+
+/**
+ * The 수련회 lyrics theme in step with the 주일예배 one: the same font, size, weight and line spacing,
+ * so 찬양 looks the same in every PPT; only the colour (white, shadowed, on the night sky) differs.
+ */
+export function retreatLyricsTheme(lyrics: Theme): Theme {
+  const base = DEFAULT_THEMES.find((t) => t.id === RETREAT_LYRICS_THEME)!;
+  return { ...base, fontFamily: lyrics.fontFamily, fontSize: lyrics.fontSize, fontWeight: lyrics.fontWeight, lineHeight: lyrics.lineHeight,
+    ...(lyrics.letterSpacing !== undefined ? { letterSpacing: lyrics.letterSpacing } : {}), noWrap: true };
 }
 
 /**
