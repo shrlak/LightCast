@@ -208,7 +208,7 @@ export function WorshipTab({ ed }: { ed: Ed }) {
               <Small icon="🙌" label="공동체 고백송" title={`지금: ${lib.sunday.confessionSong || DEFAULT_CONFESSION_SONG} — 학기·해마다 바꾸기`} onClick={() => cmd.open('confession')} />
             </div>
             <Big icon="⛺" label="수련회" onClick={() => cmd.open('retreat')} />
-            <Small icon="🌌" label="수련회 배경" title="수련회 주제를 넣으면 어울리는 움직이는 배경이 정해집니다 — 언제든 바꿀 수 있고 모든 수련회 슬라이드가 따라갑니다" onClick={() => cmd.open('retreatBg')} />
+            <Small icon="🌌" label="수련회 배경" title="수련회 슬라이드는 수련회 PPT의 배경 사진을 씁니다 — 움직이는 배경을 켜면 찬양 · 가사 · 말씀의 밤하늘 대신 주제에 맞는 움직이는 배경이 나오고, 모든 수련회 슬라이드가 따라갑니다" onClick={() => cmd.open('retreatBg')} />
           </Group>
           <Group label="단계별 수정 (마법사 없이)">
             {[[0, 1, 2], [3, 4], [5, 6]].map((col) => (

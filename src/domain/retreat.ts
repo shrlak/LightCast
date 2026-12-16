@@ -1,7 +1,7 @@
 import type { Library, Playlist, PlaylistItem, Presentation, RetreatLook, Slide } from './types';
 import { defaultRetreatLook, retreatBackground, withTheme } from './motion';
 import { uid } from './lyrics';
-import { CHURCH_BACKGROUNDS, presetBackground } from './defaults';
+import { RETREAT_BACKGROUNDS } from './defaults';
 import { findSong } from './sunday/songs';
 import { announcementPages, parseAnnouncements } from './sunday/announcements';
 import { qrElements } from './qrElements';
@@ -44,6 +44,8 @@ export interface RetreatDraft {
   meetings: Meeting[];
   /** Moving background; follows `theme` while 자동 is on. Drafts saved before it existed have none. */
   look?: RetreatLook;
+  /** Set once the draft has been moved onto the retreat-deck photos (its moving background switched off once). */
+  pptBackgrounds?: boolean;
 }
 
 export const BLOCK_LABELS: Record<BlockKind, string> = {
@@ -72,7 +74,7 @@ export function defaultRetreat(friday: string): RetreatDraft {
   sat.setDate(sat.getDate() + 1);
   const saturday = `${sat.getFullYear()}-${String(sat.getMonth() + 1).padStart(2, '0')}-${String(sat.getDate()).padStart(2, '0')}`;
   return {
-    name: '수련회', subtitle: '', theme: '', linesPerSlide: 4, translations: ['nkrv', 'esv'], look: defaultRetreatLook(''),
+    name: '수련회', subtitle: '', theme: '', linesPerSlide: 4, translations: ['nkrv', 'esv'], look: defaultRetreatLook(''), pptBackgrounds: true,
     meetings: [
       { id: uid('mt'), name: '금요일 저녁예배', date: friday, blocks: blocks('title', 'worship', 'scripture', 'sermonTitle', 'blank', ['prayer', { title: '기도회' }], 'prayer', 'benediction', ['announcements', { heading: 'OT | 광고' }]) },
       { id: uid('mt'), name: '토요일 오전 특강', date: saturday, blocks: blocks('title', 'worship', 'announcements') },
@@ -114,7 +116,7 @@ export const meetingFileName = (m: Meeting) => `${mmdd(new Date(`${m.date}T12:00
 export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scripture: Map<string, Slide[]>): { presentations: Presentation[]; playlist: Playlist; warnings: string[] } {
   const date = new Date(`${m.date}T12:00:00`);
   const folder = `${mmdd(date)} 수련회`;
-  const night = CHURCH_BACKGROUNDS.nightSky;
+  const bg = RETREAT_BACKGROUNDS;
   const look = draft.look ? withTheme(draft.look, draft.theme) : defaultRetreatLook(draft.theme);
   const moving = retreatBackground(look);
   const created: Presentation[] = [];
@@ -122,10 +124,14 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
   const warnings: string[] = [];
   const caption = [draft.name, draft.subtitle].filter(Boolean).join(' · ');
   const s = (group: string, text: string, extra: Partial<Slide> = {}): Slide => ({ id: uid('s'), group, text, ...extra });
-  /** `follow` decks take the retreat's moving background, now and whenever it is changed later. */
-  const add = (title: string, slides: Slide[], themeId: string, extra: Partial<Presentation> = {}, follow = true) => {
+  /**
+   * Every deck has the background its slide has in the church's retreat deck. The night-sky decks
+   * (`follow`: 찬양, 가사, 말씀 본문) take the moving background instead while it is switched on,
+   * now and whenever it is changed later, and get the night sky back when it is switched off.
+   */
+  const add = (title: string, slides: Slide[], themeId: string, extra: Partial<Presentation> = {}, follow = false) => {
     if (!slides.length) return;
-    const p: Presentation = { id: uid('p'), title, slides, themeId, folder, background: night, ...extra,
+    const p: Presentation = { id: uid('p'), title, slides, themeId, folder, background: bg.nightSky, ...extra,
       ...(follow ? { retreatBg: true, ...(moving ? { background: moving, bgEffect: { dim: look.dim, blur: 0 } } : {}) } : {}) };
     created.push(p);
     items.push({ id: uid('pli'), presentationId: p.id });
@@ -135,16 +141,16 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
   header(m.name);
   const opening: Slide[] = [];
   if (m.posterMediaId) opening.push(s('Poster', '', { background: { kind: 'media', mediaId: m.posterMediaId, mediaType: 'image', fit: 'contain' } }));
-  add(`${mmdd(date)} ${m.name}`, opening, 'theme_classic', {}, false);
+  add(`${mmdd(date)} ${m.name}`, opening, 'theme_classic');
 
   for (const b of m.blocks) {
     switch (b.kind) {
       case 'title':
-        add(BLOCK_LABELS.title, [s('Title', draft.name, { subtext: [draft.subtitle, draft.theme].filter(Boolean).join('\n') || undefined })], 'theme_bold', { background: CHURCH_BACKGROUNDS.worship });
+        add(BLOCK_LABELS.title, [s('Title', draft.name, { subtext: [draft.subtitle, draft.theme].filter(Boolean).join('\n') || undefined })], 'theme_bold', { background: bg.title });
         break;
       case 'worship': {
         header(b.heading || '찬양');
-        add(b.heading || '찬양', [s('Section', b.heading || '찬양')], 'theme_bold');
+        add(b.heading || '찬양', [s('Section', b.heading || '찬양')], 'theme_bold', {}, true);
         for (const song of b.songs) {
           const linked = (song.presentationId && lib.presentations.find((p) => p.id === song.presentationId)) || (!song.text.trim() ? findSong(lib.presentations, song.title) : undefined);
           if (linked) {
@@ -156,29 +162,33 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
             warnings.push(`“${song.title}”: no lyrics`);
             slides.push(s('Title', song.title));
           }
-          add(song.title, slides, 'theme_classic', { folder: 'Songs' });
+          add(song.title, slides, 'theme_classic', { folder: 'Songs' }, true);
         }
         break;
       }
-      case 'scripture':
-        add(BLOCK_LABELS.scripture, scripture.get(b.id) ?? [], 'theme_scripture', { background: CHURCH_BACKGROUNDS.bible });
+      case 'scripture': {
+        // 설교말씀 + 본문 범위 on the open Bible, then the verses on the night sky, as in the retreat deck.
+        const verses = scripture.get(b.id) ?? [];
+        const divider = verses.length ? [s('설교말씀', BLOCK_LABELS.scripture, { subtext: b.refs.trim() || undefined, background: bg.bible })] : [];
+        add(BLOCK_LABELS.scripture, [...divider, ...verses], 'theme_scripture', {}, true);
         break;
+      }
       case 'sermonTitle':
-        if (b.title.trim()) add(BLOCK_LABELS.sermonTitle, [s('Sermon', b.title.trim(), { subtext: b.preacher || undefined })], 'theme_bold');
+        if (b.title.trim()) add(BLOCK_LABELS.sermonTitle, [s('Sermon', b.title.trim(), { subtext: b.preacher || undefined })], 'theme_bold', { background: bg.bible });
         break;
       case 'blank':
-        add(BLOCK_LABELS.blank, [s('Blank', '', { background: presetBackground('Black') })], 'theme_classic', {}, false);
+        add(BLOCK_LABELS.blank, [s('Blank', '')], 'theme_classic', { background: bg.blank });
         break;
       case 'prayer':
-        add(b.title || '기도', [s('Prayer', b.title || '기도')], 'theme_bold', { background: CHURCH_BACKGROUNDS.prayer });
+        add(b.title || '기도', [s('Prayer', b.title || '기도')], 'theme_bold', { background: bg.prayer });
         break;
       case 'benediction':
-        add(BLOCK_LABELS.benediction, [s('Benediction', '축도')], 'theme_bold', { background: CHURCH_BACKGROUNDS.sanctuary });
+        add(BLOCK_LABELS.benediction, [s('Benediction', '축도')], 'theme_bold', { background: bg.benediction });
         break;
       case 'announcements': {
         const anns = parseAnnouncements(b.text);
-        const slides = [s('광고', b.heading || '광고'), ...anns.flatMap((a, i) => announcementPages(a).map((pg) => s('광고', pg.body.join('\n'), { title: `${i + 1}. ${a.title}`, elements: pg.links.length ? qrElements(pg.links) : undefined, caption })))];
-        add(b.heading || '광고', slides, 'theme_info', {}, false);
+        const slides = [s('광고', b.heading || '광고', { background: bg.announcements }), ...anns.flatMap((a, i) => announcementPages(a).map((pg) => s('광고', pg.body.join('\n'), { title: `${i + 1}. ${a.title}`, elements: pg.links.length ? qrElements(pg.links) : undefined, caption })))];
+        add(b.heading || '광고', slides, 'theme_info');
         break;
       }
     }

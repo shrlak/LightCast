@@ -26,6 +26,29 @@ export const BG_WHITE: Background = { kind: 'color', value: '#ffffff' };
 /** The 찬양 제목 slide: deep blue, lighter in the middle, so the title stands out before the white lyric slides. */
 export const BG_SONG_TITLE: Background = { kind: 'gradient', value: 'radial-gradient(ellipse at 50% 45%, #2b5fa8 0%, #14305c 55%, #0a1a35 100%)' };
 
+/**
+ * The 수련회 backgrounds, the photos of the church's own retreat deck (shrlak/ppt
+ * public/retreat-template.pptx, the 2026 빛주사랑 겨울 수련회 first night), used as they are there.
+ */
+export const RETREAT_BG_DIR = 'backgrounds/retreat/';
+const retreatPhoto = (file: string): Extract<Background, { kind: 'image' }> => ({ kind: 'image', url: `${RETREAT_BG_DIR}${file}`, fit: 'cover' });
+export const RETREAT_BACKGROUNDS = {
+  /** 수련회 제목. */
+  title: retreatPhoto('chapel.png'),
+  /** 찬양 / 기도회 구분, 곡 제목, 가사, 말씀 본문. */
+  nightSky: retreatPhoto('night-sky.jpg'),
+  /** 설교말씀 (본문 범위) and 설교 제목. */
+  bible: retreatPhoto('bible.jpg'),
+  /** 기도. */
+  prayer: retreatPhoto('worship.jpg'),
+  /** 축도. */
+  benediction: retreatPhoto('prayer.jpg'),
+  /** 광고 구분 (OT | 광고). */
+  announcements: retreatPhoto('church.jpg'),
+  /** 빈 화면. */
+  blank: { kind: 'color', value: '#9B4922' },
+} satisfies Record<string, Background>;
+
 export const BACKGROUND_PRESETS: { name: string; background: Background }[] = [
   { name: 'KCCP 흰색 + 로고', background: BG_WHITE_LOGO },
   { name: 'Black', background: BG_BLACK },
