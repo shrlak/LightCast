@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=e330d6e5ea50682738c77ebe64a5b6489a8e28f6
+DECKCRAFT_SYNCED=9e31bf18f971707d0b64b0c6495b9134cb032041
 ```
 
-(DeckCraft `origin/main` on 2026-12-15, `e330d6e5`.)
+(DeckCraft `origin/main` on 2026-12-16, `9e31bf18`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -704,3 +704,17 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     mark does not cover table cells or notes. Rust changed, so the wasm was rebuilt. Tests:
     `tests/deckcraftSync17{Connectors,Text,Show,Editor,Files}.test.ts`, engine tests in `freecast-engine/src/tests.rs`
     and `merge.rs`.
+- `e330d6e..9e31bf1` (3 non-merge commits, 2026-12-11), v1.5.0:
+  - Ported: 삽입 › SmartArt (SmartArt 그래픽 선택) shows a picture of every layout instead of a list of names
+    (`2ee1f076`): new `domain/smartArtChooser.ts` (`smartArtThumbnail` lays sample items out with the engine in a 96:60
+    box and draws the shapes without text, cached per layout and colour scheme; `chooserOrder` / `chooserStep`), tiles
+    three to a row under their category in `SmartArtDialog` (`ui/ppt/dialogsMore.tsx`), a `listbox` whose arrow keys,
+    Home and End move the selection (left / right through the whole list, up / down a row and on into the next
+    category). A fresh chooser now starts on 기본 프로세스 as DeckCraft's does (it started on the first list layout);
+    Convert to SmartArt and SmartArt 편집 keep their own layout. Choosing a tile changes only the dialog; 삽입 inserts and
+    취소 leaves the slide untouched (already so).
+  - Already present: the item editor (텍스트 창) is a multiline field (`d345ce17`, a `textarea`, Tab / Shift+Tab change
+    the level, blank lines are dropped); test added.
+  - Not applicable: `13ba105e` (Rust `use` list only). Not ported: the 레이아웃 menu of SmartArt 디자인 is still a list
+    of names (DeckCraft's ribbon gallery already had pictures before this range). No Rust changed; the wasm was not
+    rebuilt. Tests: `tests/deckcraftSync18.test.ts`.

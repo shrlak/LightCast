@@ -16,6 +16,7 @@ import { RecordAudioDialog, ScreenCaptureDialog } from './captureDialogs';
 import { PhotoAlbumDialog } from './albumDialog';
 import { MediaPanel } from './mediaPanel';
 import { nodesFromText, smartArtElements, smartArtOwner, relayoutSmartArt, textFromNodes, type SmartArtSpec } from '../../domain/smartArt';
+import { CHOOSER_DEFAULT, THUMB_H, THUMB_W, chooserOrder, chooserStep, smartArtThumbnail } from '../../domain/smartArtChooser';
 import { smartArtCatalog, thesaurus } from '../../engine';
 import { SlideCanvas } from '../SlideCanvas';
 import { activeTextEditor } from '../RichTextEditor';
@@ -204,20 +205,31 @@ const SAMPLE = '첫째 항목\n\t세부 내용\n둘째 항목\n\t세부 내용\n
 /** Home › Paragraph › Convert to SmartArt: the text box whose lines become the graphic. */
 let smartArtSeed: { text: string; box: { x: number; y: number; w: number; h: number }; replaceId: string; kind?: string } | null = null;
 export const seedSmartArt = (seed: typeof smartArtSeed) => { smartArtSeed = seed; };
-function SmartArtDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
+/** A layout's picture on its chooser tile (no text, like PowerPoint's gallery). */
+function SmartArtThumb({ kind, scheme }: { kind: string; scheme?: string }) {
+  const parts = useMemo(() => smartArtThumbnail(kind, scheme), [kind, scheme]);
+  return (
+    <svg className="smartart-thumb" viewBox={`0 0 ${THUMB_W} ${THUMB_H}`} aria-hidden="true">
+      {parts?.map((p, i) => <path key={i} d={p.d} transform={p.transform} fill={p.fill} stroke={p.stroke ?? 'none'} strokeWidth={p.strokeWidth} vectorEffect="non-scaling-stroke" />)}
+    </svg>
+  );
+}
+export function SmartArtDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const cat = smartArtCatalog();
   // Read the seed once; it is forgotten when the dialog closes (the next SmartArt starts fresh).
   const [seed] = useState(() => smartArtSeed);
   useEffect(() => () => { smartArtSeed = null; }, []);
   const owner = seed ? undefined : smartArtOwner(ed.elements, ed.selEls);
   const spec0 = owner?.smartArt;
-  const [kind, setKind] = useState(spec0?.kind ?? seed?.kind ?? cat?.layouts[0]?.id ?? 'list');
+  const [kind, setKind] = useState(spec0?.kind ?? seed?.kind ?? (cat?.layouts.some((l) => l.id === CHOOSER_DEFAULT) ? CHOOSER_DEFAULT : cat?.layouts[0]?.id) ?? 'list');
   const [style, setStyle] = useState(spec0?.style ?? 'flat');
   const [colors, setColors] = useState(spec0?.colors ?? 'colorful');
   const [text, setText] = useState(spec0 ? textFromNodes(spec0.nodes) : seed?.text ?? SAMPLE);
   const box = spec0?.box ?? seed?.box ?? { x: 220, y: 190, w: 1000, h: 700 };
   const spec: SmartArtSpec = useMemo(() => ({ kind, style, colors, nodes: nodesFromText(text), box }), [kind, style, colors, text, box]);
   const preview = useMemo(() => smartArtElements(spec, ed.p?.colorScheme), [spec, ed.p?.colorScheme]);
+  const categoryOf = (id: string) => SMARTART_LAYOUT[id]?.[1] ?? '목록형';
+  const order = cat ? chooserOrder(cat.layouts, categoryOf, SMARTART_CATEGORIES) : [];
   if (!cat) return <Dialog title="SmartArt 그래픽 선택" onClose={onClose}><p>엔진을 불러오지 못했습니다.</p></Dialog>;
   const ok = () => {
     if (owner) {
@@ -232,13 +244,32 @@ function SmartArtDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   return (
     <Dialog title={owner ? 'SmartArt 편집' : 'SmartArt 그래픽 선택'} onClose={onClose} onOk={ok} okLabel={owner ? '적용' : '삽입'} okDisabled={!preview?.length || !ed.canEdit} wide>
       <div className="smartart-dlg">
-        <div className="dlg-list smartart-layouts">
+        <div className="dlg-list smartart-layouts" role="listbox" aria-label="SmartArt 레이아웃" tabIndex={0}
+          aria-activedescendant={`sa-tile-${kind}`}
+          onKeyDown={(e) => {
+            const next = chooserStep(order, categoryOf, kind, e.key);
+            if (!next) return;
+            e.preventDefault();
+            setKind(next);
+            e.currentTarget.querySelector(`#sa-tile-${next}`)?.scrollIntoView?.({ block: 'nearest' });
+          }}>
           {SMARTART_CATEGORIES.map((c) => {
-            const items = cat.layouts.filter((l) => (SMARTART_LAYOUT[l.id]?.[1] ?? '목록형') === c);
+            const items = cat.layouts.filter((l) => categoryOf(l.id) === c);
             return items.length ? (
-              <div key={c} className="smartart-cat">
+              <div key={c} className="smartart-cat" role="group" aria-label={c}>
                 <div className="smartart-cat-head">{c}</div>
-                {items.map((l) => <button key={l.id} type="button" className={kind === l.id ? 'on' : ''} title={l.label} onClick={() => setKind(l.id)}>{SMARTART_LAYOUT[l.id]?.[0] ?? l.label}</button>)}
+                <div className="smartart-tiles">
+                  {items.map((l) => {
+                    const name = SMARTART_LAYOUT[l.id]?.[0] ?? l.label;
+                    return (
+                      <button key={l.id} id={`sa-tile-${l.id}`} type="button" role="option" aria-selected={kind === l.id} tabIndex={-1}
+                        className={kind === l.id ? 'on' : ''} title={name} onClick={() => setKind(l.id)}>
+                        <SmartArtThumb kind={l.id} scheme={ed.p?.colorScheme} />
+                        <span>{name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             ) : null;
           })}
