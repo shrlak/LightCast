@@ -49,7 +49,9 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
   const [step, setStep] = useState(0);
   const [d, setD] = useState<RetreatDraft>(() => {
     const saved = load();
-    return saved.look ? saved : { ...saved, look: state.library.retreat ?? defaultRetreatLook(saved.theme) };
+    const look = saved.look ?? state.library.retreat ?? defaultRetreatLook(saved.theme);
+    // Drafts from before the retreat-deck photos had the moving background on by default: start them on the photos.
+    return saved.pptBackgrounds ? { ...saved, look } : { ...saved, look: { ...look, enabled: false }, pptBackgrounds: true };
   });
   const look = d.look ?? defaultRetreatLook(d.theme);
   const [busy, setBusy] = useState<string | null>(null);
@@ -236,8 +238,8 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                 <label className="stack grow">주제 (theme)<input value={d.theme} placeholder="예: 빛으로 나아가라" onChange={(e) => set({ theme: e.target.value, look: withTheme(look, e.target.value) })} /></label>
               </div>
               <div className="card stack">
-                <h3>움직이는 배경</h3>
-                <p className="hint">주제를 넣으면 어울리는 움직이는 배경이 자동으로 골라집니다. 종류·색·속도는 바꿀 수 있고, 만든 뒤에도 <b>수련회 배경</b>에서 주제를 바꾸면 모든 수련회 슬라이드가 한 번에 바뀝니다.</p>
+                <h3>배경</h3>
+                <p className="hint">수련회 슬라이드는 교회 수련회 PPT의 배경 사진을 그대로 씁니다 — 제목은 예배당, 찬양 · 가사 · 말씀 본문은 밤하늘, 설교말씀 · 설교는 성경, 기도 · 축도 · 광고는 각자의 사진. <b>움직이는 배경 사용</b>을 켜면 밤하늘 대신 주제에 맞는 움직이는 배경이 나오고, 만든 뒤에도 <b>수련회 배경</b>에서 바꿀 수 있습니다.</p>
                 <RetreatLookEditor look={look} theme={state.library.themes.find((t) => t.id === 'theme_bold') ?? state.library.themes[0]} showTheme={false}
                   onChange={(l) => set({ look: l, theme: l.theme })} />
               </div>

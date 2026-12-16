@@ -6,7 +6,7 @@ import {
 import { drawMotion, MOTION_H, MOTION_W } from '../src/domain/motionDraw';
 import { buildMeeting, defaultRetreat } from '../src/domain/retreat';
 import { createInitialState, reducer, type Action } from '../src/domain/reducer';
-import { createSeedLibrary } from '../src/domain/defaults';
+import { RETREAT_BACKGROUNDS, createSeedLibrary } from '../src/domain/defaults';
 import { normalizeLibrary } from '../src/domain/persistence';
 import { mergeLibrary } from '../src/domain/cloudMerge';
 import { resolveBackground } from '../src/domain/autoBackground';
@@ -72,7 +72,7 @@ describe('look validation', () => {
   });
   it('has no background when switched off', () => {
     expect(retreatBackground({ ...defaultRetreatLook('빛'), enabled: false })).toBeNull();
-    expect(retreatBackground(defaultRetreatLook('빛'))).toMatchObject({ kind: 'motion', style: 'rays' });
+    expect(retreatBackground({ ...defaultRetreatLook('빛'), enabled: true })).toMatchObject({ kind: 'motion', style: 'rays' });
   });
 });
 
@@ -104,42 +104,72 @@ describe('deck background', () => {
 });
 
 describe('수련회 builder', () => {
-  const draft = () => {
+  const draft = (moving = false) => {
     const d = defaultRetreat('2026-01-16');
     d.theme = '빛으로 나아가라';
-    d.look = defaultRetreatLook(d.theme);
+    d.look = { ...defaultRetreatLook(d.theme), enabled: moving };
     const worship = d.meetings[0].blocks.find((b) => b.kind === 'worship')!;
     if (worship.kind === 'worship') worship.songs = [{ title: '새 노래', text: 'a\nb\n\nc' }];
+    const scripture = d.meetings[0].blocks.find((b) => b.kind === 'scripture')!;
+    if (scripture.kind === 'scripture') scripture.refs = '마태복음 14:22-33';
+    const sermon = d.meetings[0].blocks.find((b) => b.kind === 'sermonTitle')!;
+    if (sermon.kind === 'sermonTitle') sermon.title = 'Go Beyond the Visible';
     const ann = d.meetings[0].blocks.find((b) => b.kind === 'announcements')!;
     if (ann.kind === 'announcements') ann.text = '1. 광고\n내용';
     return d;
   };
-  it('puts the moving background on the retreat decks but not on 광고 and the blank screen', () => {
-    const built = buildMeeting(createSeedLibrary(), draft(), draft().meetings[0], new Map());
-    const by = (title: string) => built.presentations.find((p) => p.title === title)!;
-    for (const title of ['수련회 제목', '찬양', '새 노래', '기도', '축도']) {
+  const verses = (d: ReturnType<typeof draft>) => {
+    const b = d.meetings[0].blocks.find((x) => x.kind === 'scripture')!;
+    return new Map([[b.id, [{ id: 'v1', group: '마태복음 14:22', text: '22 예수께서 …' }]]]);
+  };
+  const build = (d: ReturnType<typeof draft>) => buildMeeting(createSeedLibrary(), d, d.meetings[0], verses(d)).presentations;
+  const bgOf = (deck: Presentation, slide = 0) => resolveBackground(deck.slides[slide], deck);
+
+  it('starts with the moving background off', () => {
+    expect(defaultRetreatLook('빛').enabled).toBe(false);
+    expect(defaultRetreat('2026-01-16').look?.enabled).toBe(false);
+  });
+  it('uses the backgrounds of the church\'s retreat deck as they are', () => {
+    const decks = build(draft());
+    const by = (title: string) => decks.find((p) => p.title === title)!;
+    expect(bgOf(by('수련회 제목'))).toEqual(RETREAT_BACKGROUNDS.title);
+    expect(bgOf(by('찬양'))).toEqual(RETREAT_BACKGROUNDS.nightSky);
+    expect(bgOf(by('새 노래'))).toEqual(RETREAT_BACKGROUNDS.nightSky);
+    expect(bgOf(by('설교말씀'), 0)).toEqual(RETREAT_BACKGROUNDS.bible);
+    expect(by('설교말씀').slides[0]).toMatchObject({ text: '설교말씀', subtext: '마태복음 14:22-33' });
+    expect(bgOf(by('설교말씀'), 1)).toEqual(RETREAT_BACKGROUNDS.nightSky);
+    expect(bgOf(by('설교 제목'))).toEqual(RETREAT_BACKGROUNDS.bible);
+    expect(bgOf(by('기도'))).toEqual(RETREAT_BACKGROUNDS.prayer);
+    expect(bgOf(by('기도회'))).toEqual(RETREAT_BACKGROUNDS.prayer);
+    expect(bgOf(by('축도'))).toEqual(RETREAT_BACKGROUNDS.benediction);
+    expect(bgOf(by('OT | 광고'), 0)).toEqual(RETREAT_BACKGROUNDS.announcements);
+    expect(bgOf(by('빈 화면'))).toEqual({ kind: 'color', value: '#9B4922' });
+    for (const p of decks) expect(p.background?.kind).not.toBe('motion');
+  });
+  it('puts the moving background only on the night-sky decks when it is switched on', () => {
+    const decks = build(draft(true));
+    const by = (title: string) => decks.find((p) => p.title === title)!;
+    for (const title of ['찬양', '새 노래', '설교말씀']) {
       expect(by(title).background).toMatchObject({ kind: 'motion', style: 'rays' });
       expect(by(title).retreatBg).toBe(true);
       expect(by(title).bgEffect).toEqual({ dim: 0.25, blur: 0 });
     }
-    expect(by('빈 화면').retreatBg).toBeUndefined();
-    expect(by('OT | 광고').retreatBg).toBeUndefined();
-    expect(by('OT | 광고').background?.kind).not.toBe('motion');
+    expect(bgOf(by('설교말씀'), 0)).toBe(RETREAT_BACKGROUNDS.bible);
+    for (const title of ['수련회 제목', '설교 제목', '기도', '축도', '빈 화면', 'OT | 광고']) {
+      expect(by(title).retreatBg).toBeUndefined();
+      expect(by(title).background?.kind).not.toBe('motion');
+    }
   });
-  it('keeps the old night-sky decks when the look is switched off', () => {
-    const d = draft();
-    d.look = { ...d.look!, enabled: false };
-    const built = buildMeeting(createSeedLibrary(), d, d.meetings[0], new Map());
-    const song = built.presentations.find((p) => p.title === '새 노래')!;
-    expect(song.background).toMatchObject({ kind: 'image' });
+  it('keeps the night sky on the following decks when the look is switched off', () => {
+    const song = build(draft()).find((p) => p.title === '새 노래')!;
+    expect(song.background).toEqual(RETREAT_BACKGROUNDS.nightSky);
     expect(song.retreatBg).toBe(true);
     expect(song.bgEffect).toBeUndefined();
   });
-  it('lets the theme drive the look even for an old draft without one', () => {
+  it('builds an old draft without a look on the photos', () => {
     const d = draft();
     delete d.look;
-    const built = buildMeeting(createSeedLibrary(), d, d.meetings[0], new Map());
-    expect(built.presentations.find((p) => p.title === '기도')!.background).toMatchObject({ kind: 'motion', style: 'rays' });
+    expect(build(d).find((p) => p.title === '기도')!.background).toEqual(RETREAT_BACKGROUNDS.prayer);
   });
 });
 
@@ -148,7 +178,7 @@ describe('changing the retreat theme later', () => {
     const lib = createSeedLibrary();
     const d = defaultRetreat('2026-01-16');
     d.theme = '빛으로 나아가라';
-    d.look = defaultRetreatLook(d.theme);
+    d.look = { ...defaultRetreatLook(d.theme), enabled: true };
     const built = buildMeeting(lib, d, d.meetings[0], new Map());
     let s = createInitialState(lib);
     s = reducer(s, { type: 'retreat/look', look: d.look });
@@ -162,7 +192,7 @@ describe('changing the retreat theme later', () => {
     const next = run(s, { type: 'retreat/look', look: withTheme(d.look!, '바다 위를 걷다') });
     expect(next.library.retreat).toMatchObject({ theme: '바다 위를 걷다', style: 'waves' });
     const following = next.library.presentations.filter((p) => p.retreatBg);
-    expect(following.length).toBeGreaterThan(3);
+    expect(following.length).toBeGreaterThan(0);
     for (const p of following) expect(p.background).toMatchObject({ kind: 'motion', style: 'waves' });
     const others = next.library.presentations.filter((p) => !p.retreatBg);
     expect(others.some((p) => p.background?.kind === 'motion')).toBe(false);
@@ -171,7 +201,7 @@ describe('changing the retreat theme later', () => {
     const { s, d } = setup();
     const off = run(s, { type: 'retreat/look', look: { ...d.look!, enabled: false } });
     for (const p of off.library.presentations.filter((x) => x.retreatBg)) {
-      expect(p.background).toMatchObject({ kind: 'image', url: 'backgrounds/night-sky.jpg' });
+      expect(p.background).toEqual(RETREAT_BACKGROUNDS.nightSky);
       expect(p.bgEffect).toBeUndefined();
     }
     const on = run(off, { type: 'retreat/look', look: d.look! });
@@ -186,7 +216,7 @@ describe('changing the retreat theme later', () => {
   });
   it('refreshes the slide that is on screen', () => {
     const { s, d } = setup();
-    const deck = s.library.presentations.find((p) => p.retreatBg && p.title === '기도')!;
+    const deck = s.library.presentations.find((p) => p.retreatBg && p.title === '찬양')!;
     const live = run(s, { type: 'live/go', presentationId: deck.id, seq: 0 });
     expect(live.live.background).toMatchObject({ style: 'rays' });
     const next = run(live, { type: 'retreat/look', look: withTheme(d.look!, '성령의 불') });

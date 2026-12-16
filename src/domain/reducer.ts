@@ -20,7 +20,7 @@ import { prepareAnnouncementSizing, relayoutEditedAnnouncements } from './announ
 import { blockedProtectedAction, isProtected, keepProtectedMaterials, protectionWinners, mergeProtectionChanges } from './materialProtection';
 import { uid } from './lyrics';
 import { extraReducer, isExtra, type ExtraAction } from './reducerExtra';
-import { CHURCH_BACKGROUNDS, createEmptyLive } from './defaults';
+import { RETREAT_BACKGROUNDS, createEmptyLive } from './defaults';
 import { advanceBuild, rewindBuild } from './animations';
 import { finishTransition } from './showTransition';
 import { activePlaylist, findPres, goLive, nextCursor, playlistIndexFor, prevCursor, themeFor, type Cursor, type NavState } from './live';
@@ -651,7 +651,7 @@ function core(s: AppState, a: Action): AppState {
       if (a.apply === false || !lib.presentations.some(follows)) return saved;
       const moving = retreatBackground(a.look);
       const applied = setLib(saved, { presentations: lib.presentations.map((p) => !follows(p) ? p : {
-        ...p, background: moving ?? CHURCH_BACKGROUNDS.nightSky, bgEffect: moving ? { dim: a.look.dim, blur: 0 } : undefined,
+        ...p, background: moving ?? RETREAT_BACKGROUNDS.nightSky, bgEffect: moving ? { dim: a.look.dim, blur: 0 } : undefined,
       }) });
       return applied.cursor ? refreshLive(applied, applied.cursor.presentationId) : applied;
     }

@@ -73,9 +73,10 @@ export function motionBackground(style: MotionStyle, colors?: string[], speed = 
   return { kind: 'motion', style, colors: safeColors(style, colors), speed: clampSpeed(speed) };
 }
 
+/** Off at first: the retreat decks use the church's retreat-deck photos until the moving background is switched on. */
 export function defaultRetreatLook(theme = ''): RetreatLook {
   const style = styleForTheme(theme);
-  return { theme, enabled: true, auto: true, style, colors: [...MOTION_PALETTES[style]], speed: 1, dim: 0.25 };
+  return { theme, enabled: false, auto: true, style, colors: [...MOTION_PALETTES[style]], speed: 1, dim: 0.25 };
 }
 
 /** The theme text changed: with 자동 on the style and colours follow it, otherwise only the text is kept. */
