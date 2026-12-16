@@ -1,7 +1,7 @@
 import type { Library, Playlist, PlaylistItem, Presentation, RetreatLook, Slide } from './types';
 import { defaultRetreatLook, retreatBackground, withTheme } from './motion';
 import { uid } from './lyrics';
-import { RETREAT_BACKGROUNDS, RETREAT_LYRICS_THEME } from './defaults';
+import { isNightSky, NIGHT_SKY_FONT, RETREAT_BACKGROUNDS, RETREAT_LYRICS_THEME } from './defaults';
 import { findSong } from './sunday/songs';
 import { announcementPages, parseAnnouncements } from './sunday/announcements';
 import { qrElements } from './qrElements';
@@ -96,6 +96,22 @@ export function withRetreatLyricsTheme(p: Presentation): Presentation {
   return retreatSong ? { ...p, themeId: RETREAT_LYRICS_THEME } : p;
 }
 
+/**
+ * Text on the night sky is Calibri: every slide of a night-sky deck (a 수련회 찬양 · 말씀 deck, which
+ * follows the moving background too, or any deck on the night sky) that has no picture of its own gets
+ * Calibri, unless a font was chosen for it. Lyrics have it from their theme. Returns `p` when nothing changes.
+ */
+export function withNightSkyFont(p: Presentation): Presentation {
+  if (p.protected || p.slidesEdited || p.themeId === RETREAT_LYRICS_THEME || !(p.retreatBg || isNightSky(p.background))) return p;
+  let changed = false;
+  const slides = p.slides.map((s) => {
+    if ((s.background && !isNightSky(s.background)) || s.style?.fontFamily || s.elements?.some((e) => e.kind === 'text')) return s;
+    changed = true;
+    return { ...s, style: { ...s.style, fontFamily: NIGHT_SKY_FONT } };
+  });
+  return changed ? { ...p, slides } : p;
+}
+
 export function lyricSlides(text: string, maxLines: number): string[] {
   const out: string[] = [];
   for (const stanza of text.replace(/\r\n?/g, '\n').split(/\n\s*\n/)) {
@@ -160,7 +176,7 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
     if (!slides.length) return;
     const p: Presentation = { id: uid('p'), title, slides, themeId, folder, background: bg.nightSky, ...extra,
       ...(follow ? { retreatBg: true, ...(moving ? { background: moving, bgEffect: { dim: look.dim, blur: 0 } } : {}) } : {}) };
-    created.push(p);
+    created.push(withNightSkyFont(p));
     items.push({ id: uid('pli'), presentationId: p.id });
   };
   const header = (title: string) => items.push({ id: uid('pli'), kind: 'header', title });

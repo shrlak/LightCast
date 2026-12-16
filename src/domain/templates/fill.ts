@@ -175,12 +175,12 @@ export function templateLyricsTheme(tpl: ServiceTemplates): Theme {
 }
 
 /**
- * The 수련회 lyrics theme in step with the 주일예배 one: the same font, size, weight and line spacing,
- * so 찬양 looks the same in every PPT; only the colour (white, shadowed, on the night sky) differs.
+ * The 수련회 lyrics theme in step with the 주일예배 one: the same size, weight and line spacing, every
+ * line kept whole; the font is Calibri, as on every night-sky slide, in white with a shadow.
  */
 export function retreatLyricsTheme(lyrics: Theme): Theme {
   const base = DEFAULT_THEMES.find((t) => t.id === RETREAT_LYRICS_THEME)!;
-  return { ...base, fontFamily: lyrics.fontFamily, fontSize: lyrics.fontSize, fontWeight: lyrics.fontWeight, lineHeight: lyrics.lineHeight,
+  return { ...base, fontSize: lyrics.fontSize, fontWeight: lyrics.fontWeight, lineHeight: lyrics.lineHeight,
     ...(lyrics.letterSpacing !== undefined ? { letterSpacing: lyrics.letterSpacing } : {}), noWrap: true };
 }
 

@@ -1,7 +1,7 @@
 import type { Library, LiveState, MediaMeta, Playlist, DeviceRegistration } from './types';
 import { isActivityEntry, isDeviceIdentity } from './activity';
 import { createSeedLibrary, DEFAULT_THEMES } from './defaults';
-import { withRetreatLyricsTheme } from './retreat';
+import { withNightSkyFont, withRetreatLyricsTheme } from './retreat';
 import { CANVAS_W, LEGACY_CANVAS_W } from './canvas';
 import { centerSongLyrics } from './songCentering';
 import { prepareAnnouncementSizing } from './announcementSizing';
@@ -56,7 +56,7 @@ const normalized = new WeakMap<object, Library['presentations'][number]>();
 function normalizedPresentation(p: Library['presentations'][number]): Library['presentations'][number] {
   let out = normalized.get(p);
   if (!out) {
-    out = prepareAnnouncementSizing(centerSongLyrics(withRetreatLyricsTheme(p)));
+    out = prepareAnnouncementSizing(centerSongLyrics(withNightSkyFont(withRetreatLyricsTheme(p))));
     normalized.set(p, out);
     normalized.set(out, out);
   }
