@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedLibrary, DEFAULT_THEMES, NIGHT_SKY_FONT, RETREAT_BACKGROUNDS, RETREAT_LYRICS_THEME, BG_NIGHT_SKY } from '../src/domain/defaults';
 import { pptxFont } from '../src/domain/fonts';
-import { buildMeeting, defaultRetreat, withNightSkyFont, withRetreatLyricsTheme } from '../src/domain/retreat';
+import { buildMeeting, defaultRetreat, RETREAT_SONG_TITLE_STYLE, withNightSkyFont, withRetreatLyricsTheme } from '../src/domain/retreat';
 import { retreatLyricsTheme, TEMPLATE_LYRICS_THEME } from '../src/domain/templates/fill';
 import { slideTextFrame } from '../src/domain/slideTextLayout';
 import { normalizeLibrary } from '../src/domain/persistence';
@@ -22,7 +22,7 @@ describe('찬양 lyrics: one size and one-line layout everywhere, Calibri on the
     if (worship.kind === 'worship') worship.songs = [{ title: '새 노래', text: '아주 긴 첫 번째 가사 줄이 여기에 있습니다\n둘째 줄\n\n후렴' }];
     const song = buildMeeting(createSeedLibrary(), d, d.meetings[0], new Map()).presentations.find((p) => p.title === '새 노래')!;
     expect(song.themeId).toBe(RETREAT_LYRICS_THEME);
-    expect(song.slides.map((s) => s.text)).toEqual(['아주 긴 첫 번째 가사 줄이 여기에 있습니다\n둘째 줄', '후렴']);
+    expect(song.slides.map((s) => s.text)).toEqual(['새 노래', '아주 긴 첫 번째 가사 줄이 여기에 있습니다\n둘째 줄', '후렴']);
   });
 
   it('follows the church song template in size, weight and spacing, in Calibri, white on the night sky', () => {
@@ -75,5 +75,23 @@ describe('찬양 lyrics: one size and one-line layout everywhere, Calibri on the
     const plain = { ...deck, background: { kind: 'color' as const, value: '#000' } };
     expect(withNightSkyFont(plain)).toBe(plain);
     expect(withNightSkyFont({ ...deck, slidesEdited: true }).slides[0].style).toBeUndefined();
+  });
+
+  it('opens every 수련회 song on the same title slide', () => {
+    const d = defaultRetreat('2027-01-15');
+    const worship = d.meetings[0].blocks.find((b) => b.kind === 'worship')!;
+    if (worship.kind === 'worship') worship.songs = [{ title: '첫 곡', text: '가사 1\n\n가사 2' }, { title: '둘째 곡', text: '가사' }, { title: '가사 없는 곡', text: '' }];
+    const decks = buildMeeting({ ...createSeedLibrary(), presentations: [] }, d, d.meetings[0], new Map()).presentations.filter((p) => p.folder === 'Songs');
+    expect(decks.map((p) => p.title)).toEqual(['첫 곡', '둘째 곡', '가사 없는 곡']);
+    for (const p of decks) expect(p.slides[0]).toMatchObject({ group: 'Title', text: p.title, style: RETREAT_SONG_TITLE_STYLE });
+    expect(decks.map((p) => p.slides.length)).toEqual([3, 2, 1]);
+  });
+
+  it('gives a 수련회 song made before its title slide, once', () => {
+    const old: Presentation = { id: 'p1', title: '곡', folder: 'Songs', themeId: RETREAT_LYRICS_THEME, retreatBg: true, slides: [{ id: 'a', group: 'Slide 1', text: '가사' }] };
+    const fixed = withRetreatLyricsTheme(old);
+    expect(fixed.slides.map((s) => [s.id, s.group, s.text])).toEqual([['p1-title', 'Title', '곡'], ['a', 'Slide 1', '가사']]);
+    expect(withRetreatLyricsTheme(fixed)).toBe(fixed);
+    expect(withRetreatLyricsTheme({ ...old, slidesEdited: true }).slides).toHaveLength(1);
   });
 });
