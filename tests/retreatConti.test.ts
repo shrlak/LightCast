@@ -97,8 +97,8 @@ describe('the draft the 2027 콘티 makes', () => {
   it('lays each meeting out by its kind, with its songs', () => {
     const kinds = d.meetings.map((m) => m.blocks.map((b) => b.kind).join(' '));
     expect(kinds[0]).toBe('title worship scripture sermonTitle blank worship prayer benediction announcements');
-    expect(kinds[1]).toBe('title worship');
-    expect(kinds[2]).toBe(kinds[0]);
+    expect(kinds[1]).toBe('title worship announcements');
+    expect(kinds[2]).toBe('title worship scripture sermonTitle worship prayer benediction announcements');
     expect(kinds[3]).toBe('title worship prayer');
     expect(kinds[4]).toBe('worship scripture sermonTitle announcements');
     expect(d.meetings.map((m) => m.style ?? '')).toEqual(['', '', '', '', 'sunday']);

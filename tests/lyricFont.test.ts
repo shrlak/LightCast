@@ -64,7 +64,7 @@ describe('찬양 lyrics: one size and one-line layout everywhere, Calibri on the
     for (const x of onSky) expect(new Set(fonts(x))).toEqual(new Set([NIGHT_SKY_FONT]));
     // The 수련회 dividers on the photos are Calibri too, as in the church's deck.
     const ann = decks.find((p) => p.slides[0].background === RETREAT_BACKGROUNDS.announcements)!;
-    expect(ann.slides.map((s) => s.style?.fontFamily)).toEqual([NIGHT_SKY_FONT, NIGHT_SKY_FONT]);
+    expect(ann.slides[0].style?.fontFamily).toBe(NIGHT_SKY_FONT);
   });
 
   it('moves any deck on the night sky to Calibri, keeping a font chosen by hand', () => {

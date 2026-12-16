@@ -5,7 +5,7 @@
 // text is Calibri, like all text on the night sky. Sizes are the deck's, at 2 px a point.
 import type { Background, Slide, SlideElement, SlideStyle } from './types';
 import { uid } from './lyrics';
-import { NIGHT_SKY_FONT } from './defaults';
+import { LYRIC_FONT, NIGHT_SKY_FONT } from './defaults';
 import { parseRefs, formatRefs, type BibleRef } from './bible/refs';
 
 const WHITE = '#ffffff';
@@ -89,6 +89,59 @@ export function retreatVerseSlide(verse: Slide, passage: { ko: string; en: strin
       ...(corner ? [text(corner, { x: 50, y: 43, w: 900, h: 142 }, 50, { bold: false, align: 'left', vAlign: 'top' })] : []),
       text(ko, { ...body, y: 236, h: en ? 340 : 780 }, 63, { align: 'left', vAlign: 'top' }),
       ...(en ? [text(en, { ...body, y: 592, h: 440 }, 61, { align: 'left', vAlign: 'top', color: '#D9D9D9' })] : []),
+    ],
+  };
+}
+
+/** The subtitle of the church's 수련회 decks, used when a retreat has none of its own. */
+export const RETREAT_SUBTITLE = '피츠버그 한인 중앙교회 대학청년부';
+
+/**
+ * The 수련회 title slide as the deck has it: a dark band (49 % black) across the chapel photo, the
+ * retreat's name in quotes above its middle (56 pt bold) and the subtitle under it (22 pt).
+ */
+export function retreatTitleSlide(name: string, subtitle: string, background?: Background): Slide {
+  const n = name.trim();
+  const quoted = !n || /^[“"].*[”"]$/.test(n) ? n : `“${n}”`;
+  const sub = subtitle.trim() || RETREAT_SUBTITLE;
+  const first = /^(\S+)(\s.+)$/.exec(quoted);
+  return withBackground({
+    id: uid('s'), group: 'Title', text: '',
+    elements: [
+      { id: uid('e'), kind: 'shape', shape: 'rect', x: 0, y: 275, w: 1440, h: 533, fill: 'rgba(0, 0, 0, 0.49)', name: '띠' },
+      // “2026 in 56 pt, the rest of the name in 50 pt, as the deck sets it.
+      text(quoted, { x: 12, y: 188, w: 1428, h: 376 }, 100, { vAlign: 'bottom', ...(first ? { runs: [[{ text: first[1], fontSize: 112 }, { text: first[2], fontSize: 100 }]] } : {}) }),
+      text(sub, { x: 177, y: 579, w: 1080, h: 261 }, 44, { bold: false, vAlign: 'top' }),
+    ],
+  }, background);
+}
+
+const BLACK = '#000000';
+const FOOTER_GREEN = '#38761D';
+/** Where a 광고 slide's QR codes stand: right-aligned with the text, just above the footer band. */
+const ANN_QR = { size: 240, right: 1341, bottom: 937 - 24, gap: 24 };
+
+/**
+ * One 광고 item as the deck shows it: a white slide, “1. <제목>” in bold black (40 pt), the lines
+ * under it with a ● each (29 pt), and the retreat's name and theme in green on the pale-yellow band
+ * at the bottom. Links become QR codes above that band.
+ */
+export function retreatAnnouncementSlide(title: string, lines: string[], links: string[], footer: { name: string; theme: string }): Slide {
+  const qr: SlideElement[] = links.map((link, i) => ({
+    id: uid('el'), kind: 'qr', link,
+    x: ANN_QR.right - ANN_QR.size, y: ANN_QR.bottom - ANN_QR.size - i * (ANN_QR.size + ANN_QR.gap), w: ANN_QR.size, h: ANN_QR.size,
+  }));
+  const bodyW = (qr.length ? ANN_QR.right - ANN_QR.size - ANN_QR.gap : 1341) - 159;
+  const arial = { fontFamily: LYRIC_FONT, color: BLACK, align: 'left' as const };
+  return {
+    id: uid('s'), group: '광고', text: '', background: { kind: 'color', value: '#ffffff' },
+    elements: [
+      text(title, { x: 99, y: 94, w: 1242, h: 119 }, 80, { ...arial, role: 'announcementTitle' }),
+      ...(lines.length ? [text(lines.join('\n'), { x: 159, y: 240, w: bodyW, h: 685 }, 58, { ...arial, bold: false, vAlign: 'top', list: 'bullet', lineHeight: 1.15 })] : []),
+      { id: uid('e'), kind: 'shape', shape: 'rect', x: 0, y: 937, w: 1440, h: 90, fill: '#FFF2CC', name: '아래 띠' },
+      ...(footer.name.trim() ? [text(footer.name.trim(), { x: 0, y: 939, w: 1440, h: 42 }, 30, { color: FOOTER_GREEN })] : []),
+      ...(footer.theme.trim() ? [text(footer.theme.trim(), { x: 0, y: 979, w: 1440, h: 40 }, 26, { color: FOOTER_GREEN })] : []),
+      ...qr,
     ],
   };
 }

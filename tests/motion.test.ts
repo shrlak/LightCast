@@ -140,7 +140,7 @@ describe('수련회 builder', () => {
     expect(bgOf(by('설교말씀'), 1)).toEqual(RETREAT_BACKGROUNDS.nightSky);
     expect(bgOf(by('설교 제목'))).toEqual(RETREAT_BACKGROUNDS.bible);
     expect(bgOf(by('기도'))).toEqual(RETREAT_BACKGROUNDS.prayer);
-    expect(bgOf(by('기도회'))).toEqual(RETREAT_BACKGROUNDS.prayer);
+    expect(bgOf(by('기도회'))).toEqual(RETREAT_BACKGROUNDS.nightSky);
     expect(bgOf(by('축도'))).toEqual(RETREAT_BACKGROUNDS.benediction);
     expect(bgOf(by('OT | 광고'), 0)).toEqual(RETREAT_BACKGROUNDS.announcements);
     expect(bgOf(by('빈 화면'))).toEqual({ kind: 'color', value: '#9B4922' });

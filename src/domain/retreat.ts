@@ -3,9 +3,8 @@ import { defaultRetreatLook, retreatBackground, withTheme } from './motion';
 import { uid } from './lyrics';
 import { isNightSky, NIGHT_SKY_FONT, RETREAT_BACKGROUNDS, RETREAT_LYRICS_THEME } from './defaults';
 import { findSong } from './sunday/songs';
-import { retreatLabelSlide, retreatPassage, retreatPassageSlide, retreatSermonSlide, retreatVerseSlide } from './retreatSlides';
+import { retreatAnnouncementSlide, retreatLabelSlide, retreatPassage, retreatPassageSlide, retreatSermonSlide, retreatTitleSlide, retreatVerseSlide } from './retreatSlides';
 import { announcementPages, parseAnnouncements } from './sunday/announcements';
-import { qrElements } from './qrElements';
 import { mmdd } from './sunday/notice';
 
 export interface RetreatSong {
@@ -79,9 +78,9 @@ export function defaultRetreat(friday: string): RetreatDraft {
   return {
     name: '수련회', subtitle: '', theme: '', linesPerSlide: 4, translations: ['nkrv', 'esv'], look: defaultRetreatLook(''), pptBackgrounds: true,
     meetings: [
-      { id: uid('mt'), name: '금요일 저녁예배', date: friday, blocks: blocks('title', 'worship', 'scripture', 'sermonTitle', 'blank', ['prayer', { title: '기도회' }], 'prayer', 'benediction', ['announcements', { heading: 'OT | 광고' }]) },
+      { id: uid('mt'), name: '금요일 저녁예배', date: friday, blocks: blocks('title', 'worship', 'scripture', 'sermonTitle', 'blank', ['worship', { heading: '기도회' }], 'prayer', 'benediction', ['announcements', { heading: 'OT | 광고' }]) },
       { id: uid('mt'), name: '토요일 오전 특강', date: saturday, blocks: blocks('title', 'worship', 'announcements') },
-      { id: uid('mt'), name: '토요일 저녁예배', date: saturday, blocks: blocks('title', 'worship', 'scripture', 'sermonTitle', ['prayer', { title: '기도회' }], ['worship', { heading: '찬양집회' }], 'prayer', 'benediction', 'announcements') },
+      { id: uid('mt'), name: '토요일 저녁예배', date: saturday, blocks: blocks('title', 'worship', 'scripture', 'sermonTitle', ['worship', { heading: '기도회' }], ['worship', { heading: '찬양집회' }], 'prayer', 'benediction', 'announcements') },
     ],
   };
 }
@@ -218,7 +217,6 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
   const created: Presentation[] = [];
   const items: PlaylistItem[] = [];
   const warnings: string[] = [];
-  const caption = [draft.name, draft.subtitle].filter(Boolean).join(' · ');
   const s = (group: string, text: string, extra: Partial<Slide> = {}): Slide => ({ id: uid('s'), group, text, ...extra });
   /**
    * Every deck has the background its slide has in the church's retreat deck. The night-sky decks
@@ -242,7 +240,7 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
   for (const b of m.blocks) {
     switch (b.kind) {
       case 'title':
-        add(BLOCK_LABELS.title, [s('Title', draft.name, { subtext: [draft.subtitle, draft.theme].filter(Boolean).join('\n') || undefined })], 'theme_bold', { background: bg.title });
+        add(BLOCK_LABELS.title, [retreatTitleSlide(draft.name, draft.subtitle)], 'theme_bold', { background: bg.title });
         break;
       case 'worship': {
         header(b.heading || '찬양');
@@ -281,7 +279,9 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
         break;
       case 'announcements': {
         const anns = parseAnnouncements(b.text);
-        const slides = [retreatLabelSlide('광고', b.heading || '광고', bg.announcements), ...anns.flatMap((a, i) => announcementPages(a).map((pg) => s('광고', pg.body.join('\n'), { title: `${i + 1}. ${a.title}`, elements: pg.links.length ? qrElements(pg.links) : undefined, caption })))];
+        // The divider on the church photo, then each item on the deck's white 광고 page.
+        const footer = { name: draft.name, theme: draft.theme };
+        const slides = [retreatLabelSlide('광고', b.heading || '광고', bg.announcements), ...anns.flatMap((a, i) => announcementPages(a).map((pg) => retreatAnnouncementSlide(`${i + 1}. <${a.title}>`, pg.body.filter((l) => l.trim()), pg.links, footer)))];
         add(b.heading || '광고', slides, 'theme_info');
         break;
       }
