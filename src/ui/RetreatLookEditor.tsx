@@ -12,8 +12,8 @@ const COLOR_LABELS = ['바탕', '포인트', '밝은 빛'];
  * The preview shows the 수련회 PPT's backgrounds, one slide of each kind: 찬양 · 가사 takes the moving
  * background while it is on, the others keep their photos.
  */
-export function RetreatLookEditor({ look, themes, name = '', onChange, showTheme = true }: { look: RetreatLook; themes: Theme[]; name?: string; onChange: (look: RetreatLook) => void; showTheme?: boolean }) {
-  const parts = useMemo(() => retreatPreviewParts(name, look.theme), [name, look.theme]);
+export function RetreatLookEditor({ look, themes, name = '', subtitle = '', onChange, showTheme = true }: { look: RetreatLook; themes: Theme[]; name?: string; subtitle?: string; onChange: (look: RetreatLook) => void; showTheme?: boolean }) {
+  const parts = useMemo(() => retreatPreviewParts(name, look.theme, subtitle), [name, look.theme, subtitle]);
   const [partId, setPartId] = useState('worship');
   const part = parts.find((p) => p.id === partId) ?? parts[0];
   const moving = motionBackground(look.style, look.colors, look.speed);

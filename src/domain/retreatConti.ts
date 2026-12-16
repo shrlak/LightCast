@@ -188,27 +188,28 @@ export function joinedName(first: string, second: string): string {
 
 const block = <K extends RetreatBlock['kind']>(kind: K, patch: Partial<Extract<RetreatBlock, { kind: K }>> = {}) => ({ ...newBlock(kind), ...patch }) as RetreatBlock;
 
-/** The order of a meeting of each kind, as the retreat decks are usually shown. */
+/**
+ * The order of a meeting of each kind, as the church's 수련회 decks have it (2026 빛주사랑 겨울 수련회):
+ * 금 저녁예배 — 제목, 찬양, 설교말씀, 설교, 빈 화면, 기도회, 기도, 축도, OT | 광고; 토 오전 특강 — 제목,
+ * 찬양, 광고; 토 저녁예배 — the same as 금 without the blank screen. Only the songs, the sermon and the
+ * retreat's name and theme change from year to year.
+ */
 export function meetingBlocks(kind: MeetingKind, songs: RetreatSong[], sermon?: { title: string; passage: string }, first = false, prayerSongs?: RetreatSong[]): RetreatBlock[] {
   switch (kind) {
     case 'service':
       // A 기도회 right after the 예배 is part of it: its songs after the sermon, then 기도 and 축도.
-      if (prayerSongs) return [
-        block('title'), block('worship', { heading: '찬양', songs }),
-        block('scripture', { refs: sermon?.passage ?? '' }), block('sermonTitle', { title: sermon?.title ?? '' }),
-        block('blank'), block('worship', { heading: '기도회', songs: prayerSongs }), block('prayer', { title: '기도' }), block('benediction'),
-        block('announcements', { heading: first ? 'OT | 광고' : '광고' }),
-      ];
       return [
         block('title'), block('worship', { heading: '찬양', songs }),
         block('scripture', { refs: sermon?.passage ?? '' }), block('sermonTitle', { title: sermon?.title ?? '' }),
-        block('blank'), block('prayer', { title: '기도' }), block('benediction'),
+        ...(first ? [block('blank')] : []),
+        ...(prayerSongs ? [block('worship', { heading: '기도회', songs: prayerSongs })] : []),
+        block('prayer', { title: '기도' }), block('benediction'),
         block('announcements', { heading: first ? 'OT | 광고' : '광고' }),
       ];
     case 'prayer':
       return [block('worship', { heading: '기도회', songs }), block('prayer', { title: '기도' })];
     case 'lecture':
-      return [block('title'), block('worship', { heading: '찬양', songs })];
+      return [block('title'), block('worship', { heading: '찬양', songs }), block('announcements', { heading: '광고' })];
     case 'praise':
       return [block('title'), block('worship', { heading: '찬양집회', songs }), block('prayer', { title: '기도' })];
     default:

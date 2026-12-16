@@ -21,7 +21,7 @@ import { uid } from '../domain/lyrics';
 import { ai } from '../domain/ai';
 import { defaultRetreatLook, withTheme } from '../domain/motion';
 import { RetreatLookEditor } from './RetreatLookEditor';
-import { koreanPassage } from '../domain/retreatSlides';
+import { koreanPassage, RETREAT_SUBTITLE } from '../domain/retreatSlides';
 import { loadTranslations } from './BibleModal';
 import { AutoTextarea } from './AutoTextarea';
 
@@ -298,13 +298,13 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
             <div className="stack narrow">
               <label className="stack">수련회 이름<input className="title-input" value={d.name} onChange={(e) => set({ name: e.target.value })} /></label>
               <div className="row gap-s">
-                <label className="stack grow">부제<input value={d.subtitle} onChange={(e) => set({ subtitle: e.target.value })} /></label>
+                <label className="stack grow">부제<input value={d.subtitle} placeholder={RETREAT_SUBTITLE} onChange={(e) => set({ subtitle: e.target.value })} /></label>
                 <label className="stack grow">주제 (theme)<input value={d.theme} placeholder="예: 빛으로 나아가라" onChange={(e) => set({ theme: e.target.value, look: withTheme(look, e.target.value) })} /></label>
               </div>
               <div className="card stack">
                 <h3>배경</h3>
                 <p className="hint">수련회 슬라이드는 교회 수련회 PPT의 배경 사진을 그대로 씁니다 — 제목은 예배당, 찬양 · 가사 · 말씀 본문은 밤하늘, 설교말씀 · 설교는 성경, 기도 · 축도 · 광고는 각자의 사진. <b>움직이는 배경 사용</b>을 켜면 밤하늘 대신 주제에 맞는 움직이는 배경이 나오고, 만든 뒤에도 <b>수련회 배경</b>에서 바꿀 수 있습니다.</p>
-                <RetreatLookEditor look={look} themes={state.library.themes} name={d.name} showTheme={false}
+                <RetreatLookEditor look={look} themes={state.library.themes} name={d.name} subtitle={d.subtitle} showTheme={false}
                   onChange={(l) => set({ look: l, theme: l.theme })} />
               </div>
               <div className="card stack">

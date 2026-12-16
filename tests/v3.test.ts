@@ -76,9 +76,9 @@ describe('수련회 builder', () => {
     expect(built.playlist.name).toBe('0116 수련회 · 금요일 저녁예배');
     expect(meetingFileName(m)).toBe('0116_Retreat_Evening');
     const titles = built.playlist.items.map((i) => (i.kind === 'header' ? `#${i.title}` : lib.presentations.concat(built.presentations).find((p) => p.id === i.presentationId)?.title));
-    expect(titles).toEqual(['#금요일 저녁예배', '0116 금요일 저녁예배', '수련회 제목', '#찬양', '찬양', 'Amazing Grace', '새 노래', '설교말씀', '설교 제목', '빈 화면', '기도회', '기도', '축도', 'OT | 광고']);
+    expect(titles).toEqual(['#금요일 저녁예배', '0116 금요일 저녁예배', '수련회 제목', '#찬양', '찬양', 'Amazing Grace', '새 노래', '설교말씀', '설교 제목', '빈 화면', '#기도회', '기도회', '기도', '축도', 'OT | 광고']);
     const annPres = built.presentations.find((p) => p.title === 'OT | 광고')!;
-    expect(annPres.slides[1].elements).toMatchObject([{ kind: 'qr', link: 'https://forms.gle/x' }]);
+    expect(annPres.slides[1].elements!.filter((e) => e.kind === 'qr')).toMatchObject([{ kind: 'qr', link: 'https://forms.gle/x' }]);
     expect(built.presentations.find((p) => p.title === '새 노래')!.slides.map((s) => [s.group, s.text, s.caption])).toEqual([['Title', '새 노래', undefined], ['Slide 1', expect.any(String), '새 노래'], ['Slide 2', expect.any(String), '새 노래']]);
   });
 

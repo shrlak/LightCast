@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedLibrary, NIGHT_SKY_FONT, RETREAT_BACKGROUNDS } from '../src/domain/defaults';
 import { buildMeeting, defaultRetreat, meetingSermon, newBlock, withMeetingSermon, type Meeting } from '../src/domain/retreat';
-import { RETREAT_FRAME, retreatPassage, retreatVerseSlide } from '../src/domain/retreatSlides';
+import { RETREAT_FRAME, RETREAT_SUBTITLE, retreatPassage, retreatVerseSlide } from '../src/domain/retreatSlides';
 import type { Presentation, Slide } from '../src/domain/types';
 
 const texts = (s: Slide) => (s.elements ?? []).filter((e) => e.kind === 'text').map((e) => e.text);
@@ -73,5 +73,40 @@ describe('the sermon of each 수련회 PPT', () => {
     expect(blocks(withMeetingSermon(withTitle, { refs: '시 23' }))).toBe('worship scripture sermonTitle prayer');
     expect(blocks(withMeetingSermon(m, { refs: '시 23' }))).toBe('worship scripture prayer');
     expect(m.blocks).toHaveLength(2);
+  });
+});
+
+describe('수련회 PPT keeps the church deck, changing only its words', () => {
+  const d = { ...defaultRetreat('2027-01-15'), name: '2027 빛주사랑 겨울 수련회', subtitle: '', theme: '주제 문구' };
+  const m: Meeting = { ...d.meetings[0], blocks: [newBlock('title'), { ...newBlock('announcements'), heading: 'OT | 광고', text: '1. <환영합니다>\n수련회에 오신 것을 환영합니다\n신청: https://forms.gle/x' } as Meeting['blocks'][number]] };
+  const decks = buildMeeting({ ...createSeedLibrary(), presentations: [] }, d, m, new Map()).presentations;
+
+  it('draws the title slide with the dark band, the name in quotes and the church subtitle', () => {
+    const title = decks.find((p) => p.title === '수련회 제목')!;
+    expect(title.background).toEqual(RETREAT_BACKGROUNDS.title);
+    const s = title.slides[0];
+    expect(s.elements!.find((e) => e.kind === 'shape')).toMatchObject({ x: 0, y: 275, w: 1440, h: 533, fill: 'rgba(0, 0, 0, 0.49)' });
+    expect(texts(s)).toEqual(['“2027 빛주사랑 겨울 수련회”', RETREAT_SUBTITLE]);
+  });
+
+  it('puts each 광고 on the white page with its title, bullets, QR and the name and theme in the footer', () => {
+    const ann = decks.find((p) => p.title === 'OT | 광고')!;
+    const item = ann.slides[1];
+    expect(item.background).toEqual({ kind: 'color', value: '#ffffff' });
+    expect(texts(item)).toEqual(['1. <환영합니다>', '수련회에 오신 것을 환영합니다', '2027 빛주사랑 겨울 수련회', '주제 문구']);
+    expect(item.elements!.find((e) => e.text === '수련회에 오신 것을 환영합니다')).toMatchObject({ list: 'bullet', color: '#000000' });
+    expect(item.elements!.find((e) => e.kind === 'shape')).toMatchObject({ y: 937, fill: '#FFF2CC' });
+    const qr = item.elements!.find((e) => e.kind === 'qr')!;
+    expect(qr.link).toBe('https://forms.gle/x');
+    expect(qr.y + qr.h).toBeLessThanOrEqual(937);
+  });
+
+  it('lays the meetings out in the deck\'s order: the blank screen only on the first night, 광고 after the 특강', () => {
+    const kinds = d.meetings.map((x) => x.blocks.map((b) => (b.kind === 'worship' ? b.heading : b.kind)).join(' '));
+    expect(kinds).toEqual([
+      'title 찬양 scripture sermonTitle blank 기도회 prayer benediction announcements',
+      'title 찬양 announcements',
+      'title 찬양 scripture sermonTitle 기도회 찬양집회 prayer benediction announcements',
+    ]);
   });
 });
