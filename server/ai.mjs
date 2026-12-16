@@ -2,6 +2,7 @@
 // server, which asks the church's Gemini / OpenRouter model pool (see aiProviders.mjs).
 import { z } from 'zod';
 import { aiConfig, askJson, attempts, setAiConfigProvider } from './aiProviders.mjs';
+import { retreatHandlers } from './aiRetreat.mjs';
 import { speechRoute } from './speech.mjs';
 import { translateRoute } from './translate.mjs';
 import { NotesResult, SlideResult, assistPrompt, keepKnownBoxes, notesInOrder, notesPrompt, readAssistRequest, readNotesRequest, readSlideRequest, slidePrompt } from './aiSlides.mjs';
@@ -20,13 +21,6 @@ const NoticeResult = ServiceInfo.extend({
   songs: z.array(z.object({ title: z.string(), key: z.string() })),
   prayerTopics: z.array(z.object({ title: z.string(), points: z.array(z.string()) })),
   announcements: z.array(z.object({ title: z.string(), body: z.array(z.string()), links: z.array(z.string()) })),
-});
-const RetreatResult = z.object({
-  meetings: z.array(z.object({
-    name: z.string().describe('Meeting/column name as printed, e.g. 금요일 오후 예배'),
-    songs: z.array(z.string()).describe('Song titles in order; drop songs marked with X in front; join titles split over two lines; remove * marks'),
-  })),
-  songs: z.array(z.object({ title: z.string(), lyrics: z.string().describe('Lyrics as printed; blank line between parts; no chords') })),
 });
 const TranslateResult = z.object({ lines: z.array(z.object({ id: z.string(), text: z.string() })) });
 const AssistResult = z.object({
@@ -64,20 +58,8 @@ const handlers = {
     );
   },
 
-  /** Read retreat 콘티 PDFs: the song table per meeting, plus lyrics from any sheet music pages. */
-  async retreat(body) {
-    const pages = Array.isArray(body.pages) ? body.pages.slice(0, 40) : null;
-    if (!pages?.length) throw httpError(400, 'pages[] required');
-    const content = [];
-    for (const p of pages) {
-      const data = str(p?.data, 8_000_000);
-      if (!data || !Number.isInteger(p.page)) throw httpError(400, 'each page needs {page, data}');
-      content.push({ type: 'text', text: `Page ${p.page}${p.text ? ` (embedded text: ${String(p.text).slice(0, 2000)})` : ''}` });
-      content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
-    }
-    content.push({ type: 'text', text: 'These pages are a Korean church retreat (수련회) 콘티: a table listing songs per meeting (금요일 저녁예배, 토요일 오전 특강, 토요일 저녁예배, 기도회, 찬양집회, 주일 예배 …) and possibly sheet music. Return each meeting column with its songs in order, and for every song whose sheet music appears, its lyrics exactly as printed (these are the church\'s own sheets).' });
-    return ask(RetreatResult, 'You read scanned worship set lists and sheet music for a church presentation app. Answer only with the requested JSON.', content);
-  },
+  /** 수련회 콘티: the plan of the whole PDF, then the lyrics of its sheet pages (aiRetreat.mjs). */
+  ...retreatHandlers(askJson),
 
   /** Translate lyric slides line by line (e.g. Korean → English) for a second-language line. */
   async translate(body) {

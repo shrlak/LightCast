@@ -3,6 +3,7 @@
 //
 // Safe by design:
 //  - the playlist being worked in (the active one) is never removed, and at least one playlist always stays;
+//  - a 수련회 list is never removed on its own: it goes only when someone deletes it;
 //  - when the app starts, empty lists are removed at once (nothing is being built then);
 //  - while the app runs, a list is removed only after it has stayed empty and not been the active one for a while,
 //    so a list that is being created or filled in steps (the 주일예배 wizard, 새 재생목록) is not taken away.
@@ -13,6 +14,8 @@ export const EMPTY_PLAYLIST_GRACE_MS = 5 * 60_000;
 
 /** A playlist with no deck left to play: no items, only section headers, or decks that are gone from the library. */
 export function isEmptyPlaylist(lib: Pick<Library, 'presentations'>, pl: Playlist): boolean {
+  // A 수련회 list is only ever deleted by hand.
+  if (pl.retreat) return false;
   const ids = new Set(lib.presentations.map((p) => p.id));
   if (pl.items.some((i) => i.kind !== 'header' && 'presentationId' in i && ids.has(i.presentationId))) return false;
   // A 주일예배 keeps its decks in a folder named like the playlist: deleting the playlist would delete them too,

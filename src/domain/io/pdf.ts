@@ -9,13 +9,14 @@ export interface PdfPage {
   text: string;
 }
 
-/** Render each page of a PDF to a JPEG (for slides or AI reading) and pull out any embedded text. */
-export async function renderPdf(file: Blob, opts: { scale?: number; maxPages?: number; quality?: number } = {}): Promise<PdfPage[]> {
+/** Render each page of a PDF (or only `pages`, 1-based) to a JPEG (for slides or AI reading) and pull out any embedded text. */
+export async function renderPdf(file: Blob, opts: { scale?: number; maxPages?: number; quality?: number; pages?: number[] } = {}): Promise<PdfPage[]> {
   const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
   const doc = await task.promise;
   const pages: PdfPage[] = [];
   const count = Math.min(doc.numPages, opts.maxPages ?? 200);
   for (let n = 1; n <= count; n++) {
+    if (opts.pages && !opts.pages.includes(n)) continue;
     const page = await doc.getPage(n);
     const viewport = page.getViewport({ scale: opts.scale ?? 1.6 });
     const canvas = document.createElement('canvas');

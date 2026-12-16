@@ -1,6 +1,7 @@
 import type { PrayerTopic } from './sunday/prayer';
 import type { Announcement } from './sunday/announcements';
 import type { AiSlideRequest, AiSlideResult, NotesLength } from './aiSlide';
+import type { ContiLyrics, ContiPlan } from './retreatConti';
 
 export interface AiServiceInfo {
   date: string;
@@ -49,10 +50,8 @@ async function post<T>(name: string, body: unknown): Promise<T> {
   return data as T;
 }
 
-export interface AiRetreat {
-  meetings: { name: string; songs: string[] }[];
-  songs: { title: string; lyrics: string }[];
-}
+/** A page of a 수련회 콘티 for the AI: the picture (base64 JPEG) and its text layer when it reads as words. */
+export interface AiPage { page: number; data: string; text?: string }
 
 /** One model's count for the current period, as the church Worker reports it (GET /usage). */
 export interface AiUsageModel {
@@ -83,7 +82,10 @@ export const ai = {
     if (!r.ok) throw new Error((data as { error?: string }).error ?? `AI 사용량을 불러오지 못했습니다 (${r.status})`);
     return data as AiUsage;
   },
-  retreat: (pages: { page: number; data: string; text: string }[]) => post<AiRetreat>('retreat', { pages }),
+  /** 수련회 콘티, pass 1: meetings, dates, songs, sermons and the sheet pages, from every page (small). */
+  retreatPlan: (pages: AiPage[]) => post<ContiPlan>('retreatPlan', { pages }),
+  /** Pass 2: the lyrics on a few sheet pages (full size), with the titles the plan found on them. */
+  retreatLyrics: (pages: AiPage[], titles: string[]) => post<ContiLyrics>('retreatLyrics', { pages, titles }),
   status: () => fetch('/api/ai/status').then((r) => (r.ok ? r.json() as Promise<{ model: string; configured: boolean }> : null)).catch(() => null),
   notice: (text: string) => post<AiNotice>('notice', { text }),
   translate: (title: string, slides: { id: string; text: string }[], target = 'English') =>

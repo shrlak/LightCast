@@ -104,10 +104,24 @@ export function meetingTag(name: string): string {
   if (/오전|아침|morning/i.test(name)) return 'Morning';
   if (/오후|afternoon/i.test(name)) return 'Afternoon';
   if (/찬양/.test(name)) return 'Praise';
+  if (/주일|일요일|sunday/i.test(name)) return 'Sunday';
   return 'Meeting';
 }
 
 export const meetingFileName = (m: Meeting) => `${mmdd(new Date(`${m.date}T12:00:00`))}_Retreat_${meetingTag(m.name)}`;
+
+/** The playlist a meeting becomes ("0115 수련회 · 금 오후 예배"). */
+export const meetingPlaylistName = (m: Pick<Meeting, 'date' | 'name'>) => `${mmdd(new Date(`${m.date}T12:00:00`))} 수련회 · ${m.name}`;
+
+/** Two meetings with the same file name (two 오후 meetings on one day) get _2, _3 … */
+export function uniqueFileNames(names: string[]): string[] {
+  const seen = new Map<string, number>();
+  return names.map((n) => {
+    const k = (seen.get(n) ?? 0) + 1;
+    seen.set(n, k);
+    return k === 1 ? n : `${n}_${k}`;
+  });
+}
 
 /**
  * Build one meeting's presentation + playlist. `scripture` holds prebuilt verse slides
@@ -195,7 +209,7 @@ export function buildMeeting(lib: Library, draft: RetreatDraft, m: Meeting, scri
   }
   return {
     presentations: created,
-    playlist: { id: uid('pl'), name: `${mmdd(date)} 수련회 · ${m.name}`, items },
+    playlist: { id: uid('pl'), name: meetingPlaylistName(m), items, retreat: true },
     warnings,
   };
 }

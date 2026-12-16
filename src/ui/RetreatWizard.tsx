@@ -2,10 +2,12 @@ import { useEffect, useRef, useState, type Dispatch } from 'react';
 import type { Action, AppState } from '../domain/reducer';
 import type { Slide } from '../domain/types';
 import {
-  BLOCK_LABELS, buildMeeting, defaultRetreat, lyricSlides, meetingFileName, newBlock,
+  BLOCK_LABELS, buildMeeting, defaultRetreat, lyricSlides, meetingFileName, meetingPlaylistName, newBlock, uniqueFileNames,
   type BlockKind, type Meeting, type RetreatBlock, type RetreatDraft,
 } from '../domain/retreat';
 import { findSong, titleKey } from '../domain/sunday/songs';
+import { draftFromConti } from '../domain/retreatConti';
+import { readConti as readContiFiles } from '../domain/retreatContiRead';
 import { parseRefs, formatRef } from '../domain/bible/refs';
 import { buildScripture } from '../domain/bible/slides';
 import { renderPdf, blobToBase64 } from '../domain/io/pdf';
@@ -59,6 +61,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
   const pdfRef = useRef<HTMLInputElement>(null);
   const translations = loadTranslations();
   const lib = state.library.presentations;
+  const builtNames = new Set(state.library.playlists.filter((p) => p.retreat).map((p) => p.name));
 
   useEffect(() => {
     const t = setTimeout(() => localStorage.setItem(KEY, JSON.stringify(d)), 300);
@@ -85,40 +88,27 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
     return linked ? { title, text: '', presentationId: linked.id } : { title, text: '' };
   };
 
+  /**
+   * 콘티 PDF → the whole retreat: every meeting with its date, songs (lyrics from the sheets) and sermon,
+   * then every meeting's PPT made at once.
+   */
   const readConti = async (files: FileList | null) => {
     if (!files?.length) return;
     try {
-      setBusy('Rendering PDF pages…');
-      const pages: { page: number; data: string; text: string }[] = [];
-      for (const f of Array.from(files)) {
-        for (const p of await renderPdf(f, { scale: 1.5, maxPages: 30, quality: 0.8 })) {
-          pages.push({ page: pages.length + 1, data: await blobToBase64(p.blob), text: p.text });
-        }
-      }
-      setBusy(`AI is reading ${pages.length} pages…`);
-      const r = await ai.retreat(pages.slice(0, 40));
-      setReadSongs(r.songs);
-      let assigned = 0;
-      setD((x) => ({
-        ...x,
-        meetings: x.meetings.map((m) => {
-          const col = r.meetings.find((c) => titleKey(c.name).includes(titleKey(m.name).slice(0, 4)) || titleKey(m.name).includes(titleKey(c.name).slice(0, 4)));
-          if (!col) return m;
-          const blocks = [...m.blocks];
-          const wi = blocks.findIndex((b) => b.kind === 'worship');
-          if (wi < 0) return m;
-          assigned++;
-          const w = blocks[wi] as Extract<RetreatBlock, { kind: 'worship' }>;
-          blocks[wi] = { ...w, songs: col.songs.map((t) => {
-            const read = r.songs.find((s) => titleKey(s.title) === titleKey(t));
-            if (read) return { title: t, text: read.lyrics };
-            const linked = findSong(lib, t);
-            return linked ? { title: t, text: '', presentationId: linked.id } : { title: t, text: '' };
-          }) };
-          return { ...m, blocks };
-        }),
-      }));
-      notify(`콘티 read: ${r.meetings.length} meetings, ${r.songs.length} songs with lyrics${assigned ? `, filled ${assigned} meetings` : ''}.`);
+      const r = await readContiFiles(Array.from(files), lib, { render: renderPdf, toBase64: blobToBase64, plan: ai.retreatPlan, lyrics: ai.retreatLyrics }, setBusy);
+      const filled = d.meetings.some((m) => m.blocks.some((b) => b.kind === 'worship' && b.songs.length));
+      if (filled && !confirm(`콘티에서 집회 ${r.plan.meetings.length}개를 읽었습니다. 지금 작성된 집회 순서를 콘티 내용으로 바꿀까요?`)) return;
+      const next = draftFromConti(d, r.plan, r.song, nextFriday());
+      const read = { ...next, look: withTheme(look, next.theme) };
+      setD(read);
+      setReadSongs(read.meetings.flatMap((m) => m.blocks.flatMap((b) => (b.kind === 'worship' ? b.songs.filter((s) => s.text).map((s) => ({ title: s.title, lyrics: s.text })) : []))));
+      const parts = [`콘티: 집회 ${read.meetings.length}개 · 악보에서 가사 ${r.fromSheets}곡`];
+      if (r.fromLibrary) parts.push(`찬양 라이브러리 ${r.fromLibrary}곡`);
+      if (r.missing.length) parts.push(`가사 없음: ${r.missing.join(', ')}`);
+      if (r.failed.length) parts.push(`못 읽은 악보: ${r.failed.join(' / ')}`);
+      notify(parts.join(' · '));
+      setStep(2);
+      await buildAll(read, false);
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -135,30 +125,61 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
     setMeeting(m.id, { posterMediaId: id });
   };
 
-  const build = async (m: Meeting, pptx: boolean) => {
-    setBusy(`Building ${m.name}…`);
+  /** One meeting's playlist and decks (and its .pptx). Throws; `buildOne` / `buildAll` report. */
+  const make = async (draft: RetreatDraft, m: Meeting, pptx: boolean, fileName = meetingFileName(m)) => {
+    const picked = draft.translations.map((id) => translations.find((t) => t.id === id)).filter(Boolean) as typeof translations;
+    const scripture = new Map<string, Slide[]>();
+    for (const b of m.blocks) {
+      if (b.kind !== 'scripture') continue;
+      const { refs } = parseRefs(b.refs);
+      if (refs.length && picked.length) scripture.set(b.id, await buildScripture(refs, { translations: picked, versesPerSlide: 1 }));
+    }
+    const built = buildMeeting(state.library, { ...draft, look: draft.look ?? look }, m, scripture);
+    dispatch({ type: 'presentation/createMany', presentations: built.presentations, playlist: built.playlist });
+    if (pptx) {
+      const merged = { ...state.library, presentations: [...state.library.presentations, ...built.presentations] };
+      await exportPptx(merged, { playlist: built.playlist }, fileName);
+    }
+    return built;
+  };
+
+  /** Keep the retreat's look in the library, so 수련회 배경 can change it later for every deck. */
+  const keepLook = (draft: RetreatDraft) => {
+    const l = draft.look ?? look;
+    if (JSON.stringify(state.library.retreat) !== JSON.stringify(l)) dispatch({ type: 'retreat/look', look: l });
+  };
+
+  const buildOne = async (m: Meeting, pptx: boolean) => {
+    setBusy(`${m.name} 만드는 중…`);
     try {
-      const picked = d.translations.map((id) => translations.find((t) => t.id === id)).filter(Boolean) as typeof translations;
-      const scripture = new Map<string, Slide[]>();
-      for (const b of m.blocks) {
-        if (b.kind !== 'scripture') continue;
-        const { refs } = parseRefs(b.refs);
-        if (refs.length && picked.length) scripture.set(b.id, await buildScripture(refs, { translations: picked, versesPerSlide: 1 }));
-      }
-      const built = buildMeeting(state.library, { ...d, look }, m, scripture);
-      // Keep the retreat's look in the library, so 수련회 배경 can change it later for every deck.
-      if (JSON.stringify(state.library.retreat) !== JSON.stringify(look)) dispatch({ type: 'retreat/look', look });
-      dispatch({ type: 'presentation/createMany', presentations: built.presentations, playlist: built.playlist });
-      if (pptx) {
-        const merged = { ...state.library, presentations: [...state.library.presentations, ...built.presentations] };
-        await exportPptx(merged, { playlist: built.playlist }, meetingFileName(m));
-      }
-      notify(`“${built.playlist.name}” created${built.warnings.length ? ` — ${built.warnings.join('; ')}` : ''}`);
+      keepLook(d);
+      const built = await make(d, m, pptx);
+      notify(`“${built.playlist.name}” 만들었습니다${built.warnings.length ? ` — ${built.warnings.join('; ')}` : ''}`);
     } catch (e) {
       notify((e as Error).message);
     } finally {
       setBusy(null);
     }
+  };
+
+  /** Every meeting at once: a playlist each (and with `pptx`, a .pptx each). Nothing made earlier is removed. */
+  const buildAll = async (draft: RetreatDraft, pptx: boolean) => {
+    keepLook(draft);
+    const names = uniqueFileNames(draft.meetings.map(meetingFileName));
+    const made: string[] = [];
+    const problems: string[] = [];
+    for (const [i, m] of draft.meetings.entries()) {
+      setBusy(`수련회 PPT 만드는 중… ${i + 1}/${draft.meetings.length} · ${m.name}`);
+      try {
+        const built = await make(draft, m, pptx, names[i]);
+        made.push(m.name);
+        problems.push(...built.warnings.map((w) => `${m.name}: ${w}`));
+      } catch (e) {
+        problems.push(`${m.name}: ${(e as Error).message}`);
+      }
+    }
+    setBusy(null);
+    notify(`수련회 PPT ${made.length}개를 만들었습니다${pptx ? ' (.pptx 저장)' : ''}${problems.length ? ` — ${problems.join('; ')}` : ''}`);
   };
 
   const blockEditor = (m: Meeting, b: RetreatBlock, i: number) => (
@@ -244,8 +265,8 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                   onChange={(l) => set({ look: l, theme: l.theme })} />
               </div>
               <div className="card stack">
-                <h3>찬양 콘티 (PDF, several files OK)</h3>
-                <p className="hint">AI finds the song table and puts each column's songs into the matching meeting, and reads lyrics from any sheet music. Library songs are used as they are.</p>
+                <h3>찬양 콘티 (PDF, 여러 파일 가능)</h3>
+                <p className="hint">AI가 콘티 전체(표 · 집회별 곡 목록 · 악보)를 읽어 집회마다 날짜 · 곡 · 설교 본문을 채우고, 악보에서 가사를 읽습니다. 줄 그어진 곡은 빠지고, 악보가 없는 곡은 찬양 라이브러리의 곡을 씁니다. 다 읽으면 수련회 PPT를 모두 바로 만듭니다.</p>
                 <button className="primary" disabled={!!busy} onClick={() => pdfRef.current?.click()}>콘티 PDF 올리기</button>
                 <input ref={pdfRef} type="file" accept="application/pdf,.pdf" multiple hidden onChange={(e) => readConti(e.target.files)} />
                 {readSongs.length > 0 && <span className="muted small">악보에서 읽은 곡: {readSongs.map((s) => s.title).join(', ')}</span>}
@@ -260,7 +281,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                     onClick={() => set({ translations: d.translations.includes(t.id) ? d.translations.filter((x) => x !== t.id) : [...d.translations, t.id].slice(-2) })}>{t.name}</button>
                 ))}
               </div>
-              <p className="hint">주일 폐회예배 uses the ⛪ 주일예배 builder (same design as Sunday).</p>
+              <p className="hint">주일 예배도 여기서 수련회 디자인으로 만들어집니다. 수련회 재생목록은 자동 삭제되지 않고, 직접 지울 때만 삭제됩니다.</p>
               <button className="danger" onClick={() => confirm('Start a new retreat? This clears the current draft.') && setD(defaultRetreat(nextFriday()))}>새 수련회 시작</button>
             </div>
           )}
@@ -289,14 +310,22 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
           )}
           {step === 2 && (
             <div className="stack narrow">
+              <div className="card stack">
+                <h3>수련회 PPT 한 번에 만들기</h3>
+                <p className="hint">집회 {d.meetings.length}개의 재생목록과 슬라이드를 한 번에 만듭니다. 콘티를 올리면 자동으로 모두 만들어집니다. 만든 수련회 PPT는 자동으로 지워지지 않습니다 — 지울 때는 직접 삭제해 주세요. 다시 만들면 새로 하나 더 생기고, 예전 것은 그대로 남습니다.</p>
+                <div className="row gap-s wrap">
+                  <button className="primary" disabled={!!busy || !d.meetings.length} onClick={() => buildAll(d, false)}>수련회 PPT 모두 만들기 ({d.meetings.length}개)</button>
+                  <button disabled={!!busy || !d.meetings.length} onClick={() => buildAll(d, true)}>모두 만들고 .pptx 파일도 저장</button>
+                </div>
+              </div>
               {d.meetings.map((m) => (
                 <div key={m.id} className="card row gap-s wrap">
                   <strong className="grow">{m.name} <span className="muted small">{m.date} · {m.blocks.map((b) => BLOCK_LABELS[b.kind]).join(' → ')}</span></strong>
-                  <button disabled={!!busy} onClick={() => build(m, false)}>재생목록 만들기</button>
-                  <button className="primary" disabled={!!busy} onClick={() => build(m, true)}>+ {meetingFileName(m)}.pptx</button>
+                  {builtNames.has(meetingPlaylistName(m)) && <span className="ok small">✓ 만듦</span>}
+                  <button disabled={!!busy} onClick={() => buildOne(m, false)}>재생목록 만들기</button>
+                  <button disabled={!!busy} onClick={() => buildOne(m, true)}>+ {meetingFileName(m)}.pptx</button>
                 </div>
               ))}
-              <button disabled={!!busy} onClick={async () => { for (const m of d.meetings) await build(m, false); }}>재생목록 모두 만들기</button>
             </div>
           )}
         </div>
