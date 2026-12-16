@@ -99,7 +99,8 @@ export function lyricSlides(text: string, maxLines: number): string[] {
 /** "토요일 저녁예배" → "Evening" for the file name (0117_Retreat_Evening.pptx). */
 export function meetingTag(name: string): string {
   if (/특강|lecture/i.test(name)) return 'Lecture';
-  if (/기도/.test(name)) return 'Prayer';
+  // "금 오후 예배 + 기도회" is named for its 예배 (Afternoon), a 기도회 on its own for prayer.
+  if (/기도/.test(name) && !/예배/.test(name)) return 'Prayer';
   if (/저녁|evening/i.test(name)) return 'Evening';
   if (/오전|아침|morning/i.test(name)) return 'Morning';
   if (/오후|afternoon/i.test(name)) return 'Afternoon';
