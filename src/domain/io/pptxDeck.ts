@@ -3,7 +3,7 @@
 // Per slide: the background (own, else the layout's, else the master's, theme background styles
 // included), the master's and layout's own art (logos, bands; locked, behind the slide's objects),
 // every shape, picture, group, connector, freeform, text box and placeholder (placeholders take their
-// place, look and text style from layout → master → presentation defaults, as PowerPoint layers them),
+// place, look and text style from layout → master, as PowerPoint layers them; not the presentation default),
 // tables (style fills written onto the cells), charts (editable LightCast charts from the cached data),
 // SmartArt (the shapes PowerPoint saved in the diagram drawing part), OLE objects (their picture), audio
 // and video, hyperlinks and slide jumps, speaker notes, comments, hidden slides, sections, the transition
@@ -478,7 +478,9 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
         return {
           spPr: mergeStyle(child(mph, 'spPr'), child(lph, 'spPr')),
           bodyPr: mergeStyle(bodyOf(mph), bodyOf(lph)),
-          lst: mergeStyle(mergeStyle(mergeStyle(defaults, bucket), lstOf(mph)), lstOf(lph)),
+          // A placeholder takes its master text style alone, not the presentation's defaultTextStyle, as in
+          // PowerPoint (DeckCraft d05457e9); text boxes, shapes and table cells still take that default.
+          lst: mergeStyle(mergeStyle(bucket, lstOf(mph)), lstOf(lph)),
           font: mt === 'title' ? 'major' : 'minor',
         };
       };

@@ -1,9 +1,11 @@
 // Path gradients with a tile rectangle, as DeckCraft draws them (crates/render/src/paint.rs and
-// pathgrad.rs, 0aaadb29, 926b7a86, b78f16a1, 0c79f0dd, e187f1d2, 5af8de0a, b4294d8f, MIT OR Apache-2.0).
+// pathgrad.rs, 0aaadb29, 926b7a86, b78f16a1, 0c79f0dd, e187f1d2, 5af8de0a, b4294d8f, 14c5493d, MIT OR Apache-2.0).
 //
 // - The tile rectangle (`a:tileRect`, insets from the box's edges) is where a path gradient ends: a
-//   circle ends on the circle around the tile, a rect on the tile's edges. The focus (`fillToRect`)
-//   stays placed in the shape's own box, so a tile off the centre keeps the focus where it was.
+//   circle ends on the circle around the tile, a rect on the tile's edges. A rect's focus (`fillToRect`)
+//   is laid out in the tile, as ECMA-376 places it (DeckCraft 14c5493d), so a centred focus sits in the
+//   middle of an off-centre tile; a circle's focus stays placed in the shape's own box (DeckCraft's
+//   `circle_gradient`).
 // - A tile smaller than the shape on an axis repeats along it, alternate tiles mirrored when the
 //   gradient's `flip` names that axis. On an axis where the tile spans the whole shape (the "from
 //   corner" presets reach a box past the shape) nothing repeats and only the shape is painted.
@@ -49,8 +51,14 @@ export function tiledSample(cover: Box, tile: Box): { sample: Box; repeatX: bool
 
 /** The focus rectangle of a path gradient (fillToRect insets, clamped to 0–1) on a w × h box; a point when the insets cross. */
 export function focusBox(w: number, h: number, focus: Insets): Box {
+  return focusIn({ x0: 0, y0: 0, x1: w, y1: h }, focus);
+}
+
+/** The focus rectangle (fillToRect insets, clamped to 0–1) laid out in `box` (the tile); its centre when the insets cross. */
+export function focusIn(box: Box, focus: Insets): Box {
   const c = (v: number) => Math.min(1, Math.max(0, finite(v) ? v : 0));
-  const f = { x0: w * c(focus[0]), y0: h * c(focus[1]), x1: w - w * c(focus[2]), y1: h - h * c(focus[3]) };
+  const w = width(box), h = height(box);
+  const f = { x0: box.x0 + w * c(focus[0]), y0: box.y0 + h * c(focus[1]), x1: box.x1 - w * c(focus[2]), y1: box.y1 - h * c(focus[3]) };
   if (f.x0 <= f.x1 && f.y0 <= f.y1) return f;
   const cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2;
   return { x0: cx, y0: cy, x1: cx, y1: cy };
@@ -80,11 +88,11 @@ export function circleGradient(w: number, h: number, focus: Insets, tile: Box): 
 
 /**
  * The colour position (0 at the focus, 1 at the tile's edge) of point `p` for a `rect` path gradient:
- * the larger of the distances outside the focus rectangle across and down, each over the room from the
- * focus to that side of the tile (DeckCraft's position_in_tile).
+ * the larger of the distances outside the focus rectangle (laid out in the tile) across and down, each
+ * over the room from the focus to that side of the tile (DeckCraft's position_in_tile, 14c5493d).
  */
-export function rectPosition(w: number, h: number, focus: Insets, tile: Box, p: Pt): number {
-  const f = focusBox(w, h, focus);
+export function rectPosition(focus: Insets, tile: Box, p: Pt): number {
+  const f = focusIn(tile, focus);
   const axis = (v: number, lo: number, hi: number, edgeLo: number, edgeHi: number) =>
     v < lo ? (lo - v) / Math.max(1e-9, lo - edgeLo) : v > hi ? (v - hi) / Math.max(1e-9, edgeHi - hi) : 0;
   return Math.min(1, Math.max(0, Math.max(axis(p[0], f.x0, f.x1, tile.x0, tile.x1), axis(p[1], f.y0, f.y1, tile.y0, tile.y1))));
@@ -99,12 +107,12 @@ export interface RectWedge {
 
 /**
  * A `rect` path gradient as SVG can draw it: the focus rectangle in the first stop and four wedges, one
- * per side, each a linear ramp from the focus to that side of the tile. A wedge's sides are the lines
+ * per side, each a linear ramp from the focus (laid out in the tile) to that side of the tile. A wedge's sides are the lines
  * from the focus rectangle's corners through the tile's corners, where the two distances are equal, and
  * it reaches `reach` past the focus so it covers everything the shape can be.
  */
-export function rectWedges(w: number, h: number, focus: Insets, tile: Box, reach: number): { focus: Box; wedges: RectWedge[] } {
-  const f = focusBox(w, h, focus);
+export function rectWedges(focus: Insets, tile: Box, reach: number): { focus: Box; wedges: RectWedge[] } {
+  const f = focusIn(tile, focus);
   // A tile edge on the wrong side of the focus leaves no room: that side is the last stop throughout.
   const e = { x0: Math.min(tile.x0, f.x0), y0: Math.min(tile.y0, f.y0), x1: Math.max(tile.x1, f.x1), y1: Math.max(tile.y1, f.y1) };
   const dir = (from: Pt, to: Pt, fallback: Pt): Pt => {

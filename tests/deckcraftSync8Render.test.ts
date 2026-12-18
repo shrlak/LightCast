@@ -69,37 +69,41 @@ describe('the tile rectangle on path gradients (0aaadb29, 5af8de0a)', () => {
     const c = circleGradient(400, 200, [1, 1, 0, 0], { x0: 0, y0: 0, x1: 100, y1: 100 });
     expect(Math.hypot(c.fx - c.cx, c.fy - c.cy)).toBeLessThan(c.r);
   });
-  it('an off-centre tile keeps the focus in the shape box (5af8de0a)', () => {
-    // The tile is the right half of the shape: a centred focus sits on the tile's left edge and the ramp ends on its right edge.
+  it('an off-centre tile centres the focus in the tile (5af8de0a, then 14c5493d)', () => {
+    // The tile is the right half of the shape. fillToRect is relative to tileRect, so a centred focus sits at the
+    // tile's centre and the ramp runs to both tile edges alike.
     const tile = { x0: 200, y0: 0, x1: 400, y1: 200 };
-    const at = (x: number) => rectPosition(400, 200, CENTRE, tile, [x, 100]);
-    expect(at(200)).toBe(0);
-    expect(at(300)).toBeCloseTo(0.5, 9);
+    const at = (x: number) => rectPosition(CENTRE, tile, [x, 100]);
+    expect(at(300)).toBe(0);
+    expect(at(350)).toBeCloseTo(0.5, 9);
+    expect(at(250)).toBeCloseTo(0.5, 9);
     expect(at(400)).toBe(1);
+    expect(at(200)).toBe(1);
   });
   it('a rect path ramps the larger of the distances across and down', () => {
     const tile = { x0: 0, y0: 0, x1: 400, y1: 200 };
-    expect(rectPosition(400, 200, CENTRE, tile, [100, 100])).toBeCloseTo(0.5);
-    expect(rectPosition(400, 200, CENTRE, tile, [300, 150])).toBeCloseTo(0.5);
-    expect(rectPosition(400, 200, CENTRE, tile, [350, 190])).toBeCloseTo(0.9);
+    expect(rectPosition(CENTRE, tile, [100, 100])).toBeCloseTo(0.5);
+    expect(rectPosition(CENTRE, tile, [300, 150])).toBeCloseTo(0.5);
+    expect(rectPosition(CENTRE, tile, [350, 190])).toBeCloseTo(0.9);
     // A focus rectangle is the first stop throughout.
-    expect(rectPosition(400, 200, [0.25, 0.25, 0.25, 0.25], tile, [150, 80])).toBe(0);
+    expect(rectPosition([0.25, 0.25, 0.25, 0.25], tile, [150, 80])).toBe(0);
     expect(focusBox(400, 200, [0.25, 0.25, 0.25, 0.25])).toEqual({ x0: 100, y0: 50, x1: 300, y1: 150 });
   });
   it('the SVG wedges of a rect path agree with the ramp', () => {
     const tile = { x0: 200, y0: 0, x1: 400, y1: 200 };
-    const { wedges } = rectWedges(400, 200, CENTRE, tile, 5000);
-    // Left of an off-centre focus there is no room: the last stop throughout.
-    expect(wedges[0].ramp).toBeNull();
-    // The right wedge ramps from the focus to the tile's right edge.
-    expect(wedges[2].ramp).toEqual({ x1: 200, y1: 0, x2: 400, y2: 0 });
+    const { wedges } = rectWedges(CENTRE, tile, 5000);
+    // The focus is the tile's centre: the left and right wedges ramp from it to the tile's left and right edges.
+    expect(wedges[0].ramp).toEqual({ x1: 300, y1: 0, x2: 200, y2: 0 });
+    expect(wedges[2].ramp).toEqual({ x1: 300, y1: 0, x2: 400, y2: 0 });
+    // A tile edge on the wrong side of the focus leaves no room: the last stop throughout.
+    expect(rectWedges([0, 0.5, 1, 0.5], { x0: 200, y0: 0, x1: 400, y1: 200 }, 5000).wedges[0].ramp).toBeNull();
     // Top and bottom ramp from the focus to the tile's top and bottom.
     expect(wedges[1].ramp).toEqual({ x1: 0, y1: 100, x2: 0, y2: 0 });
     expect(wedges[3].ramp).toEqual({ x1: 0, y1: 100, x2: 0, y2: 200 });
     // A wedge's side runs from the focus corner through the tile corner, where the two distances are equal.
     const [p0, p1] = wedges[2].points;
     const t = 0.3, q: [number, number] = [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
-    const across = (q[0] - 200) / 200, up = (100 - q[1]) / 100;
+    const across = (q[0] - 300) / 100, up = (100 - q[1]) / 100;
     expect(across).toBeCloseTo(up, 6);
   });
 });

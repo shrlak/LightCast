@@ -275,7 +275,9 @@ export function SmartArtDialog({ ed, onClose }: { ed: Ed; onClose: () => void })
           })}
         </div>
         <div className="smartart-side">
-          <div className="smartart-preview">{preview && ed.theme && <SlideCanvas slide={{ id: '__sa', group: '', text: '', elements: preview }} theme={ed.theme} background={ed.slide && ed.p ? resolveBackground(ed.slide, ed.p) : null} />}</div>
+          {/* The chosen layout's name above its larger picture, as in PowerPoint's chooser (DeckCraft 40f38dc2). */}
+          <div className="smartart-preview-title" aria-live="polite">{SMARTART_LAYOUT[kind]?.[0] ?? cat.layouts.find((l) => l.id === kind)?.label ?? kind}</div>
+          <div className="smartart-preview" role="img" aria-label={SMARTART_LAYOUT[kind]?.[0] ?? kind}>{preview && ed.theme && <SlideCanvas slide={{ id: '__sa', group: '', text: '', elements: preview }} theme={ed.theme} background={ed.slide && ed.p ? resolveBackground(ed.slide, ed.p) : null} />}</div>
           <Field label="텍스트 창 (Tab 키 = 한 수준 아래)">
             <textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => {
               if (e.key !== 'Tab') return;

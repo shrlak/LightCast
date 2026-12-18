@@ -28,7 +28,7 @@ export function PathGradientPaint({ id, el, stops, transform }: { id: string; el
   let content: ReactElement;
   if (rect) {
     const reach = 2 * Math.hypot(area.x1 - area.x0, area.y1 - area.y0) + Math.hypot(w, h);
-    const { focus: f, wedges } = rectWedges(w, h, focus, tile, reach);
+    const { focus: f, wedges } = rectWedges(focus, tile, reach);
     defs = wedges.flatMap((wd, i) => (wd.ramp ? [<linearGradient key={i} id={`${id}-w${i}`} gradientUnits="userSpaceOnUse" x1={wd.ramp.x1} y1={wd.ramp.y1} x2={wd.ramp.x2} y2={wd.ramp.y2}>{stopEls}</linearGradient>] : []));
     // A hairline of the same paint over each wedge hides the seams where they meet.
     content = (
