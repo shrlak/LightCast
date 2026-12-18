@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=9e31bf18f971707d0b64b0c6495b9134cb032041
+DECKCRAFT_SYNCED=b7bec54a060242f83f241b7b36b7f85b93588aee
 ```
 
-(DeckCraft `origin/main` on 2026-12-16, `9e31bf18`.)
+(DeckCraft `origin/main` on 2026-12-18, `b7bec54a`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -718,3 +718,32 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Not applicable: `13ba105e` (Rust `use` list only). Not ported: the 레이아웃 menu of SmartArt 디자인 is still a list
     of names (DeckCraft's ribbon gallery already had pictures before this range). No Rust changed; the wasm was not
     rebuilt. Tests: `tests/deckcraftSync18.test.ts`.
+- `9e31bf1..b7bec54` (38 non-merge commits, 2026-12-11 to 2026-12-18), v1.6.2:
+  - Placeholders stop inheriting the presentation's `defaultTextStyle` (`d05457e9`, #3094): `inheritOf` in
+    `domain/io/pptxDeck.ts` layers a placeholder's text style from the master's title / body / other style and the master
+    and layout placeholders' list styles only. A bold `defaultTextStyle` used to make every imported title and body bold;
+    text boxes, shapes (`drawingml.ts`, `inh ? null : defaults`) and table cells (`readTable(…, [otherStyle, defaults])`)
+    still take the default, as in DeckCraft.
+  - A `rect` path gradient's focus rectangle is laid out in its tile (`14c5493d`, ECMA-376 `a:fillToRect` relative to
+    `a:tileRect`): new `focusIn` in `domain/gradientTile.ts`; `rectPosition` and `rectWedges` take the focus and the tile
+    (no box size any more), so a centred focus sits in the middle of an off-centre tile and ramps to both tile edges. The
+    corner presets are unchanged (the focus edge is shared by box and tile). A `circle` path keeps its focus in the shape
+    box, as DeckCraft's `circle_gradient` still does. The sync-8 tests that pinned the old placement were updated.
+  - SmartArt chooser: the chosen layout's name is shown above its larger preview (`40f38dc2`, `smartart-preview-title` in
+    `SmartArtDialog`, `ui/ppt/dialogsMore.tsx`); DeckCraft's change is the hover picture of its ribbon gallery, and
+    LightCast's 레이아웃 menu of SmartArt 디자인 is still a list of names.
+  - Already present: Escape cancels a live move / resize / rotation / adjustment / line-end drag without committing or
+    deselecting, later pointer events commit nothing, and the connection-site preview goes with it (`5c10932d`, `97208fc6`,
+    `3e7e0252`): `CanvasEditor.onKeyDown` → `cancelDrag` (`cancelledPress` in `domain/canvasGestures.ts`, `setSites(null)`);
+    test added. Designer previews already have a frame (`a90319e7`, `.designer-idea .canvas-frame` border).
+  - Not applicable: framed effect preset cards at card size (`a418ef22`, `e3b0ef73`, `b7bec54a`): LightCast's 도형 효과
+    menu lists shadow / glow / soft-edge presets by name and size, with no preview pictures to frame. Presenter snapshot
+    merge by move (`55f3c24e`): DeckCraft's popup presenter receives snapshot deltas; LightCast's 발표자 보기 has no such
+    path.
+  - Skipped: French / Spanish interface languages, translated placeholder prompts and localization docs (`2d9d02a0`,
+    `65a240e2`, `118ae2fa`, `c49c4eac`, `2e6b0806`, `94da5f2e`, `41f3062a`, `92036d76`, `77f3bc8b`, `a3adf4fb`,
+    `6a4cdec9`, `eac279f9`, `9d280025`, `3f7700c7`, `f66c7d10`, `987fc362`; LightCast's UI and prompts are Korean),
+    Flatpak font store (`7d05ec79`), hosted PNG capture (`b4a15330`, `d7697f8b`), browser command adapter smoke test
+    (`9b3f33c8`), module-split docs (`3ba187c3`, `34757a93`, `45dc1957`), Linux packaging (`8942aa57`), table keepWidth
+    doc wording (`cacb5087`), test-only (`e8cb71e6`).
+    No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync19.test.ts`, `tests/deckcraftSync8Render.test.ts`.

@@ -1839,6 +1839,7 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .smartart-layouts { max-height: 420px; }
 .smartart-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .smartart-preview { border: 1px solid #e1dfdd; aspect-ratio: 4 / 3; background: #000; overflow: hidden; }
+.smartart-preview-title { font-weight: 600; font-size: 13px; line-height: 1.3; }
 .reuse-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; max-height: 340px; overflow: auto; }
 .reuse-cell { position: relative; padding: 2px; border: 2px solid transparent; background: #f3f2f1; aspect-ratio: 4 / 3; overflow: hidden; }
 .reuse-cell.on, .reuse-cell:hover:not(:disabled) { border-color: var(--pp-sel, #2e9e66); }
