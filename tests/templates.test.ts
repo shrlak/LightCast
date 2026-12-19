@@ -5,7 +5,7 @@ import { fillTokens, frameFor, patchElement, slideFromRendered, withElementText 
 import { announcementSlides, fillFront, scriptureSlides, sermonTitleSlide, songInTemplate, songStyleUpdates, templateLyricsTheme, TEMPLATE_LYRICS_THEME } from '../src/domain/templates/fill';
 import type { ServiceTemplates } from '../src/domain/templates/serviceTemplates';
 import { createLiveService, ensureServiceSection, insertIntoSection, SECTION, sectionPresentations } from '../src/domain/sunday/liveDeck';
-import { createSeedLibrary } from '../src/domain/defaults';
+import { createSeedLibrary, LYRIC_THEME_IDS } from '../src/domain/defaults';
 import { parseRefs } from '../src/domain/bible/refs';
 
 const text = (id: string, t: string, y = 100, extra: Partial<SlideElement> = {}): SlideElement => ({
@@ -287,6 +287,8 @@ describe('공동체 고백송 and template deck sync', async () => {
       ['우리 모일 때', 'C1\nC2', '샘플 고백송'],
     ]);
     expect(out[1].background).toEqual(back[1].background);
+    // The lyrics box (the largest) at the lyrics' 1.20 spacing.
+    expect(out[1].elements!.find((e) => e.text === 'A1\nA2')!.lineHeight).toBe(1.44);
     expect(texts(out.at(-1)!)).toEqual(['Happy Lord’s Day']);
     expect(applyConfessionSong(out, song)).toBe(out);
   });
@@ -500,10 +502,23 @@ describe('church PPT style defaults', async () => {
     const old = { ...createSeedLibrary(), sunday: { ...createSeedLibrary().sunday, versesPerSlide: 2, styleVersion: undefined } };
     const lib = normalizeLibrary(old)!;
     expect(lib.sunday.versesPerSlide).toBe(1);
-    expect(lib.sunday.linesPerSlide).toBe(4);
-    expect(lib.sunday.styleVersion).toBe(2);
+    expect(lib.sunday.linesPerSlide).toBe(0);
+    expect(lib.sunday.styleVersion).toBe(3);
     const chosen = normalizeLibrary({ ...lib, sunday: { ...lib.sunday, versesPerSlide: 3 } })!;
     expect(chosen.sunday.versesPerSlide).toBe(3);
+  });
+
+  it('moves a library at 4 lines per slide to one paragraph per slide, every lyrics theme to 1.20 spacing', () => {
+    const seed = createSeedLibrary();
+    const themes = seed.themes.map((t) => ({ ...t, lineHeight: 1.35 }));
+    const lib = normalizeLibrary({ ...seed, themes, sunday: { ...seed.sunday, linesPerSlide: 4, styleVersion: 2 } })!;
+    expect(lib.sunday.linesPerSlide).toBe(0);
+    for (const id of LYRIC_THEME_IDS.filter((x) => lib.themes.some((t) => t.id === x))) expect(lib.themes.find((t) => t.id === id)!.lineHeight).toBe(1.44);
+    // Other themes (Scripture, Classic …) keep theirs.
+    expect(lib.themes.find((t) => t.id === 'theme_scripture')!.lineHeight).toBe(1.35);
+    // Done once: a later change stays.
+    const changed = normalizeLibrary({ ...lib, themes: lib.themes.map((t) => (t.id === 'theme_sunday' ? { ...t, lineHeight: 2 } : t)) })!;
+    expect(changed.themes.find((t) => t.id === 'theme_sunday')!.lineHeight).toBe(2);
   });
 });
 
@@ -549,6 +564,21 @@ describe('every song in the church template design', async () => {
     // Restyling a restyled song gives the same slides (no doubled corner titles).
     const again = restyleSong(out, TPL, 4);
     expect(again.slides.map((s) => [s.group, s.text, s.elements?.length])).toEqual(out.slides.map((s) => [s.group, s.text, s.elements?.length]));
+  });
+
+  it('with no line limit, gives each paragraph of a song split at 4 lines its own whole slide again', async () => {
+    const { songToPresentation } = await import('../src/domain/sunday/songs');
+    const sections = [{ label: 'V1', lines: lines(6, 'v') }, { label: 'C', lines: [...lines(5, 'c'), '', 'c6', 'c7'] }];
+    const atFour = { ...songToPresentation({ title: '은혜', sections, progression: ['V1', 'C', 'C'] }, { themeId: 'theme_sunday', linesPerSlide: 4 }), songSource: { sections, order: ['V1', 'C', 'C'] } };
+    expect(atFour.slides.map((x) => x.text.split('\n').length)).toEqual([3, 3, 3, 2, 2]);
+    const out = restyleSong(atFour, TPL, 0);
+    expect(out.slides.map((x) => [x.group, x.text])).toEqual([
+      ['Title', ''], ['Verse 1', 'v1\nv2\nv3\nv4\nv5\nv6'], ['Chorus', 'c1\nc2\nc3\nc4\nc5'], ['Chorus', 'c6\nc7'],
+    ]);
+    expect(out.arrangements![0].groups).toEqual(['Title', 'Verse 1', 'Chorus', 'Chorus']);
+    expect(out.lyricsLayout).toEqual({ linesPerSlide: 0 });
+    // A song without its lyrics as written keeps its slides as they are.
+    expect(restyleSong(song, TPL, 0).slides.map((x) => x.text)).toEqual(['', 'v1\nv2', 'v3\nv4', 'v5\nv6', 'c1\nc2', '한국어']);
   });
 
   it('knows songs from other decks and restyles each song once', () => {

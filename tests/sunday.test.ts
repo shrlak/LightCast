@@ -190,3 +190,23 @@ describe('주일예배 cleanup after Sunday 5 pm', async () => {
     expect(finishedServices(full as never, new Date(2026, 9, 18, 17)).mediaIds).toEqual(['m_only']);
   });
 });
+
+describe('one paragraph per slide', () => {
+  it('keeps a whole paragraph on one slide by default, whatever its length, and breaks at blank lines', async () => {
+    const { songToPresentation } = await import('../src/domain/sunday/songs');
+    const { planSectionSlides, DEFAULT_LINES_PER_SLIDE } = await import('../src/domain/sunday/slidePlanner');
+    expect(DEFAULT_LINES_PER_SLIDE).toBe(0);
+    const sections = [{ label: 'V', lines: ['a', 'b', 'c', 'd', 'e', 'f'] }, { label: 'C', lines: ['g', 'h', '', 'i', 'j', 'k'] }];
+    expect(planSectionSlides(sections, undefined).map((p) => p.slides)).toEqual([[['a', 'b', 'c', 'd', 'e', 'f']], [['g', 'h'], ['i', 'j', 'k']]]);
+    const p = songToPresentation({ title: 's', sections }, { themeId: 't', linesPerSlide: 0 });
+    expect(p.slides.map((s) => s.text)).toEqual(['a\nb\nc\nd\ne\nf', 'g\nh', 'i\nj\nk']);
+  });
+
+  it('draws every lyrics theme at 1.20 line spacing', async () => {
+    const { DEFAULT_THEMES, LYRIC_THEME_IDS, LYRIC_LINE_HEIGHT, createSeedLibrary } = await import('../src/domain/defaults');
+    const { SINGLE_SPACING } = await import('../src/domain/textFormat');
+    expect(LYRIC_LINE_HEIGHT / SINGLE_SPACING).toBeCloseTo(1.2);
+    for (const t of DEFAULT_THEMES.filter((x) => LYRIC_THEME_IDS.includes(x.id))) expect(t.lineHeight).toBe(LYRIC_LINE_HEIGHT);
+    expect(createSeedLibrary().sunday.linesPerSlide).toBe(0);
+  });
+});

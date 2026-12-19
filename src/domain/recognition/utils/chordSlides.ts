@@ -12,8 +12,6 @@ export interface SheetSlide {
 /** At most this many Korean lines — and English lines — on a bilingual slide. */
 const BILINGUAL_KO_LINES = 3;
 const BILINGUAL_EN_LINES = 4;
-/** A part in one language is split like the Sunday deck splits it. */
-const SINGLE_LANGUAGE_LINES = 4;
 
 /** `count` groups as equal in size as possible, the longer ones first. */
 function splitInto<T>(items: T[], count: number): T[][] {
@@ -73,10 +71,9 @@ function cutAtFractions(lines: string[], fractions: number[]): string[][] {
 export function slidesOfPart(part: Pick<ChordSheetPart, 'ko' | 'en'>): SheetSlide[] {
   const { ko, en } = part;
   if (ko.length === 0 || en.length === 0) {
+    // A part in one language is one slide, like every paragraph of the Sunday deck.
     const lines = ko.length > 0 ? ko : en;
-    return splitInto(lines, Math.ceil(lines.length / SINGLE_LANGUAGE_LINES)).map((group) =>
-      ko.length > 0 ? { ko: group, en: [] } : { ko: [], en: group },
-    );
+    return lines.length ? [ko.length > 0 ? { ko: [...lines], en: [] } : { ko: [], en: [...lines] }] : [];
   }
   const count = Math.min(
     ko.length,
@@ -149,7 +146,7 @@ export function songFromChordSheet(
       ...(sheet.key ? { key: sheet.key } : {}),
       sections,
       order: sections.map((section) => section.label),
-      linesPerSlide: bilingual ? Math.max(options.linesPerSlide, longest) : Math.max(options.linesPerSlide, SINGLE_LANGUAGE_LINES),
+      linesPerSlide: bilingual ? Math.max(options.linesPerSlide, longest) : options.linesPerSlide,
       ...(sheet.pages.length > 0 ? { pageIndex: sheet.pages[0] } : {}),
       verification: 'draft',
     },

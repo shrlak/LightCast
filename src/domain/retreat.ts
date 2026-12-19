@@ -76,7 +76,7 @@ export function defaultRetreat(friday: string): RetreatDraft {
   sat.setDate(sat.getDate() + 1);
   const saturday = `${sat.getFullYear()}-${String(sat.getMonth() + 1).padStart(2, '0')}-${String(sat.getDate()).padStart(2, '0')}`;
   return {
-    name: '수련회', subtitle: '', theme: '', linesPerSlide: 4, translations: ['nkrv', 'esv'], look: defaultRetreatLook(''), pptBackgrounds: true,
+    name: '수련회', subtitle: '', theme: '', linesPerSlide: 0, translations: ['nkrv', 'esv'], look: defaultRetreatLook(''), pptBackgrounds: true,
     meetings: [
       { id: uid('mt'), name: '금요일 저녁예배', date: friday, blocks: blocks('title', 'worship', 'scripture', 'sermonTitle', 'blank', ['worship', { heading: '기도회' }], 'prayer', 'benediction', ['announcements', { heading: 'OT | 광고' }]) },
       { id: uid('mt'), name: '토요일 오전 특강', date: saturday, blocks: blocks('title', 'worship', 'announcements') },

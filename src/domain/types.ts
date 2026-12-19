@@ -971,10 +971,11 @@ export interface SundaySettings {
   confessionSong: string;
   /** This week's 기도제목 as typed (numbered topics, points under them); shown on the Front deck. */
   prayerText?: string;
+  /** Lyric lines per slide; 0 (always, since v3): one paragraph per slide, however many lines. */
   linesPerSlide: number;
   translations: string[];
   versesPerSlide: number;
-  /** Church-PPT defaults applied so far: 1 = one verse per slide, 2 = up to 4 lyric lines per slide. */
+  /** Church-PPT defaults applied so far: 1 = one verse per slide, 2 = up to 4 lyric lines per slide, 3 = one paragraph per slide and lyrics at 1.20 spacing. */
   styleVersion?: number;
 }
 

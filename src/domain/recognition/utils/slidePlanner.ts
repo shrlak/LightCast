@@ -1,6 +1,7 @@
 import type { Song, Section, SlidePlan } from './types';
 
-const DEFAULT_LINES_PER_SLIDE = 4;
+/** 0: no line limit — every paragraph of the lyrics is one slide. */
+const DEFAULT_LINES_PER_SLIDE = 0;
 
 /**
  * Find the section matching an order token.
@@ -115,6 +116,7 @@ export function unmatchedTokens(song: Song): string[] {
  */
 function chunkBalanced<T>(items: T[], size: number): T[][] {
   if (items.length === 0) return [];
+  if (!(size >= 1)) return [items];
   const groups = Math.ceil(items.length / size);
   const base = Math.floor(items.length / groups);
   const remainder = items.length % groups;

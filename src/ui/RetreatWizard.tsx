@@ -341,9 +341,6 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
                 {readSongs.length > 0 && <span className="muted small">악보에서 읽은 곡: {readSongs.map((s) => s.title).join(', ')}</span>}
               </div>
               <div className="row gap-s wrap">
-                <label className="field-inline">한 장에 가사 줄
-                  <select value={d.linesPerSlide} onChange={(e) => set({ linesPerSlide: Number(e.target.value) })}>{[2, 3, 4, 5, 6].map((n) => <option key={n}>{n}</option>)}</select>
-                </label>
                 <span>설교말씀 번역본:</span>
                 {translations.map((t) => (
                   <button key={t.id} className={d.translations.includes(t.id) ? 'active' : ''}
