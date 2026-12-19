@@ -199,11 +199,16 @@ export async function pickScreenColor(): Promise<string | null> {
   try { return eyedropHex((await new Ctor().open()).sRGBHex); } catch { return null; }
 }
 
-export function ColorGrid({ value, onPick, onNone, noneLabel = '없음', scheme }: { value?: string; onPick: (c: string) => void; onNone?: () => void; noneLabel?: string; scheme?: string }) {
+export function ColorGrid({ value, onPick, onNone, noneLabel = '없음', scheme }: {
+  value?: string;
+  /** `theme` is set for a 테마 색 chip: its slot and shade (-1: the slot's own colour). */
+  onPick: (c: string, theme?: { slot: string; shade: number }) => void;
+  onNone?: () => void; noneLabel?: string; scheme?: string;
+}) {
   const pal = colorPalette(scheme);
   const input = useRef<HTMLInputElement>(null);
-  const chip = (c: string, title: string) => (
-    <button key={c + title} type="button" className={`rb-chip ${value?.toLowerCase() === c.toLowerCase() ? 'on' : ''}`} style={{ background: c }} title={`${title} ${c}`} onClick={() => onPick(c)} />
+  const chip = (c: string, title: string, theme?: { slot: string; shade: number }) => (
+    <button key={c + title} type="button" className={`rb-chip ${value?.toLowerCase() === c.toLowerCase() ? 'on' : ''}`} style={{ background: c }} title={`${title} ${c}`} onClick={() => onPick(c, theme)} />
   );
   return (
     <div className="rb-colors">
@@ -211,8 +216,8 @@ export function ColorGrid({ value, onPick, onNone, noneLabel = '없음', scheme 
       <MenuHead>테마 색</MenuHead>
       {pal ? (
         <>
-          <div className="rb-chip-row">{pal.theme.map((t) => chip(t.hex, t.slot))}</div>
-          <div className="rb-chip-cols">{pal.theme.map((t) => <div key={t.slot} className="rb-chip-col">{t.shades.map((s) => chip(s.hex, s.label))}</div>)}</div>
+          <div className="rb-chip-row">{pal.theme.map((t) => chip(t.hex, t.slot, { slot: t.slot, shade: -1 }))}</div>
+          <div className="rb-chip-cols">{pal.theme.map((t) => <div key={t.slot} className="rb-chip-col">{t.shades.map((s, i) => chip(s.hex, s.label, { slot: t.slot, shade: i }))}</div>)}</div>
           <MenuHead>표준 색</MenuHead>
           <div className="rb-chip-row">{pal.standard.map((s) => chip(s.hex, s.label))}</div>
         </>

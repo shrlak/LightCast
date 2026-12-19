@@ -1,7 +1,7 @@
 // Design tab pieces: the Design Ideas pane (디자인 아이디어), the Create New Theme Colors / Fonts dialogs,
 // the Slide Size dialog, and the Format Background source and picture options.
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { Background, BackgroundPicture, Slide } from '../../domain/types';
+import type { Background, BackgroundPicture, Library, Presentation, Slide } from '../../domain/types';
 import { applyIdea, ideasFor, type IdeaId } from '../../domain/designIdeas';
 import { resolveBackground } from '../../domain/autoBackground';
 import { colorSchemes } from '../../engine';
@@ -12,7 +12,11 @@ import {
 } from '../../domain/themeStyles';
 import { FONT_OPTIONS, officeFont } from '../../domain/fonts';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
-import { mediaUrl, putMedia } from '../../domain/media';
+import { getMedia, mediaUrl, putMedia } from '../../domain/media';
+import {
+  noteOpenedAliases, openedThemeOf, openedThemesVersion, planOpenedMedia, rememberOpenedTheme, restoreOpenedColors, restoreOpenedFonts, restoreOpenedTheme,
+  subscribeOpenedThemes, type OpenedMedia, type OpenedTheme,
+} from '../../domain/openedTheme';
 import { uid } from '../../domain/lyrics';
 import { SlideCanvas } from '../SlideCanvas';
 import type { Ed } from './editor';
@@ -38,6 +42,49 @@ export const removeCustomFonts = (id: string) => { deleteFontScheme(id); bump();
 const target: { color: string | null; font: string | null } = { color: null, font: null };
 export const openThemeColors = (ed: Ed, id: string | null = null) => { target.color = id; ed.setDialog('themeColors'); };
 export const openThemeFonts = (ed: Ed, id: string | null = null) => { target.font = id; ed.setDialog('themeFonts'); };
+
+// ---------------------------------------------------------------- 이 프레젠테이션 (the opened presentation's theme)
+
+/** Captures a presentation's look the first time the editor shows it, with the bytes of its background picture or video. */
+export function captureOpenedTheme(p: Presentation, lib: Pick<Library, 'themes' | 'media'>) {
+  if (openedThemeOf(p.id)) return;
+  const o = rememberOpenedTheme(p, lib);
+  for (const m of o.media) void getMedia(m.meta.id).then((b) => { if (b) m.blob = b; }).catch(() => undefined);
+}
+
+/** The opened look of the presentation being edited (re-renders when one is captured or restored). */
+export function useOpenedTheme(p: Presentation | null): OpenedTheme | null {
+  useSyncExternalStore(subscribeOpenedThemes, openedThemesVersion, openedThemesVersion);
+  return openedThemeOf(p?.id);
+}
+
+/** Whether library file `id` holds the captured bytes (no bytes read: only the same id counts). */
+async function sameContent(m: OpenedMedia, id: string): Promise<boolean> {
+  if (!m.blob) return id === m.meta.id;
+  const b = await getMedia(id).catch(() => undefined);
+  if (!b || b.size !== m.blob.size) return false;
+  const [x, y] = await Promise.all([b.arrayBuffer(), m.blob.arrayBuffer()]);
+  const u = new Uint8Array(x), v = new Uint8Array(y);
+  for (let i = 0; i < u.length; i++) if (u[i] !== v[i]) return false;
+  return true;
+}
+
+/** 테마 / 색 / 글꼴 › 이 프레젠테이션. */
+export async function restoreOpened(ed: Ed, what: 'theme' | 'colors' | 'fonts') {
+  const p = ed.p, o = openedThemeOf(p?.id);
+  if (!p || !o) return;
+  if (what === 'colors') { const patch = restoreOpenedColors(o, p); if (patch) ed.updatePres(patch); return; }
+  if (what === 'fonts') { const patch = restoreOpenedFonts(o, p); if (patch) ed.updatePres(patch); return; }
+  const plan = await planOpenedMedia(o, ed.state.library.media, sameContent, () => uid('m'));
+  for (const a of plan.add) {
+    await putMedia(a.meta.id, a.blob);
+    ed.dispatch({ type: 'media/add', media: a.meta });
+  }
+  const patch = restoreOpenedTheme(o, p, plan);
+  noteOpenedAliases(o, plan.aliases);
+  if (patch) ed.updatePres(patch);
+  if (plan.missing.length) ed.cmd.notify('열 때의 배경 그림을 찾지 못해 배경 없이 테마를 되돌렸습니다');
+}
 
 // ---------------------------------------------------------------- Create New Theme Colors
 

@@ -8,6 +8,8 @@ import { SHOW_ALL_EVENT, screenAction, hasInk, keepShowInk, showKey, zoomStep, t
 import { CANVAS_H, CANVAS_W } from '../domain/canvas';
 import { useFontFileDrop } from '../ui/ppt/FontImport';
 import { RecoveryNotice } from '../ui/RecoveryNotice';
+import { SaveFailurePrompt } from '../ui/SaveFailurePrompt';
+import { nextSaveFailure, type SaveFailure, type SaveFailureAnswer } from '../domain/saveFailure';
 import { beginSession, noteSaveFailed } from '../domain/sessionRecovery';
 import { TeamRequestsModal } from '../ui/TeamRequestsModal';
 import { blockedProtectedAction, protectedMediaIds, PROTECTED_MESSAGE } from '../domain/materialProtection';
@@ -200,11 +202,17 @@ export function OperatorView() {
   const [recovery, setRecovery] = useState<{ saveFailed: boolean } | null>(null);
   useEffect(() => beginSession((r) => setRecovery({ saveFailed: r.saveFailed })), []);
   const lastFailedSnap = useRef(0);
+  // 파일을 저장하지 못했습니다 (src/domain/saveFailure.ts): shown while the copy on this computer cannot be written.
+  const [saveFailure, setSaveFailure] = useState<SaveFailure | null>(null);
+  // The recovery notice already says the last changes were not saved: no second alert for that same failure.
+  const failureShownElsewhere = !!recovery?.saveFailed;
+  useEffect(() => { if (failureShownElsewhere) setSaveFailure((f) => nextSaveFailure(f, { type: 'reportedElsewhere' })); }, [failureShownElsewhere, saveFailure?.open]);
   useEffect(() => {
     // Another window saved meanwhile: its save is merged in first (this effect runs again for the merged library).
     if (beforeSave()) return;
     const ok = saveLibrary(state.library);
     noteSaveFailed(!ok);
+    setSaveFailure((f) => nextSaveFailure(f, ok ? { type: 'saved' } : { type: 'failed' }));
     // The copy on this computer could not be written: keep one in IndexedDB instead (at most once a minute).
     if (!ok && Date.now() - lastFailedSnap.current > 60_000) {
       lastFailedSnap.current = Date.now();
@@ -673,6 +681,18 @@ export function OperatorView() {
     a.download = `freecast-backup-${new Date().toISOString().slice(0, 10)}.zip`;
     a.click();
   };
+  const answerSaveFailure = (a: SaveFailureAnswer) => {
+    if (a === 'cancel') return setSaveFailure((f) => nextSaveFailure(f, { type: 'dismiss' }));
+    if (a === 'retry') {
+      // The same library to the same place. Another window's save is merged first; that merge saves again by itself.
+      if (beforeSave()) return;
+      const ok = saveLibrary(latestLib.current);
+      noteSaveFailed(!ok);
+      return setSaveFailure((f) => nextSaveFailure(f, ok ? { type: 'saved' } : { type: 'failed', retry: true }));
+    }
+    // 다른 이름으로 저장…: a backup file of the whole library, kept wherever the download goes.
+    exportBackupZip().then(() => setSaveFailure((f) => nextSaveFailure(f, { type: 'savedElsewhere' })), (e) => notify(`백업 파일 저장 실패: ${(e as Error).message ?? e}`));
+  };
   const cmd: Commands = {
     open: (m) => {
       if (m === 'follow') return setFollowOn((on) => !on);
@@ -826,6 +846,7 @@ export function OperatorView() {
         <RestorePointsModal library={state.library} notify={notify} onClose={() => setModal(null)}
           onRestore={(lib) => { dispatch({ type: 'library/replace', library: lib }); notify('복원했습니다 (⌘Z로 되돌릴 수 있습니다)'); }} />
       )}
+      {saveFailure?.open && !failureShownElsewhere && <SaveFailurePrompt reason={saveFailure.reason} onAnswer={answerSaveFailure} />}
       {recovery && <RecoveryNotice saveFailed={recovery.saveFailed} onClose={() => setRecovery(null)} onRestorePoints={() => { setRecovery(null); setModal('restore'); }} />}
       {modal === 'confession' && <ConfessionSetting library={state.library} dispatch={dispatch} notify={notify} onClose={() => setModal(null)} />}
 

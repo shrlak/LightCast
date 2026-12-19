@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type { HAlign, ListStyle, TextDirection, VAlign } from '../../domain/types';
 import { LINE_SPACINGS, SINGLE_SPACING, TEXT_DIRECTIONS, directionId, directionPatch, listMarker, stepFontSize, type CaseKind } from '../../domain/textFormat';
 import { FontSize } from './FontSize';
@@ -6,6 +6,8 @@ import { FontPicker } from './FontPicker';
 import { FontWeightPicker } from './FontWeightPicker';
 import { Icon } from './pptIcons';
 import { ColorGrid } from './ribbonParts';
+import { colorPalette } from '../../engine';
+import { fontColorButton, getLastFontColor, rememberFontColor, setLastFontColor, subscribeLastFontColor } from '../../domain/fontColor';
 import { bulletPictureFromFile } from './pictureBulletFile';
 
 /** The text formatting PowerPoint's 홈 → 글꼴 / 단락 groups set, for slide text or a text box. */
@@ -110,7 +112,9 @@ function Palette({ colors, value, onPick }: { colors: string[]; value?: string; 
  * 바꾸기, 텍스트 강조 색, 글꼴 색; 글머리 기호, 번호 매기기, 목록 수준 줄임 / 늘림, 줄 간격, 단;
  * 왼쪽 / 가운데 / 오른쪽 / 양쪽 맞춤, 텍스트 방향, 텍스트 맞춤 — plus 자동 맞춤.
  */
-export function TextFormatPanel({ value: f, onChange, onChangeCase, onClear, onStep, onDialog, theme, shortcuts = true, part, autoFitOption = true }: {
+export function TextFormatPanel({ value: f, onChange, onChangeCase, onClear, onStep, onDialog, theme, scheme, shortcuts = true, part, autoFitOption = true }: {
+  /** The presentation's colour scheme (디자인 › 색): 글꼴 색's 테마 색 and the theme colour it remembers resolve through it. */
+  scheme?: string;
   /** The slide text's 넘치면 텍스트 상자 크기 조정 (a text box has Format Shape's three choices instead). */
   autoFitOption?: boolean;
   /** 글꼴 크기 크게 / 작게: every character from its own size (without it, the shown size steps). */
@@ -128,13 +132,14 @@ export function TextFormatPanel({ value: f, onChange, onChangeCase, onClear, onS
   /** PowerPoint's keyboard shortcuts (Ctrl+B/I/U, Ctrl+L/E/R/J, Ctrl+] / Ctrl+[) act on this text. */
   shortcuts?: boolean;
 }) {
-  const colorRef = useRef<HTMLInputElement>(null);
   const bulletFile = useRef<HTMLInputElement>(null);
   const step = (dir: 1 | -1) => (onStep ? onStep(dir) : onChange({ fontSize: stepFontSize(f.fontSize, dir) }));
   const latest = useRef({ f, onChange, step, onClear });
   latest.current = { f, onChange, step, onClear };
-  // The main part of 글꼴 색 / 텍스트 강조 색 applies the colour last picked, as in PowerPoint.
-  const [lastColor, setLastColor] = useState<string | null>(null);
+  // The main part of 글꼴 색 / 텍스트 강조 색 applies the colour last picked, as in PowerPoint. 글꼴 색 starts at
+  // 진한 빨강 and remembers a 테마 색 as its slot, resolved through the current scheme (DeckCraft 7c1ea5ea, 84da6a25).
+  const lastColor = useSyncExternalStore(subscribeLastFontColor, getLastFontColor, getLastFontColor);
+  const fontColor = fontColorButton(lastColor, colorPalette(scheme));
   const [lastHighlight, setLastHighlight] = useState('#FFFF00');
   useEffect(() => {
     if (!shortcuts) return;
@@ -198,14 +203,9 @@ export function TextFormatPanel({ value: f, onChange, onChangeCase, onClear, onS
             </>
           )}
         </Drop>
-        <Drop icon={Icon.fontColor(lastColor ?? f.color)} title="글꼴 색" onMain={() => (lastColor ? onChange({ color: lastColor }) : colorRef.current?.click())}>
-          {(close) => (
-            <>
-              <ColorGrid value={f.color} onPick={(c) => { setLastColor(c); onChange({ color: c }); close(); }} />
-            </>
-          )}
+        <Drop icon={Icon.fontColor(fontColor)} title="글꼴 색" onMain={() => onChange({ color: fontColor })}>
+          {(close) => <ColorGrid value={f.color} scheme={scheme} onPick={(c, ref) => { setLastFontColor(rememberFontColor(c, ref)); onChange({ color: c }); close(); }} />}
         </Drop>
-        <input ref={colorRef} type="color" hidden value={f.color.slice(0, 7)} onChange={(e) => { setLastColor(e.target.value); onChange({ color: e.target.value }); }} />
       </div>
       </>}
 

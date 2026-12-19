@@ -30,10 +30,11 @@ import { allSlidesHidden, toggleSlidesHidden } from '../../domain/slideEditing';
 import { animationBadges } from '../../domain/animations';
 import { canGroup, canUngroup, deleteSelection, groupSelection, orderSelection, pasteStyle, routeConnectors, ungroupSelection } from '../../domain/editOps';
 import { selectedEls, type Ed, type TableRange, type TaskPane, type DialogKind } from './editor';
+import { useEditorMediaStop } from './mediaControl';
 import { AiSlidePane } from './AiSlidePane';
 import { JUMP_TYPED_MS, slideJumpKey } from '../../domain/showScreen';
 import { AnimationPane, CommentsPane, SelectionPane } from './panes';
-import { DesignerPane } from './designTab';
+import { DesignerPane, captureOpenedTheme } from './designTab';
 import { SmartArtTextPane } from './tabSmartArt';
 import { MasterThumbs, PageMasterStage, masterSlide, masterSlidePatch, type MasterMode } from './masterMode';
 import { Dialogs } from './dialogs';
@@ -158,6 +159,9 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   // 보기 › 마스터 보기: the editor shows the master (or a layout) as its slide; edits go to the master.
   const [masterMode, setMasterMode] = useState<MasterMode>(null);
   useEffect(() => setMasterMode(null), [p?.id]);
+  // Design › 이 프레젠테이션: the look this presentation was opened with (DeckCraft 56d14985).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (p) captureOpenedTheme(p, state.library); }, [p?.id]);
   // 투명한 색 설정 armed in one presentation ends when another is shown (DeckCraft 5f87b680).
   useEffect(() => setTool((t) => (toolEndsOnDocumentSwitch(t) ? null : t)), [p?.id]);
   const docSlide = (p && cmd.slideSeq != null ? sequence(p)[cmd.slideSeq]?.slide : null) ?? p?.slides.find((s) => s.id === cmd.slideId) ?? p?.slides[0] ?? null;
@@ -262,6 +266,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   };
   // A file dialog's answer arriving later acts on the slide it opened on (dialogTarget).
   noteEditor(ed);
+  // The editor's own media playback stops on a slide change, or when the clip is deselected (DeckCraft 9010ac38).
+  useEditorMediaStop(slide?.id, ed.selEls.map((e) => e.id), elements, state.audio.mediaId, dispatch);
   // Every way into a master view (보기 tab, 어떤 작업을 원하시나요?, 인쇄 › 유인물 마스터) opens it in the editor.
   useEffect(() => {
     if (dialog === 'master' || dialog === 'handoutMaster' || dialog === 'notesMaster') {

@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=b7bec54a060242f83f241b7b36b7f85b93588aee
+DECKCRAFT_SYNCED=3944129aa32bad7a8759c9ac90933d0610f9851e
 ```
 
-(DeckCraft `origin/main` on 2026-12-18, `b7bec54a`.)
+(DeckCraft `origin/main` on 2026-12-19, `3944129a`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -747,3 +747,44 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     (`9b3f33c8`), module-split docs (`3ba187c3`, `34757a93`, `45dc1957`), Linux packaging (`8942aa57`), table keepWidth
     doc wording (`cacb5087`), test-only (`e8cb71e6`).
     No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync19.test.ts`, `tests/deckcraftSync8Render.test.ts`.
+- `b7bec54..3944129` (51 non-merge commits, 2026-11-22 to 2026-12-18; several are older branches merged only now), v1.6.3:
+  - Editor media (`9010ac38`, `b826466e`, `c4833ed5`, `a6fe958d`, `f18dab52`): a clip played in the editor stops when the
+    slide changes (also onto a slide whose clip has the same id) or when a selection change leaves it out; it is judged
+    against the slide and selection recorded when 재생 started it, its saved selection follows later changes, and
+    selections compare as sets. New `domain/editorMediaStop.ts` (`judgeEditorClip(s)`), `playEditorMedia` /
+    `useEditorMediaStop` in `ui/ppt/mediaControl.ts`, a `'stop'` action in `VideoObject` (`SlideCanvas.tsx`, editor only:
+    back to the poster frame), the 재생 tab's button shows the real play state. Not applicable: the hover bar selecting an
+    unselected clip (LightCast's editor clips have no bar) and command-started clips (`3f9dca6c`; no `media.play`
+    command API, 재생 records slide and selection at the click). Slide-show playback is unchanged.
+  - 글꼴 색 (`7c1ea5ea`, `84da6a25`): the button applies the colour last picked from its menu (dark red `#C00000` until a
+    pick) and draws its bar in it, remembered app-wide (`domain/fontColor.ts`, `TextFormatPanel.tsx`); a 테마 색 pick is kept
+    as a theme reference and resolved through the presentation's colour scheme (LightCast has one master per
+    presentation, so that is the slide's own). Runs still store the hex. The side panels still use the default scheme
+    for the menu chips.
+  - 더 작은 PDF(150DPI) (`06ee9a0d`, `efc23388`): a checkbox under 인쇄 › PDF로 저장 (slides, handouts, notes pages; not
+    outline) and in 내보내기, off by default, shared for the session. LightCast's PDF is vector (Chromium print), so instead
+    of rasterising slides at 150 DPI it resamples each picture to 150 DPI at its printed size, never enlarging and only when
+    smaller (`domain/pdfResolution.ts`, `ui/pdfPictures.ts`, `PrintRun` `dpi`). CSS-background pictures are not resampled.
+  - Design › 이 프레젠테이션 (`56d14985`, `96f86e6d`, `cd722c8f`, `93b4064d`, `413ecabe`, `da44adbe`): the look a
+    presentation was first shown with (text theme, colour scheme, fonts, effects, presentation and master background) is
+    captured; the 테마 gallery (only when a library theme alone cannot bring it back), 색 and 글꼴 menus offer it, colours and
+    fonts restore independently, and background media is reused when identical bytes exist, re-added otherwise, never
+    overwriting a different file under the old id (`domain/openedTheme.ts`, `designTab.tsx`, `tabsShow.tsx`). Per-slide
+    backgrounds are not reverted; a deleted library theme is not re-created.
+  - Save failure (`dc461cc6`, `d4bdc901`, `56420f7c`, `be4ca312`, `4867a110`, `e6541fcc`, `4658cf94`, `24b73690`,
+    `a5085bd2`, `6184b917`): when the library cannot be written on this computer, a 파일을 저장하지 못했습니다. prompt
+    (다시 시도 / 다른 이름으로 저장… / 취소) stays until a save succeeds; retry saves the same library to the same place,
+    다른 이름으로 저장… downloads the backup file, Escape dismisses, and no second alert is shown while the recovery notice
+    already reports the failure (`domain/saveFailure.ts`, `ui/SaveFailurePrompt.tsx`, `OperatorView.tsx`). Before, a
+    failed autosave was silent until the next start. Downloads (`.pptx`, `.lcast`…) cannot report a write failure.
+  - Already present: an OLE object's VML preview is looked up only for real `oleObj` elements (`fb01148a`,
+    `pptxDeck.ts`).
+  - Not applicable: deferred activation and background-open retries (`02c92eb4`, `38d5d372`, `aa3b3d02`, `2682662b`,
+    `98fa6668`, `0f853845`; LightCast imports a file into its one library, no open-document set), deep group nesting test
+    stack (`0f0c37ad`; groups are one level), title-bar appearance icon (`f18a5a33`, `25bb2900`; 어두운 모드 is a ribbon
+    toggle).
+  - Skipped: scoped / confined background opens and control-scope authorization (`77f0139e`, `80effe94`, `54eb6c2a`,
+    `bc9b3ed5`, `5555fc06`, `8713e5f4`, `67a1f9de`), web embed presenter opt-out (`2955f155`, `a674a056`, `451846d1`,
+    `7236fc80`), separate Intel / Apple-silicon Mac artifacts (`1df091db`, `c7321ecc`, `13a36bf1`; LightCast ships one
+    universal `.dmg`), formatting only (`08fb3704`).
+    No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync20{Media,FontColor,Pdf,Design,Files}.test.ts`.

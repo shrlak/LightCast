@@ -17,7 +17,8 @@ import { putMedia } from '../../domain/media';
 import { uid } from '../../domain/lyrics';
 import { BUILTIN_SOUNDS, builtinSound } from '../../domain/transitionSounds';
 import { Big, Col, DropButton, Gallery, Group, MenuHead, MenuItem, MenuSep, RI, Small } from './ribbonParts';
-import { openThemeColors, openThemeFonts, removeCustomColors, removeCustomFonts, useCustomSchemes } from './designTab';
+import { openThemeColors, openThemeFonts, removeCustomColors, removeCustomFonts, restoreOpened, useCustomSchemes, useOpenedTheme } from './designTab';
+import { hasOpenedFonts, openedColorsApplied, openedFontsApplied, openedThemeApplied, showsInThemeGallery } from '../../domain/openedTheme';
 import { applyFontScheme, applyBackgroundStyle, backgroundStyles, colorsOf, customSchemeId, loadColorSchemes } from '../../domain/themeStyles';
 import { ANIMATION, ANIMATION_CLASS, ANIMATION_START, TRANSITION, TRANSITION_CATEGORY, animOptionLabel, optionLabel } from './ko';
 
@@ -38,6 +39,12 @@ export function DesignTab({ ed }: { ed: Ed }) {
   const customSaved = loadColorSchemes();
   if (custom && !customSaved.some((s) => customSchemeId(s.name, s.colors) === custom)) schemes.unshift({ name: custom, colors: custom.split('|')[1]?.split(',') ?? [] });
   const customLists = useCustomSchemes();
+  // 이 프레젠테이션: the look the presentation had when it was opened (DeckCraft 56d14985, 96f86e6d).
+  const opened = useOpenedTheme(p);
+  const openedTile = opened && showsInThemeGallery(opened) ? opened : null;
+  const openedOn = !!(p && openedTile && openedThemeApplied(openedTile, p));
+  const openedColors = opened?.colorScheme !== undefined ? colorsOf(opened.colorScheme, colorSchemes()) : null;
+  const openedFonts = opened && hasOpenedFonts(opened) ? opened.fonts : null;
   const themeText = lib.themes.find((x) => x.id === p?.themeId)?.color ?? '#ffffff';
   const styles = backgroundStyles(colorsOf(p?.colorScheme, colorSchemes()));
   const schemeLabel = (n: string) => (n.startsWith('custom:') ? n.slice(7).split('|')[0] : n);
@@ -63,8 +70,14 @@ export function DesignTab({ ed }: { ed: Ed }) {
     <>
       <Group label="테마">
         <Gallery className="rb-gallery-themes">
+          {openedTile && (
+            <button type="button" className={`rb-theme ${openedOn ? 'on' : ''}`} title={`이 프레젠테이션${openedTile.name ? `: ${openedTile.name}` : ''} — 열 때의 테마 · 색 · 글꼴 · 배경으로 되돌립니다`} disabled={!p || !ed.canEdit} onClick={() => void restoreOpened(ed, 'theme')}>
+              <SlideCanvas slide={{ ...sample, style: openedTile.fonts.slideBody ? { fontFamily: openedTile.fonts.slideBody } : undefined }} theme={lib.themes.find((t) => t.id === openedTile.themeId) ?? lib.themes[0]} background={openedTile.background ?? presetBackground('Black')} />
+              <span>이 프레젠테이션</span>
+            </button>
+          )}
           {lib.themes.map((t) => (
-            <button key={t.id} type="button" className={`rb-theme ${p?.themeId === t.id ? 'on' : ''}`} title={t.name} disabled={!p || !ed.canEdit} onClick={() => ed.updatePres({ themeId: t.id })}>
+            <button key={t.id} type="button" className={`rb-theme ${p?.themeId === t.id && !openedOn ? 'on' : ''}`} title={t.name} disabled={!p || !ed.canEdit} onClick={() => ed.updatePres({ themeId: t.id })}>
               <SlideCanvas slide={sample} theme={t} background={p?.background ?? presetBackground('Black')} />
               <span>{t.name}</span>
             </button>
@@ -96,6 +109,14 @@ export function DesignTab({ ed }: { ed: Ed }) {
       <Group label="적용">
         <DropButton big icon={<span style={{ fontFamily: 'serif', fontSize: 20 }}>가A</span>} label="글꼴" title="모든 슬라이드와 텍스트 상자의 테마 글꼴" disabled={!p || !ed.canEdit} render={(close) => (
           <>
+            {openedFonts && (
+              <>
+                <MenuHead>이 프레젠테이션</MenuHead>
+                <MenuItem on={!!p && !!opened && openedFontsApplied(opened, p)} label={openedFonts.scheme
+                  ? <span><b style={{ fontFamily: officeFont(openedFonts.scheme.major), fontSize: 15 }}>{openedFonts.scheme.major}</b> / <span style={{ fontFamily: officeFont(openedFonts.scheme.minor), fontSize: 13 }}>{openedFonts.scheme.minor}</span> — {openedFonts.scheme.name}</span>
+                  : <span style={{ fontFamily: openedFonts.slideBody ?? openedFonts.elementBody, fontSize: 15 }}>열 때의 글꼴 — 가나다 Aa</span>} onClick={() => { void restoreOpened(ed, 'fonts'); close(); }} />
+              </>
+            )}
             <MenuHead>테마 글꼴</MenuHead>
             {FONT_OPTIONS.map((f) => (
               <MenuItem key={f.label} label={<span style={{ fontFamily: f.family, fontSize: 15 }}>{f.label} — 가나다 Aa</span>} onClick={() => {
@@ -118,6 +139,13 @@ export function DesignTab({ ed }: { ed: Ed }) {
         )} />
         <DropButton big icon={<span className="scheme-chip">{(schemes.find((s) => s.name === p?.colorScheme) ?? schemes[0])?.colors.slice(4, 8).map((c) => <i key={c} style={{ background: c }} />)}</span>} label="색" title="표 · 차트 · 도형 스타일 · 색 선택에 쓰는 테마 색" disabled={!p || !ed.canEdit} render={(close) => (
           <>
+            {openedColors && opened && (
+              <>
+                <MenuHead>이 프레젠테이션</MenuHead>
+                <MenuItem on={!!p && openedColorsApplied(opened, p)} label={<span className="scheme-row"><span className="scheme-chip">{openedColors.slice(4, 10).map((c, i) => <i key={i} style={{ background: c }} />)}</span>{schemeLabel(opened.colorScheme ?? '')}</span>} onClick={() => { void restoreOpened(ed, 'colors'); close(); }} />
+                <MenuSep />
+              </>
+            )}
             {schemes.map((s) => (
               <MenuItem key={s.name} on={(p?.colorScheme ?? schemes[0]?.name) === s.name} label={<span className="scheme-row"><span className="scheme-chip">{s.colors.slice(4, 10).map((c, i) => <i key={i} style={{ background: c }} />)}</span>{schemeLabel(s.name)}</span>} onClick={() => { ed.updatePres({ colorScheme: s.name }); close(); }} />
             ))}

@@ -54,6 +54,7 @@ import { pictureLookCss } from './pictureStyles';
 import { formatDateField } from '../domain/insertTools';
 import { patternPath } from '../domain/patterns';
 import { activeShowVideos, atEnd, fadeGain, hiddenDuringShow, playStart, playVolume } from '../domain/mediaPlayback';
+import { noteEditorVideo } from './ppt/mediaControl';
 import { useAutoTextBoxes, useFontEpoch } from './textBoxLayout';
 import { autoFitMode, drawnText } from '../domain/textFit';
 import { elementTextStyle } from '../domain/textBoxLayout';
@@ -394,10 +395,13 @@ function VideoObject({ el, url, style, live }: { el: SlideElement; url: string; 
   };
   useEffect(() => () => { activeShowVideos.delete(el.id); }, [el.id]);
   const [gain, setGain] = useState(1);
+  // Stopped (or never played): the next Play starts from the trimmed start, not the poster frame.
+  const fresh = useRef(true);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
     setStarted(false);
+    fresh.current = true;
     v.volume = playVolume(pb, v.currentTime, v.duration || 0);
     v.currentTime = live ? playStart(pb) : pb.poster ?? playStart(pb);
     if (!live) { v.pause(); return; }
@@ -419,23 +423,26 @@ function VideoObject({ el, url, style, live }: { el: SlideElement; url: string; 
       if (live && pb.bookmarks?.length) window.dispatchEvent(new CustomEvent('lightcast-mediatime', { detail: { id: el.id, t: v.currentTime, marks: pb.bookmarks } }));
       if (!v.paused) raf = requestAnimationFrame(tick);
     };
-    const onPlay = () => { setPlaying(true); setStarted(true); raf = requestAnimationFrame(tick); };
-    const onPause = () => { setPlaying(false); cancelAnimationFrame(raf); };
+    const onPlay = () => { setPlaying(true); setStarted(true); fresh.current = false; if (!live) noteEditorVideo(el.id, true); raf = requestAnimationFrame(tick); };
+    const onPause = () => { setPlaying(false); if (!live) noteEditorVideo(el.id, false); cancelAnimationFrame(raf); };
     const onEnded = () => setStarted(false);
     // Action › Play Media and the Playback tab's Play / Pause reach the video by its id.
     const onCmd = (e: Event) => {
-      const d = (e as CustomEvent<{ id: string; action: 'toggle' | 'play' | 'pause' }>).detail;
+      const d = (e as CustomEvent<{ id: string; action: 'toggle' | 'play' | 'pause' | 'stop' }>).detail;
       if (d?.id !== el.id) return;
+      // The editor stops its own playback when the slide or selection changes (DeckCraft 9010ac38):
+      // back to the poster frame, and Play starts it over. A slide show's video is not stopped so.
+      if (d.action === 'stop') { if (!live) { v.pause(); v.currentTime = pb.poster ?? playStart(pb); fresh.current = true; } return; }
       if (d.action === 'pause' || (d.action === 'toggle' && !v.paused)) v.pause();
-      else { if (atEnd(v.currentTime, pb, v.duration || 0) !== 'play' || v.currentTime < playStart(pb)) v.currentTime = playStart(pb); v.play().catch(() => undefined); }
+      else { if ((!live && fresh.current) || atEnd(v.currentTime, pb, v.duration || 0) !== 'play' || v.currentTime < playStart(pb)) v.currentTime = playStart(pb); fresh.current = false; v.play().catch(() => undefined); }
     };
     v.addEventListener('play', onPlay);
     v.addEventListener('pause', onPause);
     v.addEventListener('ended', onEnded);
     window.addEventListener('lightcast-media', onCmd);
-    return () => { cancelAnimationFrame(raf); v.removeEventListener('play', onPlay); v.removeEventListener('pause', onPause); v.removeEventListener('ended', onEnded); window.removeEventListener('lightcast-media', onCmd); };
+    return () => { cancelAnimationFrame(raf); if (!live) noteEditorVideo(el.id, false); v.removeEventListener('play', onPlay); v.removeEventListener('pause', onPause); v.removeEventListener('ended', onEnded); window.removeEventListener('lightcast-media', onCmd); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url, el.id, pb.start, pb.end, pb.loop, pb.rewind, pb.fadeIn, pb.fadeOut, pb.volume, pb.muted, pb.poster]);
+  }, [url, el.id, live, pb.start, pb.end, pb.loop, pb.rewind, pb.fadeIn, pb.fadeOut, pb.volume, pb.muted, pb.poster]);
   const full = live && playing && pb.fullScreen ? { left: 0, top: 0, width: CANVAS_W, height: CANVAS_H, transform: 'none', zIndex: 5, background: '#000' } : {};
   const concealed = live && hiddenDuringShow('video', pb, started);
   const hidden = concealed ? { visibility: 'hidden' as const } : {};

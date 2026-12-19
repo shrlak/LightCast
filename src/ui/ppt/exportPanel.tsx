@@ -7,6 +7,8 @@ import { EXPORT_SIZES, exportFileName, printPages, type ExportFormat } from '../
 import { slideToImage } from '../slideImage';
 import { slideTheme } from '../SlideCanvas';
 import { Check } from './dialogs';
+import { SMALLER_PDF_LABEL } from '../../domain/pdfResolution';
+import { chooseSmallerPdf, smallerPdfChosen } from '../pdfPictures';
 import type { Ed } from './editor';
 
 function save(name: string, blob: Blob) {
@@ -26,6 +28,7 @@ export function ExportPanel({ ed, onPdf }: { ed: Ed; onPdf: () => void }) {
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [smaller, setSmaller] = useState(smallerPdfChosen);
   if (!p) return null;
   const sel = scope === 'all' ? printPages(p, { range: '', includeHidden: hidden }) : scope === 'range' ? printPages(p, { range, includeHidden: hidden }) : { pages: [] as ReturnType<typeof printPages>['pages'], error: undefined };
   const currentIndex = ed.slide ? p.slides.findIndex((s) => s.id === ed.slide!.id) : -1;
@@ -75,6 +78,7 @@ export function ExportPanel({ ed, onPdf }: { ed: Ed; onPdf: () => void }) {
         <button type="button" className="bs-print-go primary" disabled={!ready || !!busy} onClick={() => void run()}>{busy ?? (scope === 'current' ? '현재 슬라이드 저장' : `${sel.pages.length}장 저장`)}</button>
         {msg && <p className="bs-note" role="status">{msg}</p>}
         <button type="button" className="bs-link" onClick={onPdf}>PDF로 저장… (인쇄 창에서 “PDF로 저장”)</button>
+        <Check label={SMALLER_PDF_LABEL} checked={smaller} onChange={(on) => { setSmaller(on); chooseSmallerPdf(on); }} />
       </div>
     </div>
   );
