@@ -104,8 +104,12 @@ export function buildService(lib: Library, input: ServiceInput): BuiltService {
   };
   const addSong = (song: SongDraft) => {
     const p = songPres(song);
-    if (p && tpl) add(songInTemplate(p, tpl, folder, sunday.linesPerSlide), true);
-    else if (p) add(p, !lib.presentations.includes(p));
+    if (p && tpl) {
+      // A song read for this 예배 that the 찬양 라이브러리 lacks stays there too (shared from there; librarySync.ts).
+      const keep = song.sections.length > 0 && !lib.presentations.includes(p) && !findSong([...lib.presentations, ...created.filter((x) => x.folder === 'Songs')], p.title);
+      add(songInTemplate(p, tpl, folder, sunday.linesPerSlide), true);
+      if (keep) created.push(p);
+    } else if (p) add(p, !lib.presentations.includes(p));
   };
 
   const before = input.songs.filter((s) => !s.postSermon);
