@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch } from 'react';
 import type { Action, AppState } from '../domain/reducer';
-import type { Slide } from '../domain/types';
+import type { Presentation, Slide } from '../domain/types';
 import {
   BLOCK_LABELS, buildMeeting, defaultRetreat, lyricSlides, meetingFileName, meetingPlaylistName, meetingSermon, newBlock, uniqueFileNames, withMeetingSermon,
   type BlockKind, type Meeting, type RetreatBlock, type RetreatDraft,
@@ -12,6 +12,7 @@ import { searchSongLyrics } from '../domain/sunday/songLookup';
 import { buildSundayMeeting, isSundayStyle } from '../domain/retreatSunday';
 import { loadServiceTemplates } from '../domain/templates/serviceTemplates';
 import { withSharedSongs } from '../domain/online';
+import { shareLibrarySongs, shareMessage } from '../domain/sunday/librarySync';
 import { DEFAULT_CONFESSION_SONG } from '../domain/defaults';
 import { readConti as readContiFiles } from '../domain/retreatContiRead';
 import { parseRefs, formatRef } from '../domain/bible/refs';
@@ -32,6 +33,8 @@ interface Props {
   dispatch: Dispatch<Action>;
   onClose: () => void;
   notify: (msg: string) => void;
+  /** Songs went into the shared 찬양 라이브러리 (it is read again). */
+  onSongsShared?: () => void;
 }
 
 const KEY = 'freecast.retreatDraft';
@@ -54,7 +57,7 @@ function load(): RetreatDraft {
 }
 
 /** 수련회 builder: one playlist (and PPTX) per meeting, built from an ordered list of blocks. */
-export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
+export function RetreatWizard({ state, dispatch, onClose, notify, onSongsShared }: Props) {
   const [step, setStep] = useState(0);
   const [d, setD] = useState<RetreatDraft>(() => {
     const saved = load();
@@ -218,12 +221,22 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
     if (JSON.stringify(state.library.retreat) !== JSON.stringify(l)) dispatch({ type: 'retreat/look', look: l });
   };
 
+  /** Every song on this computer and the ones the PPTs just made into the church's 찬양 라이브러리, in the background. */
+  const shareSongs = (made: Presentation[]) => {
+    void shareLibrarySongs([...state.library.presentations, ...made]).then((r) => {
+      const m = shareMessage(r);
+      if (m) notify(m);
+      if (r.saved.length) onSongsShared?.();
+    });
+  };
+
   const buildOne = async (m: Meeting, pptx: boolean) => {
     setBusy(`${m.name} 만드는 중…`);
     try {
       keepLook(d);
       const built = await make(d, m, pptx);
       notify(`“${built.playlist.name}” 만들었습니다${built.warnings.length ? ` — ${built.warnings.join('; ')}` : ''}`);
+      shareSongs(built.presentations);
     } catch (e) {
       notify((e as Error).message);
     } finally {
@@ -237,11 +250,13 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
     const names = uniqueFileNames(draft.meetings.map(meetingFileName));
     const made: string[] = [];
     const problems: string[] = [];
+    const decks: Presentation[] = [];
     for (const [i, m] of draft.meetings.entries()) {
       setBusy(`수련회 PPT 만드는 중… ${i + 1}/${draft.meetings.length} · ${m.name}`);
       try {
         const built = await make(draft, m, pptx, names[i]);
         made.push(m.name);
+        decks.push(...built.presentations);
         problems.push(...built.warnings.map((w) => `${m.name}: ${w}`));
       } catch (e) {
         problems.push(`${m.name}: ${(e as Error).message}`);
@@ -249,6 +264,7 @@ export function RetreatWizard({ state, dispatch, onClose, notify }: Props) {
     }
     setBusy(null);
     notify(`수련회 PPT ${made.length}개를 만들었습니다${pptx ? ' (.pptx 저장)' : ''}${problems.length ? ` — ${problems.join('; ')}` : ''}`);
+    shareSongs(decks);
   };
 
   const blockEditor = (m: Meeting, b: RetreatBlock, i: number) => (

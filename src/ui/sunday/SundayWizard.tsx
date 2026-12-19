@@ -10,6 +10,7 @@ import { parseRefs, formatRef } from '../../domain/bible/refs';
 import { buildScripture, loadScriptureChunks } from '../../domain/bible/slides';
 import { findLiveService } from '../../domain/sunday/liveDeck';
 import { withSharedSongs } from '../../domain/online';
+import { shareLibrarySongs, shareMessage } from '../../domain/sunday/librarySync';
 import { saveRestorePoint } from '../../domain/restorePoints';
 import { DEFAULT_CONFESSION_SONG } from '../../domain/defaults';
 import { WIZARD_PARTS, type ServiceUploads, type WizardPart } from '../ppt/useServiceUploads';
@@ -39,6 +40,8 @@ interface Props {
   service: ServiceUploads;
   /** 단계별 수정: open on this step alone (no step tabs); omitted = the whole wizard. */
   only?: number;
+  /** Songs went into the shared 찬양 라이브러리 (it is read again). */
+  onSongsShared?: () => void;
 }
 
 interface Draft {
@@ -77,7 +80,7 @@ function loadDraft(): Draft {
 }
 
 /** 주일예배 builder: 7 steps that become this Sunday's playlist (and an optional MMDD.pptx). */
-export function SundayWizard({ state, dispatch, onClose, notify, service, only }: Props) {
+export function SundayWizard({ state, dispatch, onClose, notify, service, only, onSongsShared }: Props) {
   const [step, setStep] = useState(only ?? 0);
   const [single, setSingle] = useState(only !== undefined);
   // A draft with no songs (or 기도제목) of its own starts from what that week's service already has.
@@ -226,6 +229,13 @@ export function SundayWizard({ state, dispatch, onClose, notify, service, only }
       const syncWarnings = existing ? (await service.syncWizard(d, WIZARD_PARTS, [], date)) ?? [] : [];
       if (!existing) dispatch({ type: 'presentation/createMany', presentations: built.presentations, playlist: built.playlist });
       if (d.prayer.trim()) dispatch({ type: 'sunday/settings', patch: { prayerText: d.prayer.trim() } });
+      // Every song on this computer (and the ones just read) into the church's 찬양 라이브러리, in the background.
+      const songs = [...state.library.presentations, ...(existing ? [] : built.presentations)];
+      void shareLibrarySongs(songs).then((r) => {
+        const m = shareMessage(r);
+        if (m) notify(m);
+        if (r.saved.length) onSongsShared?.();
+      });
       if (thenExport) {
         setBusy('Writing PPTX…');
         const lib = { ...state.library, presentations: [...state.library.presentations, ...built.presentations] };

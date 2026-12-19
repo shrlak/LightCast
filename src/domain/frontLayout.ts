@@ -15,9 +15,22 @@ export function withoutPrayerCornerLogo(s: Slide): Slide {
   return elements?.length !== s.elements?.length ? { ...s, elements } : s;
 }
 
+/** PowerPoint's 0.1" side inset on the canvas, plus a pixel for rounding. */
+const SIDE_INSET = 15;
+
+/**
+ * A text box the church file draws across the whole slide (only PowerPoint's 0.1" inset in from
+ * each side, e.g. the 신앙고백 text) runs from edge to edge, so its lines get the slide's full width.
+ */
+export function fullWidthText(s: Slide): Slide {
+  const wide = (e: NonNullable<Slide['elements']>[number]) => e.kind === 'text' && !e.rotation && e.x > 0 && e.x <= SIDE_INSET && e.x + e.w >= CANVAS_W - SIDE_INSET && e.x + e.w <= CANVAS_W;
+  if (!s.elements?.some(wide)) return s;
+  return { ...s, elements: s.elements.map((e) => (wide(e) ? { ...e, x: 0, w: CANVAS_W } : e)) };
+}
+
 /** Front is a faithful template page: fonts, paragraph sizes and geometry never auto-fit. */
 export function keepFrontLayout(s: Slide): Slide {
-  s = withoutPrayerCornerLogo(s);
+  s = fullWidthText(withoutPrayerCornerLogo(s));
   if (s.preserveTextLayout && s.style?.autoFit === false && !s.preferredFontSize && !s.maximizeFont &&
     (!s.elements || s.elements.every((e) => e.kind !== 'text' || (e.autoFit === false && !e.preferredFontSize && !e.maximizeFont)))) return s;
   return { ...s, preserveTextLayout: true, maximizeFont: false, preferredFontSize: undefined,

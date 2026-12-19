@@ -802,8 +802,8 @@ export function OperatorView() {
           onMixer={setMixer}
           onFeatures={() => setMarketOn(featureEnabled('templateMarket'))} onClose={() => setModal(null)} />
       )}
-      {modal === 'sunday' && <SundayWizard key={sundayStep ?? 'all'} only={sundayStep} state={state} dispatch={dispatch} onClose={() => setModal(null)} notify={notify} service={service} />}
-      {modal === 'retreat' && <RetreatWizard state={state} dispatch={dispatch} onClose={() => setModal(null)} notify={notify} />}
+      {modal === 'sunday' && <SundayWizard key={sundayStep ?? 'all'} only={sundayStep} state={state} dispatch={dispatch} onClose={() => setModal(null)} notify={notify} service={service} onSongsShared={loadOnline} />}
+      {modal === 'retreat' && <RetreatWizard state={state} dispatch={dispatch} onClose={() => setModal(null)} notify={notify} onSongsShared={loadOnline} />}
       {modal === 'chords' && <ChordSheetModal state={state} dispatch={dispatch} onClose={() => setModal(null)} notify={notify} />}
       {modal === 'retreatBg' && <RetreatBackgroundModal library={state.library} dispatch={dispatch} onClose={() => setModal(null)} notify={notify} />}
       {modal === 'sync' && <SyncStatusModal cloud={cloud} library={state.library} onClose={() => setModal(null)} onAccount={() => setModal('account')} />}
