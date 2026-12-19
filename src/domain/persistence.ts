@@ -1,6 +1,6 @@
 import type { Library, LiveState, MediaMeta, Playlist, DeviceRegistration } from './types';
 import { isActivityEntry, isDeviceIdentity } from './activity';
-import { createSeedLibrary, DEFAULT_THEMES } from './defaults';
+import { createSeedLibrary, DEFAULT_THEMES, LYRIC_LINE_HEIGHT, LYRIC_THEME_IDS } from './defaults';
 import { withNightSkyFont, withRetreatLyricsTheme } from './retreat';
 import { CANVAS_W, LEGACY_CANVAS_W } from './canvas';
 import { centerSongLyrics } from './songCentering';
@@ -96,7 +96,7 @@ export function normalizeLibrary(value: unknown): Library | null {
     ...(normalizeFieldStamps(value.fieldsEditedAt) ? { fieldsEditedAt: normalizeFieldStamps(value.fieldsEditedAt) } : {}),
     presentations: [...own.map(normalizedPresentation), ...templates],
     // Themes added in later versions (광고, scripture) are appended if missing.
-    themes: [...(themes as Library['themes']), ...DEFAULT_THEMES.filter((t) => !themes.some((x) => isObj(x) && x.id === t.id))],
+    themes: lyricSpacing([...(themes as Library['themes']), ...DEFAULT_THEMES.filter((t) => !themes.some((x) => isObj(x) && x.id === t.id))], isObj(value.sunday) ? value.sunday.styleVersion : undefined),
     playlists,
     backgroundLibraryReset: true,
     protectionChanges: arr<NonNullable<Library['protectionChanges']>[number]>(value.protectionChanges, []).filter((c) => c && typeof c.id === 'string' && typeof c.on === 'boolean' && Number.isFinite(c.at)),
@@ -141,14 +141,21 @@ export function toFourThree(presentations: Library['presentations']): Library['p
 
 /**
  * Once each: defaults matched to the church's own PPT (changeable afterwards) —
- * v1 one Bible verse per slide, v2 up to four lyric lines per slide.
+ * v1 one Bible verse per slide, v2 up to four lyric lines per slide, v3 one paragraph per slide.
  */
 function churchStyle(sunday: Library['sunday'], saved: unknown): Library['sunday'] {
   const done = typeof saved === 'number' ? saved : 0;
   let next = sunday;
   if (done < 1) next = { ...next, versesPerSlide: 1 };
-  if (done < 2) next = { ...next, linesPerSlide: 4 };
-  return { ...next, styleVersion: 2 };
+  if (done < 3) next = { ...next, linesPerSlide: 0 };
+  return { ...next, styleVersion: 3 };
+}
+
+/** Once (with church style v3): every lyrics theme at the default 1.20 line spacing. */
+function lyricSpacing(themes: Library['themes'], saved: unknown): Library['themes'] {
+  const done = typeof saved === 'number' ? saved : 0;
+  if (done >= 3) return themes;
+  return themes.map((t) => (t && LYRIC_THEME_IDS.includes(t.id) && t.lineHeight !== LYRIC_LINE_HEIGHT ? { ...t, lineHeight: LYRIC_LINE_HEIGHT } : t));
 }
 
 export const isLibrary = (value: unknown): boolean => normalizeLibrary(value) !== null;

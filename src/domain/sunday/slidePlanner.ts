@@ -4,12 +4,14 @@
 //   · a title slide, then each part exactly ONCE, in the order the 진행 (progression) first names it —
 //     repeats are not expanded; the operator jumps back live;
 //   · a blank line inside a part is a deliberate break: the lines before and after never share a slide;
-//   · each run of lines is split into slides of at most `linesPerSlide` lines, as evenly as possible
-//     (6 lines at 4 → 3 + 3).
+//   · each paragraph (a run of lines up to a blank line or the end of its part) is one slide, however
+//     many lines it has; only an explicit `linesPerSlide` of 1 or more splits it further, as evenly as
+//     possible (6 lines at 4 → 3 + 3).
 import type { SongSection } from './songs';
 import { expandCode } from '../arrangement';
 
-export const DEFAULT_LINES_PER_SLIDE = 4;
+/** 0: no line limit — every paragraph of the lyrics is one slide. */
+export const DEFAULT_LINES_PER_SLIDE = 0;
 
 const upper = (s: string) => s.trim().toUpperCase();
 /** A label or order token in one comparable form: codes and names alike ("V1" = "Verse 1", "C" = "Chorus" = "후렴"). */
@@ -69,9 +71,10 @@ export function lineBlocks(section: SongSection | undefined): string[][] {
   return blocks;
 }
 
-/** ceil(n / size) groups, none larger than `size`, sizes as equal as possible. */
+/** ceil(n / size) groups, none larger than `size`, sizes as equal as possible; size < 1: one group. */
 export function chunkBalanced<T>(items: T[], size: number): T[][] {
   if (!items.length) return [];
+  if (!(size >= 1)) return [items];
   const groups = Math.ceil(items.length / Math.max(1, size));
   const base = Math.floor(items.length / groups);
   const remainder = items.length % groups;
@@ -107,7 +110,7 @@ export function numberRepeatedLabels(sections: SongSection[]): SongSection[] {
 /** The parts a song's lyric slides come from, each once, in slide order, with the slides each is split into. */
 export function planSectionSlides(all: SongSection[], order: string[] | undefined, linesPerSlide = DEFAULT_LINES_PER_SLIDE): { section: SongSection; slides: string[][] }[] {
   const sections = numberRepeatedLabels(all);
-  const per = linesPerSlide >= 1 ? linesPerSlide : DEFAULT_LINES_PER_SLIDE;
+  const per = linesPerSlide >= 1 ? linesPerSlide : 0;
   const tokens = order?.length ? order : sections.map((s) => s.label);
   const parts: { section: SongSection; slides: string[][] }[] = [];
   const seen = new Set<SongSection>();

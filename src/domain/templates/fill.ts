@@ -4,7 +4,7 @@
 // title and one 광고 slide per announcement.
 import type { Presentation, Slide, SlideElement, Theme } from '../types';
 import { uid } from '../lyrics';
-import { DEFAULT_THEMES, LYRIC_FONT, RETREAT_LYRICS_THEME } from '../defaults';
+import { DEFAULT_THEMES, LYRIC_FONT, LYRIC_LINE_HEIGHT, RETREAT_LYRICS_THEME } from '../defaults';
 import { formatRefs, type BibleRef } from '../bible/refs';
 import type { ScriptureChunk } from '../bible/slides';
 import { announcementPages, type Announcement } from '../sunday/announcements';
@@ -13,7 +13,8 @@ import { withStableIds } from '../stableIds';
 import type { PrayerTopic } from '../sunday/prayer';
 import { planPrayerSlides } from '../sunday/prayer';
 import { mdy } from '../sunday/notice';
-import { splitEvenly } from '../sunday/songs';
+import { splitEvenly, uniqueGroupNames } from '../sunday/songs';
+import { planSectionSlides } from '../sunday/slidePlanner';
 import { fillSlide, fillTokens } from './convert';
 import { CANVAS_W } from '../canvas';
 import { keepFrontLayout } from '../frontLayout';
@@ -168,26 +169,27 @@ export function templateLyricsTheme(tpl: ServiceTemplates): Theme {
     fontFamily: lyrics?.fontFamily ?? LYRIC_FONT,
     fontSize: p?.fontSize ?? lyrics?.fontSize ?? 82, fontWeight: p?.bold ? 700 : 400,
     color: p?.color ?? lyrics?.color ?? '#000000', align: 'center', vAlign: 'middle',
-    // The ppt program sets lyric lines to 125% spacing; PowerPoint's single spacing for Arial is ~1.15 em.
-    lineHeight: 1.44, padding: Math.round(lyrics ? Math.max(lyrics.x, CANVAS_W - lyrics.x - lyrics.w, 120) : 260),
+    // Every song's lyrics at 1.20 line spacing (the editor's 줄 간격).
+    lineHeight: LYRIC_LINE_HEIGHT, padding: Math.round(lyrics ? Math.max(lyrics.x, CANVAS_W - lyrics.x - lyrics.w, 120) : 260),
     shadow: false, uppercase: false, subColor: '#555555', subScale: 0.62,
   };
 }
 
 /**
- * The 수련회 lyrics theme in step with the 주일예배 one: the same size, weight and line spacing, every
- * line kept whole; the font is Calibri, as on every night-sky slide, in white with a shadow.
+ * The 수련회 lyrics theme in step with the 주일예배 one: the same size and weight, every line kept
+ * whole, at the lyrics' 1.20 line spacing; the font is Calibri, as on every night-sky slide, in white
+ * with a shadow.
  */
 export function retreatLyricsTheme(lyrics: Theme): Theme {
   const base = DEFAULT_THEMES.find((t) => t.id === RETREAT_LYRICS_THEME)!;
-  return { ...base, fontSize: lyrics.fontSize, fontWeight: lyrics.fontWeight, lineHeight: lyrics.lineHeight,
+  return { ...base, fontSize: lyrics.fontSize, fontWeight: lyrics.fontWeight, lineHeight: LYRIC_LINE_HEIGHT,
     ...(lyrics.letterSpacing !== undefined ? { letterSpacing: lyrics.letterSpacing } : {}), noWrap: true };
 }
 
 /**
  * A song in the church template's design (as the ppt program builds it from template.pptx): a title
- * slide (watercolor), then each part split as evenly as possible into slides of at most `maxLines`
- * lines, on the white lyric background with the song title in the corner and the logo. The lyrics
+ * slide (watercolor), then each paragraph of each part on one slide (with `maxLines` of 1 or more, split
+ * as evenly as possible into slides of at most that many lines), on the white lyric background with the song title in the corner and the logo. The lyrics
  * stay slide text drawn by the lyrics theme (font, size, colour), so arrangements and the stage display
  * keep working. Keeps the song's id, folder and arrangements; per-slide font /
  * colour / background overrides are cleared so every song looks the same.
@@ -211,8 +213,12 @@ export function restyleSong(song: Presentation, tpl: ServiceTemplates, maxLines:
   const lyrics: Slide[] = [];
   const body = song.slides.filter((s) => s.group !== 'Title');
   const laidOut = song.lyricsLayout?.linesPerSlide === maxLines;
-  for (let i = 0; i < body.length; ) {
-    if (laidOut) {
+  // One paragraph per slide: a song whose lyrics as written are kept is laid out from them again (a
+  // copy split at 4 lines gets its whole paragraphs back); any other keeps its slides as they are.
+  const paragraphs = !laidOut && !(maxLines >= 1) ? paragraphSlides(song, body) : null;
+  if (paragraphs) lyrics.push(...paragraphs.map(lyricSlide));
+  for (let i = paragraphs ? body.length : 0; i < body.length; ) {
+    if (laidOut || !(maxLines >= 1)) {
       lyrics.push(lyricSlide({ ...body[i] }));
       i++;
       continue;
@@ -241,11 +247,28 @@ export function restyleSong(song: Presentation, tpl: ServiceTemplates, maxLines:
   });
 }
 
+/**
+ * A song's lyric slides one paragraph each, from its lyrics as written (`songSource`); null when it has
+ * none, has second-language lines, or its parts no longer match its slides' (then the slides stay).
+ */
+function paragraphSlides(song: Presentation, body: Slide[]): (Pick<Slide, 'group' | 'text'> & Partial<Slide>)[] | null {
+  const sections = song.songSource?.sections.filter((s) => s.label !== 'Title');
+  if (!sections?.length || body.some((s) => s.subtext)) return null;
+  const parts = planSectionSlides(sections, song.songSource?.order);
+  const groups = uniqueGroupNames(parts.map((p) => p.section));
+  const have = [...new Set(body.map((s) => s.group))];
+  if (groups.length !== have.length || groups.some((g, i) => g !== have[i])) return null;
+  return parts.flatMap((part, i) => {
+    const first = body.find((s) => s.group === groups[i]);
+    return part.slides.map((lines) => ({ group: groups[i], text: lines.join('\n'), notes: first?.notes, label: first?.label }));
+  });
+}
+
 /** Marks a song restyled to this template at this many lines (v2: plays its 진행). */
 const songKey = (tpl: ServiceTemplates, maxLines: number) => `song:${tpl.keys.song}|${maxLines}|seq`;
 
 /** A copy of a song in the template's design for this week's service (new id, the service's folder). */
-export function songInTemplate(song: Presentation, tpl: ServiceTemplates, folder: string, maxLines = 4): Presentation {
+export function songInTemplate(song: Presentation, tpl: ServiceTemplates, folder: string, maxLines = 0): Presentation {
   const styled = song.slidesEdited ? { ...song, slides: song.slides.map((s) => ({ ...s, id: uid('s'), elements: s.elements?.map((e) => ({ ...e, id: uid('e') })) })) } : restyleSong(song, tpl, maxLines);
   return centerSongLyrics({ ...styled, id: uid('p'), online: undefined, folder });
 }

@@ -10,6 +10,7 @@ import { stripChords } from '../lyrics';
 import { splitEvenly, titleKey } from '../sunday/songs';
 import { DEFAULT_LINES_PER_SLIDE } from '../sunday/slidePlanner';
 import { fillSlide } from './convert';
+import { LYRIC_LINE_HEIGHT } from '../defaults';
 
 const MARKER = '공동체고백';
 const QUOTED = /[“"'‘«「]([^"”'’»」\n]+)[”"'’»」]/;
@@ -92,6 +93,11 @@ export function songChunks(song: Presentation, maxLines: number): string[][] {
     .flatMap((lines) => splitEvenly(lines, maxLines));
 }
 
+const lyricSpacing = (e: SlideElement): SlideElement => ({
+  ...e, lineHeight: LYRIC_LINE_HEIGHT, lineExact: undefined,
+  paragraphs: e.paragraphs?.map((p) => ({ ...p, lineHeight: undefined })),
+});
+
 const replaceTitle = (text: string, from: string, to: string) => (norm(text) === norm(from) ? to : text.split(from).join(to));
 
 /**
@@ -113,18 +119,19 @@ export function applyConfessionSong(back: Slide[], song: Presentation, maxLines 
   if (!lyricBox) return null;
   const titleBox = textEls(design).find((e) => e !== lyricBox && norm(e.text ?? '').includes(key));
   const chunks = songChunks(song, maxLines);
-  const lyricsOf = (s: Slide) => {
-    const box: SlideElement | undefined = [...textEls(s)].sort((a, b) => b.w * b.h - a.w * a.h)[0];
-    return (box?.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
-  };
+  const boxOf = (s: Slide): SlideElement | undefined => [...textEls(s)].sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  const lyricsOf = (s: Slide) => (boxOf(s)?.text ?? '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
   const same = norm(block.title) === norm(song.title) && block.lyrics.length === chunks.length
-    && block.lyrics.every((i, n) => lyricsOf(back[i]) === chunks[n].join('\n'));
+    && block.lyrics.every((i, n) => lyricsOf(back[i]) === chunks[n].join('\n') && boxOf(back[i])?.lineHeight === LYRIC_LINE_HEIGHT);
   if (same) return back;
 
   const marker = fillSlide(back[block.marker], (t) => replaceTitle(t, block.title, song.title));
-  const lyrics = chunks.map((lines) =>
-    fillSlide(design, (t, el) => (el.id === lyricBox.id ? lines.join('\n') : el.id === titleBox?.id ? replaceTitle(t, block.title, song.title) : t), { group: '공동체 고백송' }),
-  );
+  const lyrics = chunks.map((lines) => {
+    const slide = fillSlide(design, (t, el) => (el.id === lyricBox.id ? lines.join('\n') : el.id === titleBox?.id ? replaceTitle(t, block.title, song.title) : t), { group: '공동체 고백송' });
+    // The lyrics at every song's 1.20 line spacing (the largest box is still the lyrics).
+    const box = [...textEls(slide)].sort((a, b) => b.w * b.h - a.w * a.h)[0];
+    return { ...slide, elements: slide.elements?.map((e) => (e === box ? lyricSpacing(e) : e)) };
+  });
   const end = block.lyrics[block.lyrics.length - 1] + 1;
   return [...back.slice(0, block.marker), { ...marker, group: '공동체 고백송' }, ...lyrics, ...back.slice(end)];
 }

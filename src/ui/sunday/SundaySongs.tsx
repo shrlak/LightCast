@@ -43,7 +43,6 @@ interface Props {
   linesPerSlide: number;
   /** This week's 공동체 고백송, set apart from the 찬양 when reading a 콘티. */
   confessionSong?: string;
-  setLinesPerSlide: (n: number) => void;
   onCover: (info: CoverInfo) => void;
   notify: (msg: string) => void;
 }
@@ -53,7 +52,7 @@ function linkLibrary(song: SongDraft, library: Presentation[]): SongDraft {
   return match && !song.sections.length ? { ...song, presentationId: match.id } : song;
 }
 
-export function SundaySongs({ songs, setSongs, notice, setNotice, library, linesPerSlide, confessionSong, setLinesPerSlide, onCover, notify }: Props) {
+export function SundaySongs({ songs, setSongs, notice, setNotice, library, linesPerSlide, confessionSong, onCover, notify }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const mdRef = useRef<HTMLInputElement>(null);
@@ -205,9 +204,6 @@ export function SundaySongs({ songs, setSongs, notice, setNotice, library, lines
 
       <div className="row gap-s wrap">
         <strong>찬양 {songs.length}곡</strong>
-        <label className="field-inline">슬라이드당 줄 수
-          <select value={linesPerSlide} onChange={(e) => setLinesPerSlide(Number(e.target.value))}>{[1, 2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select>
-        </label>
         <button onClick={() => setSongs([...songs, { title: '새 찬양', sections: [] }])}>＋ 찬양</button>
         <button onClick={() => mdRef.current?.click()} title="가사 파일: # 제목 / ## 절 (`V`) / 줄">＋ 가사 .md 파일</button>
         <input ref={mdRef} type="file" accept=".md,.txt,text/markdown,text/plain" multiple hidden onChange={(e) => importMd(e.target.files)} />

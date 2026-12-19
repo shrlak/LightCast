@@ -20,18 +20,25 @@ export const NIGHT_SKY_FONT = 'Calibri, Carlito, "Apple SD Gothic Neo", "Malgun 
 export const isNightSky = (b: Background | undefined): boolean => b?.kind === 'image' && /(^|\/)night-sky\.jpg$/.test(b.url);
 /** The theme of 수련회 lyric slides: the 주일예배 lyrics' size, weight and spacing, in Calibri, white on the night sky. */
 export const RETREAT_LYRICS_THEME = 'theme_retreat_lyrics';
+/**
+ * Every 찬양 lyric's default line spacing: 1.20 in the editor's 줄 간격 (a multiple of single spacing,
+ * which is 1.2 em), so 1.44 as a CSS line-height.
+ */
+export const LYRIC_LINE_HEIGHT = 1.44;
+/** The themes lyrics are drawn in (주일 · KCCP · 주일 템플릿 · 수련회). */
+export const LYRIC_THEME_IDS = ['theme_sunday', 'theme_kccp', 'theme_kccp_light', 'theme_tpl_lyrics', RETREAT_LYRICS_THEME];
 export const DEFAULT_THEMES: Theme[] = [
   { id: 'theme_classic', name: 'Classic', fontFamily: SANS, fontSize: 84, fontWeight: 600, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.3, padding: 120, shadow: true, uppercase: false, ...base },
   { id: 'theme_lower', name: 'Lower Third', fontFamily: SANS, fontSize: 60, fontWeight: 600, color: '#ffffff', align: 'center', vAlign: 'bottom', lineHeight: 1.2, padding: 80, shadow: true, uppercase: false, ...base },
   { id: 'theme_bold', name: 'Bold Caps', fontFamily: '"Arial Black", Impact, ' + SANS, fontSize: 92, fontWeight: 800, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.15, padding: 140, shadow: true, uppercase: true, ...base },
   { id: 'theme_scripture', name: 'Scripture', fontFamily: SERIF, fontSize: 60, fontWeight: 400, color: '#f8fafc', align: 'left', vAlign: 'middle', lineHeight: 1.45, padding: 150, shadow: true, uppercase: false, ...base },
-  { id: 'theme_sunday', name: '주일 (수채화)', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#1e3a5f', align: 'center', vAlign: 'middle', lineHeight: 1.35, padding: 130, shadow: false, uppercase: false, subColor: '#2563eb', subScale: 0.62 },
+  { id: 'theme_sunday', name: '주일 (수채화)', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#1e3a5f', align: 'center', vAlign: 'middle', lineHeight: LYRIC_LINE_HEIGHT, padding: 130, shadow: false, uppercase: false, subColor: '#2563eb', subScale: 0.62 },
   { id: 'theme_sunday_scripture', name: '주일 성경 (수채화)', fontFamily: SERIF, fontSize: 56, fontWeight: 500, color: '#1f2937', align: 'left', vAlign: 'middle', lineHeight: 1.5, padding: 150, shadow: false, uppercase: false, subColor: '#1e40af', subScale: 0.62 },
   { id: 'theme_sunday_info', name: '주일 광고 (수채화)', fontFamily: SANS, fontSize: 50, fontWeight: 500, color: '#1f2937', align: 'left', vAlign: 'top', lineHeight: 1.45, padding: 130, shadow: false, uppercase: false, subColor: '#1e40af', subScale: 0.62 },
-  { id: 'theme_kccp', name: 'KCCP 네이비', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.35, padding: 130, shadow: true, uppercase: false, subColor: '#fde718', subScale: 0.62 },
-  { id: 'theme_kccp_light', name: 'KCCP 화이트', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#163a62', align: 'center', vAlign: 'middle', lineHeight: 1.35, padding: 130, shadow: false, uppercase: false, subColor: '#2e9e66', subScale: 0.62 },
+  { id: 'theme_kccp', name: 'KCCP 네이비', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: LYRIC_LINE_HEIGHT, padding: 130, shadow: true, uppercase: false, subColor: '#fde718', subScale: 0.62 },
+  { id: 'theme_kccp_light', name: 'KCCP 화이트', fontFamily: SANS, fontSize: 80, fontWeight: 700, color: '#163a62', align: 'center', vAlign: 'middle', lineHeight: LYRIC_LINE_HEIGHT, padding: 130, shadow: false, uppercase: false, subColor: '#2e9e66', subScale: 0.62 },
   // Every lyric line on one line, the font made smaller rather than a line broken (as in 주일예배).
-  { id: RETREAT_LYRICS_THEME, name: '수련회 (가사)', fontFamily: NIGHT_SKY_FONT, fontSize: 82, fontWeight: 400, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: 1.44, padding: 120, shadow: true, uppercase: false, noWrap: true, ...base },
+  { id: RETREAT_LYRICS_THEME, name: '수련회 (가사)', fontFamily: NIGHT_SKY_FONT, fontSize: 82, fontWeight: 400, color: '#ffffff', align: 'center', vAlign: 'middle', lineHeight: LYRIC_LINE_HEIGHT, padding: 120, shadow: true, uppercase: false, noWrap: true, ...base },
   { id: 'theme_info', name: 'Info / 광고', fontFamily: SANS, fontSize: 52, fontWeight: 500, color: '#ffffff', align: 'left', vAlign: 'top', lineHeight: 1.45, padding: 120, shadow: false, uppercase: false, ...base },
 ];
 
@@ -231,7 +238,7 @@ export function createSeedLibrary(): Library {
     usage: [],
     sunday: {
       frontId: 'p_front', prayerId: 'p_prayer', backId: 'p_back', confessionSong: DEFAULT_CONFESSION_SONG,
-      linesPerSlide: 4, translations: ['nkrv'], versesPerSlide: 1, styleVersion: 2,
+      linesPerSlide: 0, translations: ['nkrv'], versesPerSlide: 1, styleVersion: 3,
     },
     schedules: [],
     logoMediaId: null,

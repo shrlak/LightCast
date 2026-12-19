@@ -35,7 +35,7 @@ export function findSong(presentations: Presentation[], title: string): Presenta
   return presentations.find((p) => titleKey(p.title) === k);
 }
 
-function uniqueGroupNames(sections: SongSection[]): string[] {
+export function uniqueGroupNames(sections: SongSection[]): string[] {
   const names = sections.map((s) => expandCode(s.label));
   const counts = new Map<string, number>();
   for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
@@ -53,8 +53,10 @@ function uniqueGroupNames(sections: SongSection[]): string[] {
  * (6 lines with max 4 → 3 + 3, not 4 + 2).
  */
 export function splitEvenly(lines: string[], max: number): string[][] {
-  const per = Math.max(1, max);
   if (!lines.length) return [];
+  // No limit (0): the paragraph stays one slide.
+  if (!(max >= 1)) return [lines];
+  const per = max;
   const count = Math.ceil(lines.length / per);
   const out: string[][] = [];
   let at = 0;
