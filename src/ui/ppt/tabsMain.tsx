@@ -383,7 +383,7 @@ export function HomeTab({ ed, onFind, onReplace }: { ed: Ed; onFind: () => void;
         </Col>
       </Group>
       <Group label="글꼴" className="rb-font" launcher={t ? () => ed.setDialog('font') : undefined}>
-        {t ? <TextFormatPanel part="font" value={t.value} onChange={t.onChange} onChangeCase={t.onChangeCase} onClear={t.onClear} onStep={t.onStep} onDialog={(d) => ed.setDialog(d)} theme={ed.theme && ed.slide ? slideTheme(ed.theme, ed.slide).fontFamily : undefined} shortcuts /> : <span className="rb-disabled-note">텍스트 없음</span>}
+        {t ? <TextFormatPanel part="font" value={t.value} onChange={t.onChange} onChangeCase={t.onChangeCase} onClear={t.onClear} onStep={t.onStep} onDialog={(d) => ed.setDialog(d)} theme={ed.theme && ed.slide ? slideTheme(ed.theme, ed.slide).fontFamily : undefined} scheme={ed.p?.colorScheme} shortcuts /> : <span className="rb-disabled-note">텍스트 없음</span>}
       </Group>
       <Group label="단락" className="rb-para" launcher={t ? () => ed.setDialog('paragraph') : undefined}>
         {t ? <TextFormatPanel part="paragraph" value={t.value} onChange={t.onChange} onChangeCase={t.onChangeCase} onClear={t.onClear} onStep={t.onStep} onDialog={(d) => ed.setDialog(d)} shortcuts={false} /> : <span className="rb-disabled-note">텍스트 없음</span>}

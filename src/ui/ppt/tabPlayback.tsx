@@ -5,7 +5,7 @@ import type { MediaPlayback, SlideElement } from '../../domain/types';
 import { VOLUME_STEPS, cleanPlayback, parseSeconds, secondsText } from '../../domain/mediaPlayback';
 import type { Ed } from './editor';
 import { Big, Col, DropButton, Group, MenuItem } from './ribbonParts';
-import { playMedia } from './mediaControl';
+import { playEditorMedia, useEditorVideoPlaying } from './mediaControl';
 
 /** A seconds box that keeps what is typed until it is left (Enter or blur), DeckCraft-style. */
 function Seconds({ label, value, onSet, disabled }: { label: string; value: number | undefined; onSet: (s: number) => void; disabled?: boolean }) {
@@ -22,7 +22,10 @@ function Seconds({ label, value, onSet, disabled }: { label: string; value: numb
 export function PlaybackTab({ ed }: { ed: Ed }) {
   const el = ed.selEls.find((e) => e.kind === 'audio' || e.kind === 'video');
   const pb: MediaPlayback = el?.playback ?? {};
-  const [playing, setPlaying] = useState(false);
+  // Playing now: the canvas video reports it; audio plays in the operator's player. The editor stops
+  // either when the slide changes or the clip is deselected (DeckCraft 9010ac38, mediaControl.ts).
+  const videoPlaying = useEditorVideoPlaying(el?.kind === 'video' ? el.id : undefined);
+  const playing = el?.kind === 'audio' ? !!el.mediaId && ed.state.audio.mediaId === el.mediaId : videoPlaying;
   const setPb = (patch: Partial<MediaPlayback>) => {
     if (!el) return;
     ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, playback: cleanPlayback({ ...(e.playback ?? {}), ...patch }) } : e)));
@@ -30,10 +33,8 @@ export function PlaybackTab({ ed }: { ed: Ed }) {
   const check = (key: keyof MediaPlayback, label: string, title?: string, onlyVideo?: boolean) => (
     <label className="rb-check" title={title}><input type="checkbox" disabled={!el || !ed.canEdit || (onlyVideo && el.kind !== 'video')} checked={!!pb[key]} onChange={(e) => setPb({ [key]: e.target.checked || undefined })} /> {label}</label>
   );
-  const toggle = (target: SlideElement) => {
-    playMedia(target, ed.dispatch, playing ? 'pause' : 'play');
-    setPlaying(!playing);
-  };
+  // Started from here, the clip is judged against this slide and selection (DeckCraft a6fe958d).
+  const toggle = (target: SlideElement) => playEditorMedia(target, ed.dispatch, playing ? 'pause' : 'play', ed.slide?.id, ed.selEls.map((e) => e.id));
   return (
     <>
       <Group label="미리 보기">

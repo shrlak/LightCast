@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react';
 import type { Presentation } from '../../domain/types';
 import { COLOR_LABEL, DEFAULT_PRINT, printPages, type ColorMode, type HandoutPerPage, type PrintOptions, type PrintWhat } from '../../domain/filePrint';
 import { printHtml } from '../printHtml';
+import { pdfResolution, SMALLER_PDF_LABEL } from '../../domain/pdfResolution';
+import { chooseSmallerPdf, smallerPdfChosen } from '../pdfPictures';
 import { Check } from './dialogs';
 import type { Ed } from './editor';
 import { PrintPages, PrintRun, type PrintMode } from './printing';
@@ -26,6 +28,7 @@ export function PrintPanel({ ed, onMaster, onChords }: { ed: Ed; onMaster: () =>
   const p = ed.p;
   const [o, setO] = useState<PrintOptions>({ ...DEFAULT_PRINT, perPage: (p?.handoutMaster?.perPage ?? DEFAULT_PRINT.perPage) as HandoutPerPage, landscape: !!p?.handoutMaster?.landscape });
   const [running, setRunning] = useState<'print' | 'pdf' | null>(null);
+  const [smaller, setSmaller] = useState(smallerPdfChosen);
   const set = (patch: Partial<PrintOptions>) => setO((cur) => ({ ...cur, ...patch }));
   const sel = useMemo(() => (p ? printPages(p, o) : { pages: [] as ReturnType<typeof printPages>['pages'] }), [p, o]);
   if (!p) return <p>프레젠테이션이 열려 있지 않습니다.</p>;
@@ -41,6 +44,7 @@ export function PrintPanel({ ed, onMaster, onChords }: { ed: Ed; onMaster: () =>
       <div className="bs-print-opts">
         <button type="button" className="bs-print-go primary" disabled={!sel.pages.length} onClick={() => go()}>🖨 인쇄{sel.pages.length ? ` (${sheets}쪽)` : ''}</button>
         <button type="button" className="bs-print-go" disabled={!sel.pages.length || !mode} title="글자가 그대로 선택되는 PDF 파일로 저장합니다 (데스크톱 앱은 바로 저장, 브라우저는 인쇄 창에서 PDF로 저장)" onClick={() => go(true)}>📄 PDF로 저장</button>
+        <Check label={SMALLER_PDF_LABEL} checked={smaller} disabled={!mode} onChange={(on) => { setSmaller(on); chooseSmallerPdf(on); }} />
         <label className="bs-opt"><span>인쇄 대상</span>
           <select value={o.what} onChange={(e) => set({ what: e.target.value as PrintWhat })}>{WHAT.map(([id, l]) => <option key={id} value={id}>{l}</option>)}</select>
         </label>
@@ -80,7 +84,7 @@ export function PrintPanel({ ed, onMaster, onChords }: { ed: Ed; onMaster: () =>
           </div>
         )}
       </div>
-      {running && mode && <PrintRun ed={ed} mode={mode} o={o} pdf={running === 'pdf'} onDone={() => setRunning(null)} />}
+      {running && mode && <PrintRun ed={ed} mode={mode} o={o} pdf={running === 'pdf'} dpi={pdfResolution(smaller)} onDone={() => setRunning(null)} />}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 // Handout Master and Notes Master (DeckCraft view.handoutMaster / view.notesMaster and their
 // placeholders). Pages are drawn by the app itself and printed with the browser's print dialog,
 // so they look like the slides on screen. Also File › Info › Properties and Inspect Document.
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { HandoutMaster, NotesMaster, PagePlaceholders, Presentation, Slide } from '../../domain/types';
 import { resolveBackground } from '../../domain/autoBackground';
@@ -10,6 +10,7 @@ import { colorFilter, printPages, type PrintOptions } from '../../domain/filePri
 import { SlideCanvas } from '../SlideCanvas';
 import { desktop } from '../../domain/desktop';
 import { pdfFileName } from '../../domain/io/pdfName';
+import { resamplePrintPictures } from '../pdfPictures';
 import { deletedSlidesPatch } from '../../domain/slideEditing';
 import { Dialog } from './dialogs';
 import type { Ed } from './editor';
@@ -82,27 +83,33 @@ export function PrintPages({ ed, mode, handout, notes, o, limit }: { ed: Ed; mod
 
 /** Renders the pages off screen and opens the print dialog; done when printing ends. With `pdf`, the desktop app
  *  writes them straight to a PDF file (real text, no dialog); the browser has no such call, so it opens the
- *  print dialog, where "Save as PDF" does the same. */
-export function PrintRun({ ed, mode, onDone, o, pdf }: { ed: Ed; mode: PrintMode; onDone: () => void; o?: PrintOptions; pdf?: boolean }) {
+ *  print dialog, where "Save as PDF" does the same. `dpi` (더 작은 PDF(150DPI), PDF only) resamples the pictures
+ *  to that resolution at their printed size first. */
+export function PrintRun({ ed, mode, onDone, o, pdf, dpi }: { ed: Ed; mode: PrintMode; onDone: () => void; o?: PrintOptions; pdf?: boolean; dpi?: number }) {
   const title = ed.p?.title;
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    let live = true;
+    let made: string[] = [];
     document.body.classList.add('printing');
-    const done = () => { document.body.classList.remove('printing'); onDone(); };
+    const done = () => { document.body.classList.remove('printing'); made.forEach((u) => URL.revokeObjectURL(u)); onDone(); };
     const direct = pdf ? desktop?.printToPdf?.bind(desktop) : undefined;
     if (!direct) window.addEventListener('afterprint', done);
     // Let the slide canvases measure themselves before the page is printed.
-    const t = window.setTimeout(() => {
+    const t = window.setTimeout(async () => {
+      if (pdf && dpi && root.current) made = await resamplePrintPictures(root.current, dpi).catch(() => []);
+      if (!live) return made.forEach((u) => URL.revokeObjectURL(u));
       if (!direct) return window.print();
       direct().then((bytes) => {
         if (bytes?.length) saveBlob(pdfFileName(title, mode), new Blob([bytes as BlobPart], { type: 'application/pdf' }));
         else window.alert('PDF를 만들지 못했습니다. 인쇄 창에서 PDF로 저장해 보세요.');
       }, () => window.alert('PDF를 만들지 못했습니다.')).finally(done);
     }, 600);
-    return () => { window.clearTimeout(t); window.removeEventListener('afterprint', done); document.body.classList.remove('printing'); };
-  }, [onDone, pdf, title, mode]);
+    return () => { live = false; window.clearTimeout(t); window.removeEventListener('afterprint', done); document.body.classList.remove('printing'); };
+  }, [onDone, pdf, dpi, title, mode]);
   const landscape = mode === 'slides' || (o ? o.landscape : mode === 'handout' ? ed.p?.handoutMaster?.landscape : ed.p?.notesMaster?.landscape);
   return createPortal(
-    <div id="print-root" className={landscape ? 'landscape' : ''}>
+    <div id="print-root" ref={root} className={landscape ? 'landscape' : ''}>
       <style>{`@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 10mm; }`}</style>
       <PrintPages ed={ed} mode={mode} handout={ed.p?.handoutMaster} notes={ed.p?.notesMaster} o={o} />
     </div>,

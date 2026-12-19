@@ -1878,6 +1878,8 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 
 /* Printing (slides, handouts, notes pages) */
 #print-root { display: none; }
+/* 더 작은 PDF(150DPI): laid out off screen for a moment, so the pictures' printed sizes can be measured. */
+@media screen { #print-root.measuring { display: block; position: fixed; left: -100000px; top: 0; visibility: hidden; pointer-events: none; } }
 @media print {
   body.printing > *:not(#print-root) { display: none !important; }
   body.printing #print-root { display: block; }
