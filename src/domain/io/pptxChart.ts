@@ -41,6 +41,20 @@ function richText(tx: MNode | null): string | undefined {
 
 export interface ChartResult { chart: ChartData; approximated: string[] }
 
+/** A CT_Boolean element that is set: `val` defaults to true. */
+const isSet = (n: MNode | null) => !!n && !['0', 'false'].includes(n.attrs.val ?? '1');
+/** A show* flag: only an explicit true counts (c:dLbls lists every flag). */
+const isOn = (n: MNode | null) => !!n && ['1', 'true'].includes(n.attrs.val ?? '');
+const LABEL_FLAGS = ['showVal', 'showPercent', 'showCatName'];
+/** The c:dLbls a series is labelled by, or null when it shows none: its own c:delete, or its own show* flags, win over
+ *  its chart group's c:dLbls. */
+function effectiveLabels(own: MNode | null, group: MNode | null): MNode | null {
+  if (own && isSet(child(own, 'delete'))) return null;
+  const d = own && LABEL_FLAGS.some((k) => child(own, k)) ? own : group;
+  if (!d || isSet(child(d, 'delete'))) return null;
+  return LABEL_FLAGS.some((k) => isOn(child(d, k))) ? d : null;
+}
+
 /** The chart of a c:chartSpace part; null when it holds no plot the engine can draw. */
 export function readChart(xml: MNode, theme: DmlTheme): ChartResult | null {
   const chartEl = find(xml, 'chart')[0];
@@ -123,9 +137,15 @@ export function readChart(xml: MNode, theme: DmlTheme): ChartResult | null {
   const title = child(chartEl, 'title');
   const autoDeleted = child(chartEl, 'autoTitleDeleted')?.attrs.val === '1';
   const titleText = title ? richText(child(title, 'tx')) ?? (series.length === 1 ? series[0].name : undefined) : !autoDeleted && series.length === 1 && /pie|doughnut/.test(first) ? series[0].name : undefined;
-  const dLbls = find(plot, 'dLbls').some((d) => ['showVal', 'showPercent', 'showCatName'].some((k) => child(d, k)?.attrs.val === '1'));
+  // Data labels, series by series (DeckCraft 68caaba7): a series' own c:dLbls wins over its chart group's, and a
+  // c:delete there (val defaults to true) turns the group's labels off for that series. LightCast keeps labels for the
+  // whole chart, so they are on when any series still shows them; a mix is reported.
+  const labelSets = plots.flatMap((p, pi) => (kinds[pi] ? kids(p, 'ser').map((s) => effectiveLabels(child(s, 'dLbls'), child(p, 'dLbls'))) : []));
+  const shown = labelSets.filter((d): d is MNode => !!d);
+  const dLbls = shown.length > 0;
+  if (dLbls && shown.length < labelSets.length) approximated.push('계열별 데이터 레이블');
   // A pie labelled with its values (not percentages) shows them as PowerPoint does.
-  const labelValues = find(plot, 'dLbls').some((d) => child(d, 'showVal')?.attrs.val === '1') && !find(plot, 'dLbls').some((d) => child(d, 'showPercent')?.attrs.val === '1');
+  const labelValues = shown.some((d) => isOn(child(d, 'showVal'))) && !shown.some((d) => isOn(child(d, 'showPercent')));
   const grid = find(plot, 'majorGridlines').length > 0;
   const txColor = colorIn(find(xml, 'txPr').map((t) => find(t, 'solidFill')[0]).find(Boolean), theme)?.hex;
   const chart: ChartData = {

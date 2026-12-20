@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=3944129aa32bad7a8759c9ac90933d0610f9851e
+DECKCRAFT_SYNCED=68caaba785661d03c61310ded8dc46e45423c0ad
 ```
 
-(DeckCraft `origin/main` on 2026-12-19, `3944129a`.)
+(DeckCraft `origin/main` on 2026-12-20, `68caaba7`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -788,3 +788,14 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `7236fc80`), separate Intel / Apple-silicon Mac artifacts (`1df091db`, `c7321ecc`, `13a36bf1`; LightCast ships one
     universal `.dmg`), formatting only (`08fb3704`).
     No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync20{Media,FontColor,Pdf,Design,Files}.test.ts`.
+- `3944129..68caaba` (1 commit, 2026-12-19), v1.6.6:
+  - Ported, PPTX chart data labels (`68caaba7`, #3137): DeckCraft keeps an unchanged chart whose series delete their
+    data labels (`<c:dLbls><c:delete val="1"/>`) byte-for-byte, with its workbook, style and colour parts. LightCast
+    never passes a chart part through: `readChart` (`io/pptxChart.ts`) makes an editable chart and `buildPptx` writes a
+    new chart with a workbook from the current data on every save, so no stale workbook can be kept and nothing needs
+    an unchanged-chart check. What did apply is the reading: labels were on when any `c:dLbls` in the plot showed a
+    value, so a series that deleted its group's labels got them back on screen and on every save. Now a series' own
+    `c:delete` (val defaults to true) or own show flags win over its chart group's `c:dLbls` (`effectiveLabels`);
+    labels are on when any series still shows them, and a mix (LightCast labels the whole chart) is reported as
+    계열별 데이터 레이블. Edits to values or labels are still written.
+    No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync21Charts.test.ts`.
