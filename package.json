@@ -1,7 +1,7 @@
 {
   "name": "freecast",
   "private": true,
-  "version": "1.6.6",
+  "version": "1.6.7",
   "description": "Free presentation software for worship and live events",
   "type": "module",
   "scripts": {

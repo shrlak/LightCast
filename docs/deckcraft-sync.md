@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=68caaba785661d03c61310ded8dc46e45423c0ad
+DECKCRAFT_SYNCED=3551bfe16af915d8dea1f86f8ebdd1f1e09be170
 ```
 
-(DeckCraft `origin/main` on 2026-12-20, `68caaba7`.)
+(DeckCraft `origin/main` on 2026-12-21, `3551bfe1`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -799,3 +799,19 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     labels are on when any series still shows them, and a mix (LightCast labels the whole chart) is reported as
     계열별 데이터 레이블. Edits to values or labels are still written.
     No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync21Charts.test.ts`.
+- `68caaba..3551bfe` (4 non-merge commits, 2026-12-20), v1.6.7, all in DeckCraft's `cmd/slide.rs` and `cmd/arrange.rs`:
+  - Ported, text never goes into a picture placeholder (`1220c529`): in Home › 레이아웃 (`applyLayout`,
+    `domain/master.ts`) a text placeholder (title, body, text, content: `holdsText`) only falls back onto another text
+    placeholder, so body or subtitle text no longer moves into a chart, table or media placeholder (picture was already
+    excluded); those take only their own kind. New-slide placement: `slideFromLayout(…, text)` takes an optional title
+    and body, the body going to `bodySlot` (a body or content placeholder before a text / subtitle one, never an
+    object-only placeholder: 그림 및 캡션 puts it in the caption).
+  - Ported in part (`10b64de6`): the placement rules (object-only placeholders excluded, empty strings valid). The
+    "layout cannot display this text" error is not: LightCast has no command that adds a slide with text (새 슬라이드
+    makes empty placeholders), so `slideFromLayout` leaves such text out.
+  - Already present (tests added): a leftover placeholder with content keeps where it was drawn on a layout change
+    (`f2a99ed8`; LightCast's placeholders always carry their own box, so it never moves onto the new layout's slot);
+    grouping keeps a placeholder's look (`6ccd0144`; `groupSelection` only sets `groupId`, every format is on the
+    element itself, and the placeholder link stays).
+  - Skipped: `docs/mcp.md` (automation docs). No Rust changed; the wasm was not rebuilt. Tests:
+    `tests/deckcraftSync22Layout.test.ts`.
