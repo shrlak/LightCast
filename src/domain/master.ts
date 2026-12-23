@@ -43,10 +43,40 @@ export function makePlaceholder(kind: NonNullable<SlideElement['placeholder']>):
   return { id, kind: 'text', placeholder: kind, text: '', x: 90, y: 270, w: 1260, h: 700, fontSize: 56, color: '#ffffff', align: 'left', vAlign: 'top', list: kind === 'body' ? 'bullet' : undefined, autoFit: false };
 }
 
-/** A new slide from a layout: the layout's placeholders become the slide's own objects. */
-export function slideFromLayout(layout: MasterLayout, group: string, master: SlideElement[] = []): Slide {
+/** Whether a placeholder of this kind holds text (a picture, chart, table or media placeholder holds only its object; DeckCraft holds_text). */
+export const holdsText = (k?: PhKind) => k === 'title' || k === 'body' || k === 'text' || k === 'content';
+
+const BODY_RANK: Partial<Record<PhKind, number>> = { body: 0, content: 0, text: 1 };
+/**
+ * Where a new slide's body text goes (DeckCraft body_placeholder, 1220c529 / 10b64de6): a non-title
+ * placeholder that holds text, never a picture, chart, table or media one (그림 및 캡션 puts it in the
+ * caption, not the picture). A body or content placeholder comes before a plain text (subtitle) one;
+ * ties keep the layout's order. -1: the layout has none.
+ */
+export function bodySlot(els: SlideElement[]): number {
+  let best = -1;
+  els.forEach((e, i) => {
+    const r = e.placeholder ? BODY_RANK[e.placeholder] : undefined;
+    if (r !== undefined && (best < 0 || r < BODY_RANK[els[best].placeholder!]!)) best = i;
+  });
+  return best;
+}
+
+/** Title and body text for a new slide, placed in the layout's title placeholder and its {@link bodySlot}. */
+export interface NewSlideText { title?: string; body?: string }
+
+/**
+ * A new slide from a layout: the layout's placeholders become the slide's own objects. `text`, when
+ * given, goes into the title placeholder and the body slot; text the layout has no placeholder for
+ * is left out (an empty string needs none).
+ */
+export function slideFromLayout(layout: MasterLayout, group: string, master: SlideElement[] = [], text: NewSlideText = {}): Slide {
   // Date, footer and number placeholders only lay out Header & Footer; a new slide starts without them, as in PowerPoint.
-  const slide: Slide = { id: uid('s'), group, text: '', layoutId: layout.id, elements: layout.elements.filter((e) => !isFooterKind(e.placeholder)).map((e) => ({ ...e, id: uid('el') })) };
+  const els: SlideElement[] = layout.elements.filter((e) => !isFooterKind(e.placeholder)).map((e) => ({ ...e, id: uid('el') }));
+  const put = (i: number, t: string | undefined) => { if (i >= 0 && t !== undefined) els[i] = { ...els[i], text: t, paragraphs: undefined, runs: undefined }; };
+  put(els.findIndex((e) => e.placeholder === 'title'), text.title);
+  put(bodySlot(els), text.body);
+  const slide: Slide = { id: uid('s'), group, text: '', layoutId: layout.id, elements: els };
   return master.length ? withMaster(slide, master) : slide;
 }
 
@@ -71,7 +101,8 @@ const isEmptyPlaceholder = (e: SlideElement) => !!e.placeholder && !e.text?.trim
  * Home › Layout (DeckCraft slide.layout / apply_layout): the slide's placeholders move onto the
  * layout's. Each layout placeholder takes the slide's placeholder of the same kind (a title takes
  * the title) keeping its text, else a fresh empty one; a leftover placeholder with content stays
- * where it was, an empty one goes. The slide's other objects are untouched.
+ * where it was (it carries its own box, so it is not moved onto the new layout's placeholder with
+ * the same role, DeckCraft f2a99ed8), an empty one goes. The slide's other objects are untouched.
  */
 export function applyLayout(slide: Slide, layout: MasterLayout, master: SlideElement[] = []): Slide {
   const own = (slide.elements ?? []).filter((e) => !e.master);
@@ -79,8 +110,9 @@ export function applyLayout(slide: Slide, layout: MasterLayout, master: SlideEle
   const taken = new Set<string>();
   const placed: SlideElement[] = layout.elements.filter((l) => l.placeholder).map((l) => {
     const sameKind = old.find((o) => !taken.has(o.id) && o.placeholder === l.placeholder);
-    // A text-like placeholder takes another text-like one when its own kind is not there.
-    const alike = old.find((o) => !taken.has(o.id) && (o.placeholder === 'title') === (l.placeholder === 'title') && o.placeholder !== 'picture' && l.placeholder !== 'picture');
+    // A text placeholder takes another text one when its own kind is not there. Text never moves
+    // into a picture, chart, table or media placeholder (DeckCraft 1220c529), and those take only their own kind.
+    const alike = old.find((o) => !taken.has(o.id) && (o.placeholder === 'title') === (l.placeholder === 'title') && holdsText(o.placeholder) && holdsText(l.placeholder));
     const from = sameKind ?? alike;
     if (!from) return { ...l, id: uid('el') };
     taken.add(from.id);
