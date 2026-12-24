@@ -24,12 +24,12 @@ import { HandoutMasterTab, NotesMasterTab, SlideMasterTab } from './masterMode';
 import { ArrangeMenu, ShapeStyleButtons, AlignItems } from './tabsMain';
 import { ShapeGallery, ShapeThumb } from './galleries';
 import { Big, Col, ColorButton, ColorGrid, DropButton, Gallery, Group, MenuHead, MenuItem, MenuSep, RI, Small } from './ribbonParts';
-import { orderSelection, rotateSelection, flipSelection, groupSelection, ungroupSelection, canGroup, canUngroup, canRegroup, regroupSelection, canMerge, mergeSelection, pathShapeOf } from '../../domain/editOps';
+import { orderSelection, rotateSelection, flipSelection, canTurn, groupSelection, ungroupSelection, canGroup, canUngroup, canRegroup, regroupSelection, canMerge, mergeSelection, pathShapeOf } from '../../domain/editOps';
 import { shapeToPath, smoothCorners, warpCatalog, warpGuides } from '../../engine';
 import { WARP_LABEL, polyD, warpPreset } from '../../domain/textWarp';
 import { smartArtOwner } from '../../domain/smartArt';
-import { aspectLocked, changeShape, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
-import { applyBorders, CELL_MARGINS, editCells, setTrackSize, tableLayoutAction, trackSizes, type BorderMode } from '../../domain/tableBorders';
+import { aspectLocked, changeShape, fromCm, holdsTableOrChart, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
+import { applyBorders, CELL_MARGINS, editCells, rangeFor, setTrackSize, tableLayoutAction, trackSizes, type BorderMode } from '../../domain/tableBorders';
 import type { CellBorder, TableCell } from '../../engine';
 import { layoutTable } from '../../engine';
 
@@ -79,10 +79,10 @@ export function ArrangeGroup({ ed }: { ed: Ed }) {
         )} />
         <DropButton icon={RI.rotate} label="회전" render={(close) => (
           <>
-            <MenuItem label="오른쪽으로 90도 회전" onClick={() => { act((e) => rotateSelection(e, sel, 90)); close(); }} />
-            <MenuItem label="왼쪽으로 90도 회전" onClick={() => { act((e) => rotateSelection(e, sel, -90)); close(); }} />
-            <MenuItem label="상하 대칭" onClick={() => { act((e) => flipSelection(e, sel, 'vertical')); close(); }} />
-            <MenuItem label="좌우 대칭" onClick={() => { act((e) => flipSelection(e, sel, 'horizontal')); close(); }} />
+            <MenuItem label="오른쪽으로 90도 회전" disabled={!canTurn(ed.elements, sel)} onClick={() => { act((e) => rotateSelection(e, sel, 90)); close(); }} />
+            <MenuItem label="왼쪽으로 90도 회전" disabled={!canTurn(ed.elements, sel)} onClick={() => { act((e) => rotateSelection(e, sel, -90)); close(); }} />
+            <MenuItem label="상하 대칭" disabled={!canTurn(ed.elements, sel)} onClick={() => { act((e) => flipSelection(e, sel, 'vertical')); close(); }} />
+            <MenuItem label="좌우 대칭" disabled={!canTurn(ed.elements, sel)} onClick={() => { act((e) => flipSelection(e, sel, 'horizontal')); close(); }} />
           </>
         )} />
       </Col>
@@ -110,7 +110,7 @@ function SizeGroup({ ed }: { ed: Ed }) {
       <Col>
         <label className="rb-field">↕ 높이: <input type="number" step={0.1} disabled={!one || locked} value={one ? toCm(one.h) : ''} onChange={(e) => set({ h: fromCm(Number(e.target.value)), lockAspect: lock })} /> cm</label>
         <label className="rb-field">↔ 너비: <input type="number" step={0.1} disabled={!one || locked} value={one ? toCm(one.w) : ''} onChange={(e) => set({ w: fromCm(Number(e.target.value)), lockAspect: lock })} /> cm</label>
-        <label className="rb-field">⟳ 회전: <input type="number" step={1} disabled={!one || locked} value={one?.rotation ?? 0} onChange={(e) => set({ rot: Number(e.target.value) || 0, lockAspect: lock })} /> °</label>
+        <label className="rb-field">⟳ 회전: <input type="number" step={1} disabled={!one || locked || holdsTableOrChart([one])} value={one?.rotation ?? 0} onChange={(e) => set({ rot: Number(e.target.value) || 0, lockAspect: lock })} /> °</label>
         <label className="rb-check" title="크기 상자가 가로 세로 비율을 유지합니다"><input type="checkbox" disabled={!one} checked={lock} onChange={(e) => set({ lockAspect: e.target.checked })} /> 비율 고정</label>
       </Col>
     </Group>
@@ -457,7 +457,9 @@ export function TableDesignTab({ ed }: { ed: Ed }) {
   const opt = (k: 'firstRow' | 'firstCol' | 'lastRow' | 'lastCol' | 'bandRow' | 'bandCol', label: string) => (
     <label className="rb-check"><input type="checkbox" checked={!!t[k]} onChange={(e) => setTable({ ...t, [k]: e.target.checked })} /> {label}</label>
   );
-  const { r, c, r1, c1 } = ed.cell;
+  // Only cells picked in this table (a range from another table is not applied).
+  const range = rangeFor(ed.cell, el.id);
+  const { r, c, r1, c1 } = range;
   const [pen, setPen] = [tablePen.current, (p: CellBorder) => { tablePen.current = p; setPenTick((x) => x + 1); }];
   const shade = (fill: string | undefined) => setTable({ ...t, rows: t.rows.map((row, ri) => row.map((cell, ci) => (ri >= Math.min(r, r1) && ri <= Math.max(r, r1) && ci >= Math.min(c, c1) && ci <= Math.max(c, c1) ? { ...cell, fill } : cell))) });
   return (
@@ -479,7 +481,7 @@ export function TableDesignTab({ ed }: { ed: Ed }) {
         <DropButton icon="▦" label="테두리" title="선택한 셀의 테두리를 펜 색과 두께로" render={(close) => (
           <>
             {([['bottom', '아래쪽 테두리'], ['top', '위쪽 테두리'], ['left', '왼쪽 테두리'], ['right', '오른쪽 테두리'], ['none', '테두리 없음'], ['all', '모든 테두리'], ['outside', '바깥쪽 테두리'], ['inside', '안쪽 테두리'], ['insideH', '안쪽 가로 테두리'], ['insideV', '안쪽 세로 테두리'], ['diagDown', '하향 대각선 테두리'], ['diagUp', '상향 대각선 테두리']] as [BorderMode, string][]).map(([m, l]) => (
-              <MenuItem key={m} label={l} onClick={() => { setTable(applyBorders(t, ed.cell, m, pen)); close(); }} />
+              <MenuItem key={m} label={l} onClick={() => { setTable(applyBorders(t, range, m, pen)); close(); }} />
             ))}
           </>
         )} />
@@ -511,15 +513,18 @@ export function TableLayoutTab({ ed }: { ed: Ed }) {
   const el = ed.selEls.find((e) => e.kind === 'table');
   const t = el?.table;
   if (!el || !t) return null;
-  const { r, c, r1, c1 } = ed.cell;
+  // Only cells picked in this table (a range from another table is not applied).
+  const range = rangeFor(ed.cell, el.id);
+  const { r, c, r1, c1 } = range;
+  const pick = (p: { r: number; c: number; r1: number; c1: number }) => ed.setCell({ ...p, id: el.id });
   const act = (a: TableAction) => {
     // An inserted column keeps the table's width, a deleted one narrows it (tableLayoutAction).
     const done = tableLayoutAction(t, a, r, c, r1, c1, el.w);
     if (done) ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, w: done.w, table: done.table } : e)));
-    if (a === 'merge' || a === 'deleteRow' || a === 'deleteCol') ed.setCell({ r: Math.min(r, r1), c: Math.min(c, c1), r1: Math.min(r, r1), c1: Math.min(c, c1) });
+    if (a === 'merge' || a === 'deleteRow' || a === 'deleteCol') pick({ r: Math.min(r, r1), c: Math.min(c, c1), r1: Math.min(r, r1), c1: Math.min(c, c1) });
   };
   const setT = (table: TableData, patch: Partial<SlideElement> = {}) => ed.setElements((els) => els.map((e) => (e.id === el.id ? { ...e, ...patch, table } : e)));
-  const cellsDo = (fn: (cell: TableCell) => TableCell) => setT(editCells(t, ed.cell, fn));
+  const cellsDo = (fn: (cell: TableCell) => TableCell) => setT(editCells(t, range, fn));
   const align = (al: 'left' | 'center' | 'right' | 'justify') => cellsDo((cell) => ({ ...cell, align: al }));
   const anchor = (a: 'top' | 'middle' | 'bottom') => cellsDo((cell) => ({ ...cell, anchor: a === 'middle' ? undefined : a }));
   const here = t.rows[Math.min(r, r1)]?.[Math.min(c, c1)];
@@ -537,10 +542,10 @@ export function TableLayoutTab({ ed }: { ed: Ed }) {
       <Group label="표">
         <DropButton big icon="⬚" label="선택" render={(close) => (
           <>
-            <MenuItem label="셀 선택" onClick={() => { ed.setCell({ r: Math.min(r, r1), c: Math.min(c, c1), r1: Math.min(r, r1), c1: Math.min(c, c1) }); close(); }} />
-            <MenuItem label="열 선택" onClick={() => { ed.setCell({ r: 0, c: Math.min(c, c1), r1: t.rows.length - 1, c1: Math.max(c, c1) }); close(); }} />
-            <MenuItem label="행 선택" onClick={() => { ed.setCell({ r: Math.min(r, r1), c: 0, r1: Math.max(r, r1), c1: nCols - 1 }); close(); }} />
-            <MenuItem label="표 선택" onClick={() => { ed.setCell({ r: 0, c: 0, r1: t.rows.length - 1, c1: nCols - 1 }); close(); }} />
+            <MenuItem label="셀 선택" onClick={() => { pick({ r: Math.min(r, r1), c: Math.min(c, c1), r1: Math.min(r, r1), c1: Math.min(c, c1) }); close(); }} />
+            <MenuItem label="열 선택" onClick={() => { pick({ r: 0, c: Math.min(c, c1), r1: t.rows.length - 1, c1: Math.max(c, c1) }); close(); }} />
+            <MenuItem label="행 선택" onClick={() => { pick({ r: Math.min(r, r1), c: 0, r1: Math.max(r, r1), c1: nCols - 1 }); close(); }} />
+            <MenuItem label="표 선택" onClick={() => { pick({ r: 0, c: 0, r1: t.rows.length - 1, c1: nCols - 1 }); close(); }} />
           </>
         )} />
       </Group>

@@ -26,7 +26,7 @@ import { anchors, bounds as pathBounds, closePath, deletePoint, deleteSegment, i
 import { cancelledPress, modifierPress } from '../../domain/canvasGestures';
 import { DEFAULT_GRID_PX, dragGuidePos, dropGuide, gridStep, guideAt, guideCount, guideLabel, type GuideAxis } from '../../domain/guides';
 import { boundsOf, hitBox, marqueeIds, resizeBox, rotateBoxes, rotateTo, shapeAdjust, shapeSites, snapBox, type EBox, type Handle } from '../../engine';
-import { aspectLocked, clickBox, constrain45, cycleSelection, drawBox, tabHasWork, duplicateOffset, FINE_NUDGE, freeformPath, lineEnds, moveLineEnd, movableIds, NUDGE, resizeFlip, scribbleCloses, selectAllIds, type LastDuplicate, type Pt } from '../../domain/shapeOps';
+import { aspectLocked, clickBox, constrain45, cycleSelection, drawBox, tabHasWork, duplicateOffset, FINE_NUDGE, freeformPath, holdsTableOrChart, lineEnds, moveLineEnd, movableIds, NUDGE, resizeFlip, scribbleCloses, selectAllIds, type LastDuplicate, type Pt } from '../../domain/shapeOps';
 import { adjOf, geometryOf, isLinePreset, isLineShape, presetOf } from '../EngineElements';
 import { drawTableLine, eraseTableLine } from '../../domain/drawTable';
 import { RichTextEditor, type EditStart, type EditorControl } from '../RichTextEditor';
@@ -583,6 +583,8 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
   const startRotate = (e: RPointerEvent) => {
     e.stopPropagation();
     if (e.button !== 0 || units.length !== 1 || movableIds(elements, units[0].members).length !== units[0].members.length) return;
+    // A table or chart (or a group holding one) cannot be rotated.
+    if (holdsTableOrChart(units[0].members.map((id) => elOf(id)!).filter(Boolean))) return;
     focusRoot();
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     // A group turns as one, about its centre.
@@ -722,8 +724,8 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
       const unit = one ? { ...d.unit, rot: one.rotation ?? 0 } : d.unit;
       const cropping = !!one && tool?.kind === 'crop' && tool.id === one.id;
       if (one && !cropping) {
-        // Dragging past the opposite edge flips the object (DeckCraft's resize_box).
-        const f = resizeFlip({ ...unit, flipH: one.flipH, flipV: one.flipV }, d.handle, dx, dy, keep, e.ctrlKey || e.metaKey, 4);
+        // Dragging past the opposite edge flips the object (DeckCraft's resize_box); a table or chart only moves across.
+        const f = resizeFlip({ ...unit, flipH: one.flipH, flipV: one.flipV }, d.handle, dx, dy, keep, e.ctrlKey || e.metaKey, 4, holdsTableOrChart([one]));
         setPreview(new Map([[one.id, { x: Math.round(f.x), y: Math.round(f.y), w: Math.round(f.w), h: Math.round(f.h), flipH: f.flipH, flipV: f.flipV }]]));
         return;
       }
@@ -1109,6 +1111,8 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
     : single ? (() => { const b = boundsOf(single.members.map((id) => boxOf(shownEl(elOf(id)!)))); return b ? { box: b, rot: 0 } : null; })() : null;
   /** A locked object (or a group holding one) shows its frame but no handles. */
   const frameLocked = !!single && movableIds(elements, single.members).length !== single.members.length;
+  // PowerPoint shows no rotation handle on a table or chart (or a group holding one).
+  const frameFixedTurn = !!single && holdsTableOrChart(elements.filter((x) => single.members.includes(x.id)));
   /** A line shows its two end handles instead of a frame. */
   const lineEl = singleEl && isLineShape(singleEl) ? singleEl : null;
   const adjustHandles = singleEl && singleEl.kind === 'shape' && !editing && !frameLocked && !lineEl ? geometryOf(singleEl)?.handles ?? [] : [];
@@ -1217,7 +1221,7 @@ export function CanvasEditor({ slide, theme: baseTheme, background, bgEffect, se
             {!frameLocked && HANDLES.map((h) => (
               <span key={h} className={`ce-h ce-h-${h}`} style={{ left: `${HANDLE_POS[h][0] * 100}%`, top: `${HANDLE_POS[h][1] * 100}%`, cursor: CURSOR[h] }} onPointerDown={(e) => startHandle(e, h)} />
             ))}
-            {!frameLocked && <span className="ce-rot" title="회전 (Shift: 15°씩)" onPointerDown={startRotate} />}
+            {!frameLocked && !frameFixedTurn && <span className="ce-rot" title="회전 (Shift: 15°씩)" onPointerDown={startRotate} />}
           </div>
         )}
         {lineEl && !editing && !frameLocked && lineEnds({ ...lineEl, rot: lineEl.rotation }).map((p, i) => (

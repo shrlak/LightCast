@@ -1,5 +1,6 @@
 // Transitions › Sound's built-in sounds, synthesised on demand (DeckCraft sounds.rs) so LightCast
 // ships no sound files: short mono 16-bit WAVs named like PowerPoint's.
+import type { Transition } from './types';
 
 /** (id, Korean label) in menu order. */
 export const BUILTIN_SOUNDS: [string, string][] = [['chime', '차임'], ['click', '클릭'], ['camera', '카메라'], ['whoosh', '휙'], ['drumRoll', '드럼 롤'], ['laser', '레이저']];
@@ -66,4 +67,14 @@ export function builtinSound(id: string): File | null {
   const s = soundSamples(id);
   const label = BUILTIN_SOUNDS.find((b) => b[0] === id)?.[1];
   return s && label ? new File([wavBytes(s)], `${label}.wav`, { type: 'audio/wav' }) : null;
+}
+
+/**
+ * A Transitions-tab edit on top of the slide's transition. 다음 소리까지 반복 needs a sound to loop
+ * (DeckCraft 37998c86): with no sound, or once the sound is taken away, the loop is not kept.
+ */
+export function patchTransition(base: Transition, patch: Partial<Transition>): Transition {
+  const t: Transition = { ...base, ...patch };
+  if (!t.sound) delete t.soundLoop;
+  return t;
 }

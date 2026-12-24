@@ -9,7 +9,7 @@ import { CANVAS_H, CANVAS_W } from '../domain/canvas';
 import { useFontFileDrop } from '../ui/ppt/FontImport';
 import { RecoveryNotice } from '../ui/RecoveryNotice';
 import { SaveFailurePrompt } from '../ui/SaveFailurePrompt';
-import { nextSaveFailure, type SaveFailure, type SaveFailureAnswer } from '../domain/saveFailure';
+import { nextSaveFailure, saveFailedNotice, type SaveFailure, type SaveFailureAnswer } from '../domain/saveFailure';
 import { beginSession, noteSaveFailed } from '../domain/sessionRecovery';
 import { TeamRequestsModal } from '../ui/TeamRequestsModal';
 import { blockedProtectedAction, protectedMediaIds, PROTECTED_MESSAGE } from '../domain/materialProtection';
@@ -691,7 +691,7 @@ export function OperatorView() {
       return setSaveFailure((f) => nextSaveFailure(f, ok ? { type: 'saved' } : { type: 'failed', retry: true }));
     }
     // 다른 이름으로 저장…: a backup file of the whole library, kept wherever the download goes.
-    exportBackupZip().then(() => setSaveFailure((f) => nextSaveFailure(f, { type: 'savedElsewhere' })), (e) => notify(`백업 파일 저장 실패: ${(e as Error).message ?? e}`));
+    exportBackupZip().then(() => setSaveFailure((f) => nextSaveFailure(f, { type: 'savedElsewhere' })), (e) => notify(saveFailedNotice('백업 파일', e)));
   };
   const cmd: Commands = {
     open: (m) => {

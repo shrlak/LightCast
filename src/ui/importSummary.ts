@@ -21,21 +21,34 @@ export interface ImportOutcome { slides: Slide[]; reports: ImportReport[] }
 
 type Reader = typeof filesToSlides;
 
-/** Read the files one by one. Never throws for a single bad file; check `reports` (and `slides.length`). */
+/**
+ * Read the files one by one. Never throws for a single bad file; check `reports` (and `slides.length`).
+ * Once a file has failed, the progress line keeps saying so while the later files are read (DeckCraft 16f02db9,
+ * 2241997d): the failure is shown when it happens and every later progress message carries it, so a later file's
+ * progress or success never hides that the first failed one gave nothing.
+ */
 export async function importFilesWithSummary(files: File[], addMedia: (m: MediaMeta) => void, onProgress?: (msg: string) => void, read: Reader = filesToSlides): Promise<ImportOutcome> {
   const slides: Slide[] = [];
   const reports: ImportReport[] = [];
+  let firstFailure: string | null = null;
+  const progress = (msg: string) => onProgress?.(firstFailure ? `${msg} (${firstFailure})` : msg);
+  const failed = (r: ImportReport) => {
+    reports.push(r);
+    if (firstFailure) return;
+    firstFailure = describeReport(r);
+    onProgress?.(firstFailure);
+  };
   for (const file of files) {
     const warnings: string[] = [];
-    if (!isImportable(file)) { reports.push({ name: file.name, slides: 0, warnings, error: '지원하지 않는 형식입니다 (PowerPoint, OpenDocument, PDF, 그림 파일만 가져올 수 있어요)' }); continue; }
+    if (!isImportable(file)) { failed({ name: file.name, slides: 0, warnings, error: '지원하지 않는 형식입니다 (PowerPoint, OpenDocument, PDF, 그림 파일만 가져올 수 있어요)' }); continue; }
     try {
-      const got = await read([file], addMedia, onProgress,
+      const got = await read([file], addMedia, progress,
         () => warnings.push('PowerPoint의 모든 요소를 그대로 읽지 못해 글과 그림 위주로 가져왔습니다 (근사치)'),
         (m) => warnings.push(m));
-      if (!got.length) reports.push({ name: file.name, slides: 0, warnings, error: '슬라이드를 읽지 못했습니다' });
+      if (!got.length) failed({ name: file.name, slides: 0, warnings, error: '슬라이드를 읽지 못했습니다' });
       else { slides.push(...got); reports.push({ name: file.name, slides: got.length, warnings }); }
     } catch (e) {
-      reports.push({ name: file.name, slides: 0, warnings, error: (e as Error).message.replace(`${file.name}: `, '') });
+      failed({ name: file.name, slides: 0, warnings, error: (e as Error).message.replace(`${file.name}: `, '') });
     }
   }
   return { slides, reports };

@@ -11,7 +11,7 @@ import { SLIDE_TEMPLATES } from '../../domain/slideTemplates';
 import { qrElement } from '../../domain/qrElements';
 import {
   alignSelection, canGroup, canUngroup, copyStyle, deleteSelection, distributeSelection, flipSelection, groupSelection, makeChart, makeIcon,
-  makeTable, orderSelection, rotateSelection, ungroupSelection, regroupSelection, canRegroup,
+  makeTable, orderSelection, rotateSelection, canTurn, ungroupSelection, regroupSelection, canRegroup,
 } from '../../domain/editOps';
 import { shapeQuickStyles } from '../../engine';
 import { ChartMenu } from './chartMenu';
@@ -92,6 +92,8 @@ export function ArrangeMenu({ ed, close }: { ed: Ed; close: () => void }) {
   const els = ed.elements;
   const act = (fn: (els: SlideElement[]) => SlideElement[]) => { ed.setElements(fn); close(); };
   const none = !sel.length;
+  // PowerPoint greys 회전 and 대칭 out for a table or chart (or a group holding one).
+  const turns = canTurn(els, sel);
   return (
     <>
       <MenuHead>개체 순서</MenuHead>
@@ -106,10 +108,10 @@ export function ArrangeMenu({ ed, close }: { ed: Ed; close: () => void }) {
       <MenuHead>개체 위치</MenuHead>
       <AlignItems ed={ed} close={close} />
       <MenuSep />
-      <MenuItem icon={RI.rotate} label="오른쪽으로 90도 회전" disabled={none} onClick={() => act((e) => rotateSelection(e, sel, 90))} />
-      <MenuItem label="왼쪽으로 90도 회전" disabled={none} onClick={() => act((e) => rotateSelection(e, sel, -90))} />
-      <MenuItem label="상하 대칭" disabled={none} onClick={() => act((e) => flipSelection(e, sel, 'vertical'))} />
-      <MenuItem label="좌우 대칭" disabled={none} onClick={() => act((e) => flipSelection(e, sel, 'horizontal'))} />
+      <MenuItem icon={RI.rotate} label="오른쪽으로 90도 회전" disabled={!turns} onClick={() => act((e) => rotateSelection(e, sel, 90))} />
+      <MenuItem label="왼쪽으로 90도 회전" disabled={!turns} onClick={() => act((e) => rotateSelection(e, sel, -90))} />
+      <MenuItem label="상하 대칭" disabled={!turns} onClick={() => act((e) => flipSelection(e, sel, 'vertical'))} />
+      <MenuItem label="좌우 대칭" disabled={!turns} onClick={() => act((e) => flipSelection(e, sel, 'horizontal'))} />
       <MenuSep />
       <MenuItem icon={RI.selectionPane} label="선택 창…" onClick={() => { ed.setPane('selection'); close(); }} />
     </>

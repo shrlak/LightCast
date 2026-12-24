@@ -66,7 +66,8 @@ export interface Ed {
   master?: import('./masterMode').MasterApi;
 }
 
-export interface TableRange { r: number; c: number; r1: number; c1: number }
+export type { TableRange } from '../../domain/tableBorders';
+import type { TableRange } from '../../domain/tableBorders';
 
 export const selectedEls = (els: SlideElement[], sel: string[]) => {
   const ids = expandSelection(els, sel.filter((s) => s !== SLIDE_TEXT));

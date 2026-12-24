@@ -4,6 +4,16 @@ import { editTable, type CellBorder, type CellBorders, type TableAction, type Ta
 
 export type BorderMode = 'all' | 'outside' | 'inside' | 'top' | 'bottom' | 'left' | 'right' | 'insideH' | 'insideV' | 'none' | 'diagDown' | 'diagUp';
 export interface CellRange { r: number; c: number; r1: number; c1: number }
+/** The cells picked in a table, and the table (`id`) they were picked in. */
+export interface TableRange extends CellRange { id?: string }
+
+/**
+ * The cells a command on table `id` acts on: the picked range only when it was picked in that
+ * table, else its first cell, so a range from another table is never applied (DeckCraft binds a
+ * cell selection to its command's target table).
+ */
+export const rangeFor = (range: TableRange, id: string): CellRange =>
+  (range.id === id ? { r: range.r, c: range.c, r1: range.r1, c1: range.c1 } : { r: 0, c: 0, r1: 0, c1: 0 });
 
 /** The borders of the cells in `range` drawn (or removed) with `pen`. */
 export function applyBorders(t: TableData, range: CellRange, mode: BorderMode, pen: CellBorder): TableData {

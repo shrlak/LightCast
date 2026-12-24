@@ -15,7 +15,7 @@ import { FONT_OPTIONS, officeFont } from '../../domain/fonts';
 import { customSchemeName, readThemeFile } from '../../domain/io/themeFile';
 import { putMedia } from '../../domain/media';
 import { uid } from '../../domain/lyrics';
-import { BUILTIN_SOUNDS, builtinSound } from '../../domain/transitionSounds';
+import { BUILTIN_SOUNDS, builtinSound, patchTransition } from '../../domain/transitionSounds';
 import { Big, Col, DropButton, Gallery, Group, MenuHead, MenuItem, MenuSep, RI, Small } from './ribbonParts';
 import { openThemeColors, openThemeFonts, removeCustomColors, removeCustomFonts, restoreOpened, useCustomSchemes, useOpenedTheme } from './designTab';
 import { hasOpenedFonts, openedColorsApplied, openedFontsApplied, openedThemeApplied, showsInThemeGallery } from '../../domain/openedTheme';
@@ -233,7 +233,7 @@ export function TransitionsTab({ ed, onPreview }: { ed: Ed; onPreview: () => voi
   const set = (patch: Partial<Transition>) => {
     if (!ed.slide) return;
     const base: Transition = ed.slide.transition ?? ed.p?.transition ?? { kind: 'cut', duration: 1 };
-    ed.updateSlide({ transition: { ...base, ...patch } });
+    ed.updateSlide({ transition: patchTransition(base, patch) });
   };
   const pick = (id: string) => {
     if (id === 'none') return set({ kind: 'cut', duration: 1, option: undefined });

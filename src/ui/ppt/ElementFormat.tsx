@@ -11,12 +11,15 @@ import { Format3dSection, FillSection, LineSection } from './ShapeFormatSections
 import type { ChartData as ChartModel, ChartSeriesKind, TableData } from '../../engine';
 import { addLevel, addRow, addSeries, cellNumber, chartHint, chartRows, chartTraits, removeLevel, removeRow, removeSeries, switchRowColumn, toggleSubtotal } from '../../domain/chartTypes';
 
-export interface TableRange { r: number; c: number; r1: number; c1: number }
+export type { TableRange } from '../../domain/tableBorders';
+import { rangeFor, type TableRange } from '../../domain/tableBorders';
 
 /** The table's cells to type in; click picks a cell, Shift+click a range (for merge, shading, insert). */
 function TableGrid({ el, onChange, cell, onCell }: { el: SlideElement; onChange: (p: Partial<SlideElement>) => void; cell?: TableRange; onCell?: (r: TableRange) => void }) {
   const t = el.table as TableData;
-  const inRange = (r: number, c: number) => !!cell && r >= Math.min(cell.r, cell.r1) && r <= Math.max(cell.r, cell.r1) && c >= Math.min(cell.c, cell.c1) && c <= Math.max(cell.c, cell.c1);
+  // A range picked in another table is not this table's: its first cell is shown picked.
+  const range = cell && rangeFor(cell, el.id);
+  const inRange = (r: number, c: number) => !!range && r >= Math.min(range.r, range.r1) && r <= Math.max(range.r, range.r1) && c >= Math.min(range.c, range.c1) && c <= Math.max(range.c, range.c1);
   const setText = (r: number, c: number, text: string) => onChange({ table: { ...t, rows: t.rows.map((row, ri) => row.map((x, ci) => (ri === r && ci === c ? { ...x, text } : x))) } });
   return (
     <div className="table-grid-edit">
@@ -25,7 +28,7 @@ function TableGrid({ el, onChange, cell, onCell }: { el: SlideElement; onChange:
         {t.rows.map((row, r) => (
           <tr key={r}>{row.map((x, c) => (x.hMerge || x.vMerge ? null : (
             <td key={c} colSpan={x.span ?? 1} rowSpan={x.rowSpan ?? 1} className={inRange(r, c) ? 'on' : ''}
-              onMouseDown={(e) => onCell?.(e.shiftKey && cell ? { ...cell, r1: r, c1: c } : { r, c, r1: r, c1: c })}>
+              onMouseDown={(e) => onCell?.(e.shiftKey && range ? { ...range, r1: r, c1: c, id: el.id } : { r, c, r1: r, c1: c, id: el.id })}>
               <textarea rows={1} value={x.text} onChange={(e) => setText(r, c, e.target.value)} />
             </td>
           )))}</tr>

@@ -11,6 +11,7 @@ import { encryptOfficePackage } from '../../domain/io/officeCrypto';
 import { exportPptxBytes } from '../../domain/io/pptxExport';
 import { LCAST_EXT, PasswordRequiredError, WrongPasswordError, openNative, passwordProblem, saveNative, type NativeMedia } from '../../domain/io/lcastFile';
 import type { Presentation } from '../../domain/types';
+import { saveFailedNotice } from '../../domain/saveFailure';
 import { Dialog, Field } from './dialogs';
 import type { Ed } from './editor';
 
@@ -56,7 +57,7 @@ export function OdpSaveCard({ ed }: { ed: Ed }) {
       saveBytes(`${fileName(p.title)}.odp`, bytes, 'application/vnd.oasis.opendocument.presentation');
       ed.cmd.notify(`${fileName(p.title)}.odp 저장했습니다`);
     } catch (e) {
-      ed.cmd.notify(`OpenDocument 저장 실패: ${(e as Error).message}`);
+      ed.cmd.notify(saveFailedNotice('OpenDocument', e));
     }
   };
   return <Card icon="📄" title="OpenDocument 프레젠테이션 (.odp)" text="현재 프레젠테이션을 다른 이름으로 저장" disabled={!p} onClick={() => void save()} />;
@@ -75,7 +76,7 @@ function PptxPasswordSaveCard({ ed }: { ed: Ed }) {
       saveBytes(`${fileName(p.title)}.pptx`, bytes, 'application/vnd.openxmlformats-officedocument.presentationml.presentation');
       ed.cmd.notify(`${fileName(p.title)}.pptx 를 PowerPoint 암호로 보호해 저장했습니다. 암호를 잊으면 복구할 수 없습니다`);
     } catch (e) {
-      ed.cmd.notify(`PowerPoint 암호 저장 실패: ${(e as Error).message}`);
+      ed.cmd.notify(saveFailedNotice('PowerPoint 암호', e));
     }
   };
   return (
@@ -97,7 +98,7 @@ export function NativeSaveCards({ ed }: { ed: Ed }) {
       saveBytes(`${fileName(p.title)}${LCAST_EXT}`, bytes, 'application/octet-stream');
       ed.cmd.notify(password ? `${fileName(p.title)}${LCAST_EXT} 암호로 보호해 저장했습니다` : `${fileName(p.title)}${LCAST_EXT} 저장했습니다`);
     } catch (e) {
-      ed.cmd.notify(`LightCast 파일 저장 실패: ${(e as Error).message}`);
+      ed.cmd.notify(saveFailedNotice('LightCast 파일', e));
     }
   };
   return (

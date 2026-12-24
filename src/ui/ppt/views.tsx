@@ -63,9 +63,16 @@ export function FindReplaceDialog({ ed, replace: startReplace, onClose, onReveal
     if (k.elementId) setTimeout(() => ed.setSel([k.elementId!]), 0);
     setMsg(`${n + 1} / ${hits.length}`);
   };
+  // 바꾸기 replaces the match last found, and only while the presentation is still the one it was found in: after any
+  // change it is found again first (DeckCraft 5367d7fa). Both replace all or nothing: a location that is no longer
+  // there leaves every text as it was.
   const one = () => {
-    if (!p || at < 0 || !hits[at]) return go(0);
-    ed.updatePres({ slides: replaceMatches(p.slides, [hits[at]], r) });
+    const found = p && mark && mark.slides === p.slides ? mark.match : null;
+    if (!p || !found) return go(at + 1);
+    const slides = replaceMatches(p.slides, [found], r, q, matchCase);
+    setMark(null);
+    if (slides === p.slides) return setMsg('찾은 위치가 바뀌어 바꾸지 않았습니다. 다시 찾아 주세요.');
+    ed.updatePres({ slides });
     setMsg('1개를 바꿨습니다.');
     // The next match is where this one was (the list is searched again).
     setAt(at - 1);
@@ -73,7 +80,10 @@ export function FindReplaceDialog({ ed, replace: startReplace, onClose, onReveal
   const all = () => {
     if (!p) return;
     if (!hits.length) return setMsg('찾는 항목이 없습니다.');
-    ed.updatePres({ slides: replaceMatches(p.slides, hits, r) });
+    const slides = replaceMatches(p.slides, hits, r, q, matchCase);
+    setMark(null);
+    if (slides === p.slides) return setMsg('찾은 위치가 바뀌어 바꾸지 않았습니다. 다시 찾아 주세요.');
+    ed.updatePres({ slides });
     setMsg(`${hits.length}개 항목을 바꿨습니다.`);
     setAt(-1);
   };
