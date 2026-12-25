@@ -5,7 +5,7 @@
 import type { Slide, SlideAnimation, SlideElement } from './types';
 import { CANVAS_H, CANVAS_W } from './canvas';
 import { uid } from './lyrics';
-import { DUPLICATE_OFFSET, freeformPath, movableIds } from './shapeOps';
+import { DUPLICATE_OFFSET, freeformPath, holdsTableOrChart, movableIds } from './shapeOps';
 import { copyFormat, paintElements, type CopiedStyle } from './formatPainter';
 import { sampleChart } from './chartTypes';
 import { recognizeStroke, type RecognizedInk } from './inkShapes';
@@ -139,8 +139,18 @@ export const canRegroup = (els: Elements, sel: string[]) => regroupSelection(els
 export const canGroup = (els: Elements, sel: string[]) => selectionUnits(els, sel).length > 1;
 export const canUngroup = (els: Elements, sel: string[]) => els.some((e) => sel.includes(e.id) && e.groupId);
 
-/** 회전: 오른쪽 / 왼쪽으로 90도. A group turns about its own centre. */
+/**
+ * 회전 and 대칭 are open to the selection: none of its units (a group as a whole) holds a table or
+ * chart, which PowerPoint cannot rotate or flip (DeckCraft's NO_TURN).
+ */
+export const canTurn = (els: Elements, sel: string[]) => {
+  const units = selectionUnits(els, sel);
+  return units.length > 0 && !units.some((u) => holdsTableOrChart(els.filter((e) => u.members.includes(e.id))));
+};
+
+/** 회전: 오른쪽 / 왼쪽으로 90도. A group turns about its own centre. Refused (nothing turns) for a table or chart. */
 export function rotateSelection(els: Elements, sel: string[], by: number): Elements {
+  if (!canTurn(els, sel)) return els;
   let next = els;
   for (const u of freeUnits(els, sel)) {
     const members = next.filter((e) => u.members.includes(e.id));
@@ -150,8 +160,9 @@ export function rotateSelection(els: Elements, sel: string[], by: number): Eleme
   return next;
 }
 
-/** 상하 / 좌우 대칭. */
+/** 상하 / 좌우 대칭. Refused (nothing flips) for a table or chart. */
 export function flipSelection(els: Elements, sel: string[], axis: 'horizontal' | 'vertical'): Elements {
+  if (!canTurn(els, sel)) return els;
   let next = els;
   for (const u of freeUnits(els, sel)) {
     const members = next.filter((e) => u.members.includes(e.id));

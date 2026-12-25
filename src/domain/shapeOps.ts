@@ -15,6 +15,13 @@ export const FINE_NUDGE = 2;
 export const DUPLICATE_OFFSET = 24;
 /** A click with a shape tool (no drag) draws it 72 pt across, from the click. */
 export const CLICK_SIZE = 144;
+/**
+ * A table or chart cannot be rotated or flipped (PowerPoint greys 회전 out; a .pptx file keeps no
+ * rotation or flip for them). A group counts when it holds one: `els` are a unit's members.
+ */
+export const holdsTableOrChart = (els: readonly Pick<SlideElement, 'kind'>[]) => els.some((e) => e.kind === 'table' || e.kind === 'chart');
+/** An angle in 0..360. */
+export const normTurn = (deg: number) => ((deg % 360) + 360) % 360;
 /** Pictures, video and the like keep their proportions unless told otherwise. */
 const KEEP_ASPECT = new Set(['image', 'icon', 'qr', 'camera', 'video']);
 /** 가로 세로 비율 고정: the object's own setting, or on for pictures. */
@@ -95,7 +102,7 @@ const HY: Record<Handle, number> = { nw: -1, n: -1, ne: -1, e: 0, se: 1, s: 1, s
  * frame: Shift keeps the proportions, Ctrl sizes from the centre, and dragging past the opposite
  * edge flips the object (DeckCraft's resize_box).
  */
-export function resizeFlip(o: FBox, handle: Handle, dx: number, dy: number, keepAspect: boolean, fromCenter: boolean, min = 1): Required<Pick<FBox, 'x' | 'y' | 'w' | 'h'>> & { flipH?: boolean; flipV?: boolean } {
+export function resizeFlip(o: FBox, handle: Handle, dx: number, dy: number, keepAspect: boolean, fromCenter: boolean, min = 1, noFlip = false): Required<Pick<FBox, 'x' | 'y' | 'w' | 'h'>> & { flipH?: boolean; flipV?: boolean } {
   const rad = ((o.rot ?? 0) * Math.PI) / 180;
   const lx = dx * Math.cos(rad) + dy * Math.sin(rad), ly = -dx * Math.sin(rad) + dy * Math.cos(rad);
   const hx = HX[handle], hy = HY[handle];
@@ -121,8 +128,9 @@ export function resizeFlip(o: FBox, handle: Handle, dx: number, dy: number, keep
     if (fromCenter || !hy) { t = o.h / 2 - h / 2; b = o.h / 2 + h / 2; } else if (hy < 0) t = b - h; else b = t + h;
   }
   let flipH = !!o.flipH, flipV = !!o.flipV;
-  if (r < l) { [l, r] = [r, l]; flipH = !flipH; }
-  if (b < t) { [t, b] = [b, t]; flipV = !flipV; }
+  // `noFlip` (a table or chart): the box moves across the opposite edge without a flip.
+  if (r < l) { [l, r] = [r, l]; if (!noFlip) flipH = !flipH; }
+  if (b < t) { [t, b] = [b, t]; if (!noFlip) flipV = !flipV; }
   // Never thinner than `min`: grow about the side that moved.
   if (r - l < min) { if (hx < 0) l = r - min; else r = l + min; }
   if (b - t < min) { if (hy < 0) t = b - min; else b = t + min; }
@@ -176,7 +184,7 @@ export function applySize(b: Box & { rot?: number }, s: SizeSpec): Box & { rot: 
     if (wSet) h = ar > 0 ? w / ar : h; else w = h * ar;
   }
   const clamp = (v: number) => Math.max(1, Math.min(31680, Number.isFinite(v) ? v : 1));
-  const rot = s.rot !== undefined ? ((s.rot % 360) + 360) % 360 : (b.rot ?? 0);
+  const rot = s.rot !== undefined ? normTurn(s.rot) : (b.rot ?? 0);
   return { x: s.x ?? b.x, y: s.y ?? b.y, w: clamp(w), h: clamp(h), rot };
 }
 
@@ -189,6 +197,8 @@ export function sizeUnit(els: SlideElement[], members: string[], spec: SizeSpec)
   if (!ms.length || movableIds(els, members).length !== ms.length) return els;
   if (ms.length === 1) {
     const e = ms[0];
+    // The dialog sends the angle back unchanged, so only a new angle (other than 0) is refused, and nothing is applied.
+    if (spec.rot !== undefined && holdsTableOrChart(ms) && normTurn(spec.rot) !== normTurn(e.rotation ?? 0) && normTurn(spec.rot) !== 0) return els;
     const b = applySize({ x: e.x, y: e.y, w: e.w, h: e.h, rot: e.rotation ?? 0 }, spec);
     const r = (v: number) => Math.round(v * 100) / 100;
     return els.map((x) => (x.id === e.id ? { ...x, x: r(b.x), y: r(b.y), w: r(b.w), h: r(b.h), rotation: b.rot || undefined, ...(spec.lockAspect !== undefined ? { lockAspect: spec.lockAspect } : {}), ...(x.kind === 'text' ? { autoFit: false } : {}) } : x));

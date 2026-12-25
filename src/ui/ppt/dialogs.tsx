@@ -9,6 +9,7 @@ import { availableWeights, weightLabel, weightPatch } from '../../domain/fontWei
 import { declaredFaces } from './FontWeightPicker';
 import { FontImportButton, useImportedFonts } from './FontImport';
 import { importedFamilies } from '../../domain/importedFonts';
+import { REPLACE_FONTS_STALE, replaceFontIn, replaceFontsStale, replaceFontsTarget, usedFonts } from '../../domain/replaceFonts';
 import { fontDialogColor, SINGLE_SPACING } from '../../domain/textFormat';
 import { autoFitMode, autoFitValue } from '../../domain/textFit';
 import { elementLines, formatAllRuns } from '../../domain/richText';
@@ -300,38 +301,26 @@ function ParagraphDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
 
 const fontName = (f: string) => FONT_OPTIONS.find((o) => o.family === f)?.label ?? f.split(',')[0].replace(/"/g, '').trim();
 
-/** Home › Replace ▾ › Replace Fonts: every use of one font in the presentation becomes another. */
+/** Home › Replace ▾ › Replace Fonts: every use of one font in the presentation becomes another (src/domain/replaceFonts.ts). */
 function ReplaceFontsDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const p = ed.p;
-  const used = useMemo(() => {
-    const set = new Set<string>();
-    if (ed.theme?.fontFamily) set.add(ed.theme.fontFamily);
-    for (const s of p?.slides ?? []) {
-      if (s.style?.fontFamily) set.add(s.style.fontFamily);
-      for (const e of s.elements ?? []) if (e.fontFamily) set.add(e.fontFamily);
-    }
-    return [...set];
-  }, [p, ed.theme]);
+  // The presentation this dialog was opened for (DeckCraft 075d4c3e): another one shown, or this one deleted, closes it.
+  const [owner] = useState(() => p?.id);
+  useEffect(() => { if (replaceFontsStale(owner, p?.id)) onClose(); }, [owner, p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const used = useMemo(() => usedFonts(p, ed.theme?.fontFamily), [p, ed.theme]);
   const [from, setFrom] = useState(used[0] ?? '');
   // After a replacement the list is the fonts used now, and Replace starts on its first again (DeckCraft a75f3c91).
   useEffect(() => { setFrom((f) => (used.includes(f) ? f : used[0] ?? '')); }, [used]);
   const [to, setTo] = useState(FONT_OPTIONS[0].family);
   const [msg, setMsg] = useState('');
   const replace = () => {
-    if (!p || !from || from === to) return;
-    let n = 0;
-    const theme = ed.theme?.fontFamily === from;
-    const slides = p.slides.map((s) => {
-      const els = s.elements?.map((e) => (e.fontFamily === from ? (n++, { ...e, fontFamily: to }) : e));
-      const own = s.style?.fontFamily === from;
-      if (own) n++;
-      // Slides that use the theme's font get the new one on the slide itself.
-      const viaTheme = theme && !s.style?.fontFamily && s.text.trim();
-      if (viaTheme) n++;
-      return { ...s, ...(els ? { elements: els } : {}), ...(own || viaTheme ? { style: { ...s.style, fontFamily: to } } : {}) };
-    });
+    const target = replaceFontsTarget(owner, ed.p);
+    // A 바꾸기 that arrives after the presentation changed is refused, never applied to the current one.
+    if (!target) return setMsg(REPLACE_FONTS_STALE);
+    if (!from || from === to) return;
+    const { slides, count } = replaceFontIn(target, ed.theme?.fontFamily, from, to);
     ed.updatePres({ slides });
-    setMsg(`${n}곳의 글꼴을 바꿨습니다.`);
+    setMsg(`${count}곳의 글꼴을 바꿨습니다.`);
   };
   return (
     <Dialog title="글꼴 바꾸기" onClose={onClose} onOk={replace} okLabel="바꾸기" okDisabled={!from || from === to || !ed.canEdit}>

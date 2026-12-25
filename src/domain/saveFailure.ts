@@ -59,3 +59,16 @@ export type SaveFailureAnswer = (typeof SAVE_FAILURE_ANSWERS)[number]['id'];
 export function saveFailureKey(key: string): SaveFailureAnswer | null {
   return key === 'Escape' ? 'cancel' : null;
 }
+
+/**
+ * The text a failed save reports (DeckCraft 7ad4a424): the error's own message, whatever was thrown (an Error, a
+ * plain string, an object with a message), never `undefined` or an empty message; `fallback` when it has none.
+ */
+export function saveErrorText(e: unknown, fallback = '알 수 없는 오류가 발생했습니다.'): string {
+  const raw = typeof e === 'string' ? e : e && typeof e === 'object' && 'message' in e ? (e as { message?: unknown }).message : undefined;
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  return text || fallback;
+}
+
+/** `<what> 저장 실패: <why>`: the notice a failed download or backup shows, with the reason kept. */
+export const saveFailedNotice = (what: string, e: unknown): string => `${what} 저장 실패: ${saveErrorText(e)}`;

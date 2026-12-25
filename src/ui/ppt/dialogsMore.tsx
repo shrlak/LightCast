@@ -25,7 +25,7 @@ import { SMARTART_CATEGORIES, SMARTART_LAYOUT, SMARTART_STYLE, smartArtColorLabe
 import type { DialogKind, Ed } from './editor';
 import { GridGuidesDialog, ViewZoomDialog } from './viewDialogs';
 import { cloneSlideObjects, selectionUnits } from '../../domain/editOps';
-import { aspectLocked, fromCm, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
+import { aspectLocked, fromCm, holdsTableOrChart, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
 import { InsertDialogs } from './dialogsInsert';
 import { SlideSizeDialog, ThemeColorsDialog, ThemeFontsDialog } from './designTab';
 import { SUMMARY_TITLE, defaultSummaryStarts, sectionTargets, slideTargets, summaryInsertIndex, summaryTargets, zoomElements, type ZoomKind } from '../../domain/zoom';
@@ -578,7 +578,7 @@ function SizePositionDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
       <div className="dlg-grid">
         <Field label="높이 (cm)"><Num value={v.h} step={0.1} min={0.01} onChange={(n) => set('h', n)} /></Field>
         <Field label="너비 (cm)"><Num value={v.w} step={0.1} min={0.01} onChange={(n) => set('w', n)} /></Field>
-        <Field label="회전 (°)"><Num value={v.rot} step={1} onChange={(n) => set('rot', n)} disabled={!one} /></Field>
+        <Field label="회전 (°)"><Num value={v.rot} step={1} onChange={(n) => set('rot', n)} disabled={!one || holdsTableOrChart([one])} /></Field>
         <Field label="높이 비율 (%)"><Num value={v.scaleH} step={5} min={1} onChange={(n) => set('scaleH', n)} /></Field>
         <Field label="너비 비율 (%)"><Num value={v.scaleW} step={5} min={1} onChange={(n) => set('scaleW', n)} /></Field>
         <Check label="가로 세로 비율 고정" checked={v.lock} onChange={(b) => set('lock', b)} />

@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=3551bfe16af915d8dea1f86f8ebdd1f1e09be170
+DECKCRAFT_SYNCED=553cbd8289f469733ff64d80eb17e0f3e1797b9f
 ```
 
-(DeckCraft `origin/main` on 2026-12-21, `3551bfe1`.)
+(DeckCraft `origin/main` on 2026-12-24, `553cbd82`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -815,3 +815,71 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     element itself, and the placeholder link stays).
   - Skipped: `docs/mcp.md` (automation docs). No Rust changed; the wasm was not rebuilt. Tests:
     `tests/deckcraftSync22Layout.test.ts`.
+- `3551bfe..553cbd8` (52 non-merge commits, 2026-10 to 2026-12-24; several are older branches merged only now), v1.6.8:
+  Ported:
+  - Tables and charts are never rotated or flipped (`31f794a3`, `d188f9f8`; LightCast rotated and flipped them freely):
+    `holdsTableOrChart` / `normTurn` (`domain/shapeOps.ts`); `sizeUnit` (크기 및 위치, the ribbon 회전 box) refuses a new
+    angle on a table or chart, the current angle (compared normalized, so a stored -10 or 0.1 sent back is fine) or 0 is
+    taken; `resizeFlip(…, noFlip)` moves a table or chart across the opposite edge without a flip; `canTurn`
+    (`domain/editOps.ts`) makes `rotateSelection` / `flipSelection` refuse a selection holding one (a group counts as a
+    whole through its members). UI: no rotation handle on them (`CanvasEditor.tsx`), the 회전 items (오른쪽으로 90도 회전,
+    왼쪽으로 90도 회전, 상하 대칭, 좌우 대칭) disabled in 정렬 (`tabsMain.tsx`) and Shape Format › 회전 (`tabsContext.tsx`),
+    the 회전 boxes disabled in the 크기 group and the 크기 및 위치 dialog (`dialogsMore.tsx`). DeckCraft's left-open
+    "Rotation" interaction fix does not apply (no engine interaction for rotation).
+  - A table's cell selection belongs to the table it was picked in (`9017ba41`, `b8b2df34`, `05f60c6e`): `ed.cell` kept
+    one range per slide with no table id, so a range picked in one table was applied by 음영, 테두리, 병합, 삽입/삭제 and
+    cell format to another. New `TableRange` / `rangeFor(range, tableId)` (`domain/tableBorders.ts`: another table gets
+    its first cell, DeckCraft's index-zero fallback); `TableGrid`, `TableDesignTab`, `TableLayoutTab` and the Format pane
+    record and use the table id.
+  - Animation / transition refusals:
+    - Ported, no loop without a transition sound (`37998c86`): Transitions › 다음 소리까지 반복 was already disabled with no
+      sound, and [소리 없음] / [이전 소리 중지] already cleared it; now every 전환 tab edit goes through `patchTransition`
+      (`domain/transitionSounds.ts`, used by `TransitionsTab` in `tabsShow.tsx`), which keeps no `soundLoop` on a
+      transition without a `sound`.
+    - Already present, a slide index that does not exist (`4265f701`): LightCast has no index-based transition or
+      animation-clear command; the 전환 and 애니메이션 tabs edit only the slide being edited (`slide/update` by id), and
+      an unknown slide changes nothing.
+    - Already present, unknown text-build values (`cd203370`): 효과 옵션 › 순서 offers only 하나의 개체로 and 단락별로;
+      `byParagraph` / `animSpec` and the engine (`animation.rs`) treat any other value as one object. An unknown value
+      already in a file is kept but has no effect.
+    - Not applicable, ungrouping drops the group's own animations (`5f6a14f6`): groups are flat (`groupId`), there is no
+      group object an animation could target (PPTX import fans a group target out to its members), and
+      `ungroupSelection` keeps every member.
+  - 글꼴 바꾸기 belongs to the presentation it was opened for (`075d4c3e`, `5d81b9c8`, `1e9ca2a1`, `d559c310`, `e26adcac`,
+    `e30f58a0`): the dialog records the presentation it opened on, closes as soon as another presentation is shown or that
+    one is deleted (LightCast ids are never reused, so no activation generation is needed), and a 바꾸기 that still arrives
+    is refused with 글꼴 바꾸기를 연 뒤 프레젠테이션이 바뀌었습니다. 대화 상자를 닫고 다시 여세요. and changes nothing. New
+    `domain/replaceFonts.ts` (`usedFonts`, `replaceFontIn`, `replaceFontsTarget`, `replaceFontsStale`), used by
+    `ReplaceFontsDialog` (`ui/ppt/dialogs.tsx`).
+  - A failed save keeps its message (`7ad4a424`, the bug part; the i18n of `d063837c` is skipped): the failure notices
+    used `(e as Error).message`, which showed "undefined" or nothing for a non-Error; new `saveErrorText` /
+    `saveFailedNotice` (`domain/saveFailure.ts`) always keep the reason (else 알 수 없는 오류가 발생했습니다.), used by the
+    OpenDocument, PowerPoint 암호 and LightCast 파일 save failures (`ui/ppt/fileFormats.tsx`) and the 다른 이름으로 저장…
+    backup failure (`answerSaveFailure`, `OperatorView.tsx`). LightCast has no multi-file save batch.
+  - Already present (tests added): Save is reserved for editable formats (`e6d08ad0`, `9dfb87ac`, `4b1ff16f`): the library
+    saves itself, there is no per-presentation save destination, and 파일 › 저장 offers only editable files (.pptx, .ppt,
+    .odp, .lcast, backup); PDF and pictures are copies under 인쇄 / 내보내기. Save before an IME composition is settled
+    (`782380f5`): LightCast has no Ctrl+S; the toolbar's Alt+1–9 does nothing in a text field and ignores `isComposing`
+    keydowns, so a Hangul composition is never committed by it.
+  - Find / Replace, all or nothing (`5367d7fa`, `2530866f`, `e27bb2fd`, `ea3de67d`): new `matchesValid`
+    (`domain/findReplace.ts`) checks every match first (a complete key naming a text still on its slide, whole-number
+    offsets with 0 ≤ start ≤ end ≤ length, no overlaps in one text, and, when the query is given, the text there still
+    equals it, folded per character as the engine's `find.rs` does); `replaceMatches(slides, matches, to, query?,
+    matchCase?)` returns `slides` unchanged when any match fails. In the 찾기 dialog (`views.tsx`) 바꾸기 replaces the match
+    last found, only in the presentation it was found in, and after any change finds it again first; a refused replace says
+    찾은 위치가 바뀌어 바꾸지 않았습니다. 다시 찾아 주세요. 모두 바꾸기 passes the query and 대/소문자 구분. The engine's
+    `replaceText` is unchanged (nothing calls it). Caret affinity at a soft wrap (`a9214fcc`, test-only): not applicable,
+    in-place text editing is the browser's own.
+  - Opening several files keeps the first failure (`16f02db9`, `2241997d`; `c7d641fb`, `85b03b2d`, `435bf181` test-only):
+    `importFilesWithSummary` (`ui/importSummary.ts`, 주일예배 마법사 and 기도회 찬양) shows the first failed file's line as
+    soon as it fails, and every later progress message carries it (`… (name: 가져오지 못함 — reason)`), so a later file's
+    progress or success never hides it. Already so: 파일 › 열기, the 설교 drop and `filesToSlides` stop at the first failed
+    file and report it.
+  - Not applicable: fragmented MP4 bounds (`a315f4c4`, `3c2ed8e8`, `7444a680`; LightCast does not parse MP4, `videoMux.ts`
+    only writes it), font manifest paths (`0ac645af`, `62fed563`; no bundled font manifest with paths, `fontSync.ts`'s
+    manifest is hashes and ids).
+  - Skipped: interface-language commits (status messages, labels, Font dialog rows, bullets colour list, craft-i18n pin:
+    `90876e6b`, `22b6d420`, `24617a3f`, `ceced2d6`, `e3ff65f0`, `d063837c`, `1e069193`, `154737f0`, `def9e1b7`,
+    `7de4f9cb`, `8533f8c2`, `f4c3705c`; LightCast's UI is Korean), SECURITY.md (`54bbcbda`), SonarCloud / packaging
+    (`1263edbb`, `be959b1c`), test / docs only (`f5501a04`, `0095f5b3`).
+    No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync23{Tables,Anim,Save,Find}.test.ts`.

@@ -89,11 +89,72 @@ export function spliceAt(s: Slide, k: FindKey, a: number, b: number, to: string)
   }
 }
 
+/** The current text a find key names on its slide (as findItems lists it), or null when it is gone. */
+function textAt(s: Slide, k: FindKey): string | null {
+  switch (k.field) {
+    case 'title': case 'text': case 'subtext': case 'notes': return s[k.field] ?? '';
+    case 'el': {
+      const el = s.elements?.find((e) => e.id === k.elementId);
+      return el && !el.master ? el.text ?? '' : null;
+    }
+    case 'cell': {
+      const el = s.elements?.find((e) => e.id === k.elementId);
+      if (!el?.table || el.master || !k.cell) return null;
+      const c = el.table.rows[k.cell[0]]?.[k.cell[1]];
+      return c && !c.hMerge && !c.vMerge ? c.text : null;
+    }
+    default: return null;
+  }
+}
+
+/** The engine's find folding (`find.rs` `fold`): each character to the first character of its lower case. */
+const foldChar = (c: string) => Array.from(c.toLowerCase())[0] ?? c;
+function sameText(a: string, b: string, matchCase: boolean): boolean {
+  if (matchCase) return a === b;
+  const x = Array.from(a), y = Array.from(b);
+  return x.length === y.length && x.every((c, i) => foldChar(c) === foldChar(y[i]));
+}
+
+const isIndex = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+
+/**
+ * Whether every match is a complete, current location (DeckCraft 5367d7fa): its key names a text that is still on
+ * its slide, start and end are whole offsets with start ≤ end ≤ the text's length, it does not overlap another match
+ * of the same text and, when `query` is given, the text there is still the query (letter case ignored unless
+ * `matchCase`). Replace and Replace All go ahead only when all of them are.
+ */
+export function matchesValid(slides: Slide[], matches: FindMatch[], query?: string, matchCase = false): boolean {
+  const byKey = new Map<string, FindMatch[]>();
+  for (const m of matches) {
+    if (!m || typeof m.key !== 'string' || !isIndex(m.start) || !isIndex(m.end) || m.end < m.start) return false;
+    byKey.set(m.key, [...(byKey.get(m.key) ?? []), m]);
+  }
+  for (const [key, list] of byKey) {
+    const k = parseFindKey(key);
+    if (findKey(k) !== key || !['text', 'title', 'subtext', 'notes', 'el', 'cell'].includes(k.field)) return false;
+    if ((k.field === 'el' || k.field === 'cell') !== Boolean(k.elementId) || (k.field === 'cell') !== Boolean(k.cell)) return false;
+    if (k.cell && !k.cell.every(isIndex)) return false;
+    const s = slides.find((x) => x.id === k.slideId);
+    const text = s ? textAt(s, k) : null;
+    if (text == null) return false;
+    const sorted = [...list].sort((x, y) => x.start - y.start);
+    for (const [i, m] of sorted.entries()) {
+      if (m.end > text.length || (i > 0 && m.start < sorted[i - 1].end)) return false;
+      if (query != null) {
+        if (!sameText(text.slice(m.start, m.end), query, matchCase)) return false;
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * The slides with each match replaced by `to` (Replace: one match; Replace All: all of them). Later
- * matches of a text go first, so the offsets of earlier ones stay right.
+ * matches of a text go first, so the offsets of earlier ones stay right. All or nothing (DeckCraft 5367d7fa): when any
+ * match is not a complete, current location (`matchesValid`), the same `slides` array comes back unchanged.
  */
-export function replaceMatches(slides: Slide[], matches: FindMatch[], to: string): Slide[] {
+export function replaceMatches(slides: Slide[], matches: FindMatch[], to: string, query?: string, matchCase = false): Slide[] {
+  if (!matchesValid(slides, matches, query, matchCase)) return slides;
   const byKey = new Map<string, FindMatch[]>();
   for (const m of matches) byKey.set(m.key, [...(byKey.get(m.key) ?? []), m]);
   return slides.map((s) => {
