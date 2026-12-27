@@ -8,7 +8,7 @@ import { colorSchemes } from '../../engine';
 import { ALIGNS, ALIGN_LABEL, MIRRORS, MIRROR_LABEL, patchPicture } from '../../domain/pictureBackground';
 import {
   COLOR_SLOTS, cleanName, colorsOf, customSchemeId, deleteColorScheme, deleteFontScheme, loadColorSchemes, loadFontSchemes, nextCustomName, normalizeHex,
-  saveColorScheme, saveFontScheme, applyFontScheme, type CustomColorScheme, type CustomFontScheme,
+  saveColorScheme, saveFontScheme, applyFontScheme, themeColorsDraft, type CustomColorScheme, type CustomFontScheme,
 } from '../../domain/themeStyles';
 import { FONT_OPTIONS, officeFont } from '../../domain/fonts';
 import { CANVAS_H, CANVAS_W } from '../../domain/canvas';
@@ -113,7 +113,7 @@ export function ThemeColorsDialog({ ed, onClose }: { ed: Ed; onClose: () => void
   const builtin = colorSchemes();
   const all = loadColorSchemes();
   const editing = all.find((s) => s.id === target.color) ?? null;
-  const base = useMemo(() => (editing?.colors ?? colorsOf(ed.p?.colorScheme, builtin)).map((c) => normalizeHex(c) ?? '#000000'), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const base = useMemo(() => themeColorsDraft(editing?.colors, colorsOf(ed.p?.colorScheme, builtin)), []); // eslint-disable-line react-hooks/exhaustive-deps
   const [draft, setDraft] = useState<string[]>(base);
   const [name, setName] = useState(editing?.name ?? nextCustomName(all.map((s) => s.name)));
   const colors = draft.map((d, i) => normalizeHex(d) ?? base[i]);

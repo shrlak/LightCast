@@ -328,6 +328,7 @@ body[data-view='remote'] { overflow: auto; }
 .remote-root h3 { margin: 6px 0; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
 .remote-slides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .remote-slides button { position: relative; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 6px; background: #000; display: block; }
+.thumb-failed { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; color: #bbb; font-size: 12px; padding: 4px; text-align: center; }
 .remote-section { grid-column: 1 / -1; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--accent-2); }
 .remote-slide-num { position: absolute; left: 4px; bottom: 4px; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(0,0,0,.65); color: #fff; }
 .remote-pin { align-items: stretch; padding-top: 20vh; max-width: 320px; text-align: center; }
@@ -1585,6 +1586,9 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .shape-cell { width: 22px; height: 20px; padding: 0 !important; border: 1px solid transparent !important; background: transparent !important; display: grid; place-items: center; }
 .shape-cell:hover { border-color: #c8c6c4 !important; background: #f3f2f1 !important; }
 .ribbon.pp .rb-theme { width: 92px; }
+/* 디자인 › 테마: wide tiles with the slide picture centred, so names such as "주일 성경 (수채화)" read whole instead of "주일 성경 (수…" (DeckCraft e33678e0). */
+.ribbon.pp .rb-gallery-themes .rb-theme { width: 112px; }
+.ribbon.pp .rb-gallery-themes .rb-theme > .canvas-frame { width: 76px; align-self: center; }
 .ribbon.pp .rb-gallery-bg { display: grid; grid-template-rows: repeat(2, 1fr); grid-auto-flow: column; grid-auto-columns: 54px; max-width: 420px; }
 .ribbon.pp .rb-gallery-bg .rb-swatch { width: 54px; }
 .rb-tr-gallery, .rb-anim-gallery { max-width: 620px !important; }
@@ -1745,7 +1749,7 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .outline-num { font-size: 12px; color: #605e5c; text-align: right; }
 .outline-body { display: flex; flex-direction: column; gap: 2px; }
 .outline-title { font-weight: 700; border: none !important; padding: 2px; font-size: 13px; background: transparent !important; }
-.outline-text { border: none !important; resize: none; font-size: 12.5px; padding: 2px 2px 2px 14px; background: transparent !important; font-family: inherit; }
+.outline-text { border: none !important; resize: none; font-size: 12.5px; padding: 2px 2px 2px 14px; background: transparent !important; font-family: inherit; tab-size: 4; }
 .outline-text.sub { color: #605e5c; }
 .sorter { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px; padding: 22px; align-content: start; }
 .sorter-item { cursor: pointer; }
@@ -2002,6 +2006,10 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .notes-page-slide { border: 1px solid #c8c6c4; }
 .notes-page-text { flex: 1; min-height: 260px; resize: none; border: 1px dashed #c8c6c4; padding: 10px; font-size: 14px; line-height: 1.5; color: #222; }
 .notes-page-text:focus { outline: 2px solid var(--pp, #1f8a52); border-color: transparent; }
+/* The notes page is white paper in Dark Mode too (DeckCraft 880dd6b7): the editor's dark field colours must not reach its notes box. */
+.app-ppt .notes-page textarea.notes-page-text { background: #fff; color: #222; border-color: #c8c6c4; }
+.app-ppt .notes-page textarea.notes-page-text::placeholder { color: #8a8886; }
+.app-ppt .notes-page textarea.notes-page-text:focus { border-color: transparent; }
 .ppt-canvas.grayscale, .notes-page.grayscale .notes-page-slide, .ppt-left.grayscale .ppt-thumb-frame { filter: grayscale(1); }
 .zoom-dlg { display: flex; gap: 16px; align-items: flex-start; }
 .zoom-dlg .dlg-set { display: flex; flex-direction: column; gap: 4px; }

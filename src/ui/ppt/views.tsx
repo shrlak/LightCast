@@ -13,6 +13,7 @@ import { resolveBackground } from '../../domain/autoBackground';
 import { findText } from '../../engine';
 import { findItems, parseFindKey, replaceMatches, type FindMatch } from '../../domain/findReplace';
 import { useFindMark } from './findHighlight';
+import { outlineElementPatch, outlineIndent, outlineSlideTextPatch, outlineText } from '../../domain/outlineEdit';
 import { SlideCanvas } from '../SlideCanvas';
 import { clickTrigger, type LiveBuild } from '../../domain/animations';
 import { clickTriggerObjects } from '../../domain/mediaBookmarkTriggers';
@@ -118,11 +119,25 @@ export function OutlineView({ ed }: { ed: Ed }) {
           <span className="outline-icon">▭</span>
           <div className="outline-body">
             <input className="outline-title" placeholder="제목" disabled={!ed.canEdit} value={s.title ?? ''} onChange={(e) => set(s.id, { title: e.target.value || undefined })} />
-            <textarea className="outline-text" disabled={!ed.canEdit} rows={Math.max(1, s.text.split('\n').length)} value={s.text} onChange={(e) => set(s.id, { text: e.target.value })} />
-            {(s.elements ?? []).filter((e) => e.kind === 'text' && e.text).map((e) => (
-              <textarea key={e.id} className="outline-text sub" disabled={!ed.canEdit} rows={Math.max(1, (e.text ?? '').split('\n').length)} value={e.text}
-                onChange={(ev) => set(s.id, { elements: s.elements!.map((x) => (x.id === e.id ? { ...x, text: ev.target.value, runs: undefined, paragraphs: undefined } : x)) })} />
-            ))}
+            <textarea className="outline-text" disabled={!ed.canEdit} rows={Math.max(1, s.text.split('\n').length)} value={s.text} onChange={(e) => set(s.id, outlineSlideTextPatch(s, e.target.value))} />
+            {(s.elements ?? []).filter((e) => e.kind === 'text' && e.text).map((e) => {
+              // DeckCraft 2bbfa3e2 … 8a000370: each line keeps its formatting; leading tabs are list levels.
+              const edit = (value: string) => set(s.id, { elements: s.elements!.map((x) => (x.id === e.id ? { ...x, ...outlineElementPatch(x, value) } : x)) });
+              const value = outlineText(e);
+              return (
+                <textarea key={e.id} className="outline-text sub" disabled={!ed.canEdit} rows={Math.max(1, value.split('\n').length)} value={value}
+                  onChange={(ev) => edit(ev.target.value)}
+                  onKeyDown={(ev) => {
+                    if (ev.key !== 'Tab' || !e.paragraphs?.length || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+                    ev.preventDefault();
+                    const t = ev.currentTarget;
+                    const r = outlineIndent(t.value, t.selectionStart, t.selectionEnd, ev.shiftKey);
+                    if (!r) return;
+                    edit(r.value);
+                    requestAnimationFrame(() => t.setSelectionRange(r.start, r.end));
+                  }} />
+              );
+            })}
           </div>
         </div>
       ))}

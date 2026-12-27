@@ -229,7 +229,9 @@ export function cloneSlideObjects(slide: Pick<Slide, 'elements' | 'animations' |
   return {
     elements: slide.elements?.map((e) => ({ ...e, id: to(e.id), ...(e.connect ? { connect: { from: end(e.connect.from), to: end(e.connect.to) } } : {}) })),
     animations: slide.animations?.map((a) => ({ ...a, id: uid('an'), elementId: to(a.elementId), ...(a.trigger ? { trigger: to(a.trigger) } : {}) })),
-    comments: slide.comments?.map((c) => (c.elementId ? { ...c, elementId: to(c.elementId) } : c)),
+    // A comment follows the copy of its object; one naming no object of the slide is left on the slide (DeckCraft
+    // a0145d81). Each copy is its own comment, with its own id.
+    comments: slide.comments?.map(({ elementId, ...c }) => ({ ...c, id: uid('c'), ...(elementId && ids.has(elementId) ? { elementId: ids.get(elementId) } : {}) })),
   };
 }
 

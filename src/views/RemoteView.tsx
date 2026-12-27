@@ -9,6 +9,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { trackViewportHeight } from '../ui/viewportHeight';
 import type { LiveState } from '../domain/types';
 import { SlideCanvas } from '../ui/SlideCanvas';
+import { ThumbBoundary } from '../ui/ThumbBoundary';
 import { liveCanvasProps } from '../ui/liveProps';
 import { useRelay } from '../ui/hooks';
 import { PacingChip, useTimerFeed } from '../ui/pacingFeed';
@@ -247,7 +248,7 @@ export function RemoteView() {
                 {u.heading && <div className="remote-section">{u.section ? u.section + ' · ' : ''}{u.title}</div>}
                 <button aria-label={`${u.title} · 슬라이드 ${u.seq + 1}${u.slide.disabled ? ' · 숨김' : ''}`} aria-current={isCurrent(u) ? 'true' : undefined}
                   disabled={!control?.canControl} onClick={() => cmd({ type: 'live/go', presentationId: u.presentationId, seq: u.seq, playlistIndex: u.playlistIndex })}>
-                  <SlideCanvas slide={u.slide} theme={info!.themes[u.themeId]} background={u.background} bgEffect={u.bgEffect} />
+                  <ThumbBoundary><SlideCanvas slide={u.slide} theme={info!.themes[u.themeId]} background={u.background} bgEffect={u.bgEffect} /></ThumbBoundary>
                   <span className="remote-slide-num">{u.seq + 1}</span>
                   {isCurrent(u) ? <span className="remote-slide-state">현재</span> : u.slide.disabled && <span className="remote-slide-state hidden-slide">숨김</span>}
                 </button>

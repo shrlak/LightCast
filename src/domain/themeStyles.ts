@@ -52,6 +52,15 @@ export function colorsOf(id: string | undefined, builtin: { name: string; colors
   return parseCustomScheme(id)?.colors ?? builtin.find((s) => s.name === id)?.colors ?? builtin[0]?.colors ?? [];
 }
 
+/**
+ * The twelve colours Create New Theme Colors / Edit Theme Colors opens with: a saved scheme's own colours, and the
+ * active scheme's colour for any slot it lacks or holds unreadably (DeckCraft 34dc0b01: slots default to the active
+ * scheme, never to black). With no saved scheme it is the active scheme.
+ */
+export function themeColorsDraft(saved: readonly string[] | null | undefined, active: readonly string[]): string[] {
+  return Array.from({ length: 12 }, (_, i) => normalizeHex(saved?.[i] ?? '') ?? normalizeHex(active[i] ?? '') ?? '#000000');
+}
+
 // ---------------------------------------------------------------- Background Styles
 
 const rgb = (hex: string): [number, number, number] => {

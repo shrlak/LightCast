@@ -35,6 +35,18 @@ export function sectionAt(slides: Slide[], at: number, own: string): string {
   return before ?? after ?? own;
 }
 
+/**
+ * Slides put in at `at` by 슬라이드 다시 사용, all joining the section of the slide they follow (the first section when
+ * they open the deck), as DeckCraft's slide.reuse (ac4198eb): the source deck's section names never start a new
+ * section or split one in two. Into an empty deck they keep their own. (DeckCraft 3c58814a, slides reused after a
+ * slide in no section joining none, has no LightCast form: every slide is in a section, a run of one `group`.)
+ */
+export function joinSectionAt(slides: Slide[], at: number, add: Slide[]): Slide[] {
+  if (!slides.length || !add.length) return add;
+  const group = sectionAt(slides, at, add[0].group);
+  return add.map((s) => (s.group === group ? s : { ...s, group, label: undefined }));
+}
+
 /** [start, end) of the section holding slide `id`. */
 export function sectionRange(slides: Slide[], id: string): [number, number] | null {
   const i = slides.findIndex((s) => s.id === id);

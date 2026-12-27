@@ -488,6 +488,21 @@ function MediaBar({ el, video, playing }: { el: SlideElement; video: RefObject<H
   );
 }
 
+/** Whether an audio object shows the speaker: when it has no picture of its own, or its picture can't be drawn (DeckCraft 4cacee79, 8242e410). */
+export const audioShowsSpeaker = (pictureUrl: string | null | undefined, failed: boolean) => !pictureUrl || failed;
+
+/** An audio object: its own picture (the icon a .pptx stores with the sound) alone, else the speaker. */
+export function AudioFace({ el, style, url, onFail }: { el: SlideElement; style: CSSProperties; url: string | null; onFail?: () => void }) {
+  if (url) return <div style={style} className="audio-object" title={el.name ?? '오디오'}><img src={url} alt={el.alt ?? ''} decoding="sync" onError={onFail} style={{ width: '100%', height: '100%', objectFit: 'fill', display: 'block' }} /></div>;
+  return <div style={style} className="audio-object" title={el.name ?? '오디오'}><svg viewBox="0 0 48 48" width="100%" height="100%"><circle cx="24" cy="24" r="22" fill="rgba(0,0,0,.45)" stroke="#fff" strokeWidth="2" /><path d="M12 19h7l9-8v26l-9-8h-7z" fill="#fff" /><path d="M32 17c3 3 3 11 0 14M35 13c5 5 5 17 0 22" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" /></svg></div>;
+}
+
+function AudioObject({ el, style }: { el: SlideElement; style: CSSProperties }) {
+  const url = useMediaUrl(el.audioPicture ?? null);
+  const [failed, setFailed] = useState<string | null>(null);
+  return <AudioFace el={el} style={style} url={audioShowsSpeaker(url, failed === url) ? null : url} onFail={() => setFailed(url)} />;
+}
+
 /** m:ss of a play position. */
 export const mediaClock = (s: number) => { const n = Math.max(0, Math.floor(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 /** One free-positioned object from the slide editor. */
@@ -536,7 +551,7 @@ export function ElementView({ el }: { el: SlideElement }) {
   }
   if (el.kind === 'video') return videoUrl ? <VideoObject el={el} url={videoUrl} style={box} live={show} /> : <div style={{ ...box, outline: '2px dashed #555' }} />;
   // An audio icon set to hide stays hidden while it plays (its sound comes from the show's player).
-  if (el.kind === 'audio') return show && hiddenDuringShow('audio', el.playback, true) ? null : <div style={box} className="audio-object" title={el.name ?? '오디오'}><svg viewBox="0 0 48 48" width="100%" height="100%"><circle cx="24" cy="24" r="22" fill="rgba(0,0,0,.45)" stroke="#fff" strokeWidth="2" /><path d="M12 19h7l9-8v26l-9-8h-7z" fill="#fff" /><path d="M32 17c3 3 3 11 0 14M35 13c5 5 5 17 0 22" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" /></svg></div>;
+  if (el.kind === 'audio') return show && hiddenDuringShow('audio', el.playback, true) ? null : <AudioObject el={el} style={box} />;
   if (el.kind === 'zoom') return el.zoomOf ? <div style={{ ...box, outline: '2px solid rgba(255,255,255,.6)' }} className="zoom-object"><SlideCanvas slide={el.zoomOf.slide} theme={el.zoomOf.theme} background={el.zoomOf.background} /></div> : <div style={{ ...box, outline: '2px dashed #888' }} />;
   if (el.kind === 'camera') return <div style={box}><CameraBg deviceId={el.deviceId ?? ''} label="Camera" animate /></div>;
   if (el.kind === 'qr') return el.link ? <img className="qr-object" src={qrDataUrl(el.link)} alt={el.link} title={el.link} style={box} /> : <div className="qr-object empty" style={box}>QR</div>;

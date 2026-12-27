@@ -500,6 +500,8 @@ export interface SlideElement {
   /** Picture Format › Crop › Crop to Shape: the preset the picture is cut to. */
   maskShape?: string;
   playback?: MediaPlayback;
+  /** An audio clip's own picture (the icon PowerPoint stores with every sound), drawn in place of the speaker; the speaker stays when it can't be drawn (DeckCraft 4cacee79, 8242e410). */
+  audioPicture?: string;
   /** A PowerPoint OLE object (Excel sheet, Word file, …) kept as it came: `mediaId` is its preview picture, `ole.partId` the embedded file. */
   ole?: OleObject;
   action?: ElementAction;

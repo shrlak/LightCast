@@ -814,7 +814,9 @@ function pictureElement(pic: MNode, place: Map2, ctx: DmlContext, groupId?: stri
   if (file) {
     const clipEl: SlideElement = { id: uid('el'), kind: file.type, mediaId: file.id, ...geometry, ...common, fit: 'contain' };
     // The poster frame PowerPoint shows before the clip plays stays as a picture under it, grouped with it.
-    if (!poster || file.type === 'audio') return [clipEl];
+    // An audio clip's own picture (its icon) is drawn in place of the speaker (DeckCraft 4cacee79).
+    if (file.type === 'audio') return [poster ? { ...clipEl, audioPicture: poster } : clipEl];
+    if (!poster) return [clipEl];
     const gid = groupId ?? uid('g');
     ctx.note?.('approximated', '동영상 포스터 프레임');
     return [{ id: uid('el'), kind: 'image', mediaId: poster, fit: 'fill', ...geometry, name: '포스터 프레임', groupId: gid }, { ...clipEl, groupId: gid }];

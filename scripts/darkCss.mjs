@@ -1,7 +1,7 @@
 // The dark stylesheet of the editor, derived from its light rules (used by make-dark-css.mjs and its test).
 
-/** Selectors that draw slides or other windows: never recoloured. */
-const SKIP = /canvas|\.layer|output|stage|\.show-|motion|remote|pastor|team-|x32|presenter-out|boot-splash|qr-|chord/;
+/** Selectors that draw slides or other windows, or the printable notes page (white paper in either mode): never recoloured. */
+const SKIP = /canvas|notes-page(?!-view)|\.layer|output|stage|\.show-|motion|remote|pastor|team-|x32|presenter-out|boot-splash|qr-|chord/;
 const BG = /^(background|background-color)$/;
 const BORDER = /^(border|border-(top|right|bottom|left)(-color)?|border-color|outline|outline-color|column-rule|text-decoration-color)$/;
 const TEXT = /^(color|caret-color|fill|stroke)$/;
