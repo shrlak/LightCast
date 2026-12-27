@@ -29,7 +29,8 @@ export interface TimelineBar {
 }
 
 const plays = (a: SlideAnimation) => (a.repeat && a.repeat > 1 && a.repeat !== REPEAT_UNTIL_CLICK ? a.repeat : 1);
-const spanOf = (a: SlideAnimation) => (Math.max(0, a.durationMs) * plays(a)) / 1000;
+/** Milliseconds from an effect's start to its end, all repeats included. */
+const spanMsOf = (a: SlideAnimation) => Math.max(0, a.durationMs) * plays(a);
 
 /**
  * One bar per animation, in the slide's order. On Click starts a new step; With Previous starts with the
@@ -37,20 +38,23 @@ const spanOf = (a: SlideAnimation) => (Math.max(0, a.durationMs) * plays(a)) / 1
  * their own sequence.
  */
 export function timelineBars(anims: SlideAnimation[]): TimelineBar[] {
+  // Delays, repeats and chained starts are added up in whole milliseconds and turned into seconds once,
+  // as the engine schedules them (DeckCraft 4f0553f8): 20 ms + 3 × 150 ms ends at 0.47 s exactly.
   const out: TimelineBar[] = [];
+  const bar = (id: string, step: number | null, startMs: number, spanMs: number, baseMs: number): TimelineBar => ({ id, step, start: startMs / 1000, span: spanMs / 1000, base: baseMs / 1000 });
   let step = -1;
   let prevBase = 0;
   let prevEnd = 0;
   const trig = new Map<string, { base: number; end: number }>();
   for (const a of anims) {
-    const delay = Math.max(0, a.delayMs) / 1000;
-    const span = spanOf(a);
+    const delay = Math.max(0, a.delayMs);
+    const span = spanMsOf(a);
     if (a.trigger) {
       const key = `${a.trigger}|${a.bookmark ?? ''}`;
       const t = trig.get(key);
       const base = !t || a.start === 'click' ? 0 : a.start === 'with' ? t.base : t.end;
-      trig.set(key, { base, end: base + delay + span });
-      out.push({ id: a.id, step: null, start: base + delay, span, base });
+      trig.set(key, { base, end: Math.max(a.start === 'with' && t ? t.end : 0, base + delay + span) });
+      out.push(bar(a.id, null, base + delay, span, base));
       continue;
     }
     let base: number;
@@ -65,7 +69,7 @@ export function timelineBars(anims: SlideAnimation[]): TimelineBar[] {
       prevEnd = 0;
     } else base = a.start === 'with' ? prevBase : prevEnd;
     const start = base + delay;
-    out.push({ id: a.id, step, start, span, base });
+    out.push(bar(a.id, step, start, span, base));
     prevBase = base;
     prevEnd = Math.max(a.start === 'with' ? prevEnd : 0, start + span);
   }

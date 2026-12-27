@@ -10,7 +10,7 @@ import { getMedia } from '../media';
 import { pptxWeightedFont } from '../fonts';
 import { pptxFontForTheme } from '../fontWeight';
 import { containBox, isSvgBlob, svgForPptx, svgIntrinsicSize } from '../svgPicture';
-import { svgToPngBlob } from '../svgRaster';
+import { blobToDataUrl, svgToPngBlob } from '../svgRaster';
 import { qrDataUrl } from './qr';
 import { stripChords } from '../lyrics';
 import { pptxFont } from '../fonts';
@@ -68,10 +68,22 @@ async function addMediaElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideEle
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   const data = `data:${mime};base64,${btoa(bin)}`;
   const marker = `lcm-${++markerSeq}`;
-  s.addMedia({ x: box.x, y: box.y, w: box.w, h: box.h, type: kind, data, extn: mediaExtension(mime, kind), objectName: marker } as PptxGenJS.MediaProps);
+  // An audio clip's own picture goes back as its icon (pptxgenjs stores the cover as a PNG, so only a PNG — or an SVG
+  // drawn to one — is passed); one without a picture gets LightCast's speaker rather than pptxgenjs's grey play button.
+  const icon = kind === 'audio' ? (el.audioPicture ? await dataUrl(el.audioPicture) : await speakerCover()) : null;
+  const cover = icon?.startsWith('data:image/png;base64,') ? { cover: icon } : {};
+  s.addMedia({ x: box.x, y: box.y, w: box.w, h: box.h, type: kind, data, extn: mediaExtension(mime, kind), objectName: marker, ...cover } as PptxGenJS.MediaProps);
   const list = mediaPatches.get(pptx) ?? [];
   list.push({ marker, kind, name: el.name, playback: el.playback });
   mediaPatches.set(pptx, list);
+}
+/** The speaker LightCast draws on an audio object without a picture, as the PNG cover PowerPoint shows (browser only; null elsewhere). */
+const SPEAKER_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="192" height="192"><circle cx="24" cy="24" r="22" fill="#000" fill-opacity=".45" stroke="#fff" stroke-width="2"/><path d="M12 19h7l9-8v26l-9-8h-7z" fill="#fff"/><path d="M32 17c3 3 3 11 0 14M35 13c5 5 5 17 0 22" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>';
+let speakerPng: Promise<string | null> | null = null;
+function speakerCover(): Promise<string | null> {
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
+  speakerPng ??= svgToPngBlob(SPEAKER_SVG, 192, 192).then(blobToDataUrl).catch(() => null);
+  return speakerPng;
 }
 /** The FLAC clips of an export already turned into WAV (by media id; null: kept as FLAC), and the bytes the WAV copies may still take. */
 const audioConversions = new WeakMap<PptxGenJS, { remaining: number; done: Map<string, Uint8Array | null> }>();

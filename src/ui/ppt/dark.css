@@ -245,10 +245,6 @@ html[data-appearance="dark"] .comment-slide { color: #bdbcba; }
 html[data-appearance="dark"] .comment-list li.focus { background: #233128; }
 html[data-appearance="dark"] .comment-anchor { color: #bdbcba; }
 html[data-appearance="dark"] .notes-page-view { background: #353535; }
-html[data-appearance="dark"] .notes-page { background: #1f1f1f; }
-html[data-appearance="dark"] .notes-page-head, html[data-appearance="dark"] .notes-page-foot { color: #bdbcba; }
-html[data-appearance="dark"] .notes-page-slide { border: 1px solid #504d4b; }
-html[data-appearance="dark"] .notes-page-text { border: 1px dashed #504d4b; color: #dadada; }
 html[data-appearance="dark"] .ce-site { background: #1f1f1f; }
 html[data-appearance="dark"] .ce-site.on { border-color: #333333; }
 html[data-appearance="dark"] .pic-style-grid.six .pic-style span { background: linear-gradient(165deg, #2d4135 0 55%, #2e9e66 55% 100%); }

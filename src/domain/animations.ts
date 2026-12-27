@@ -96,13 +96,43 @@ export function buildPosition(tl: PreparedTimeline, build: LiveBuild, now: numbe
   if (build.startedAt === null) return { step: build.step, t: 0, settled: true };
   let step = build.step;
   // A step due to start later (after the slide's transition) still shows the slide as it was before it.
-  const since = (now - build.startedAt) / 1000;
-  let t = since < 0 ? 0 : since + 1e-4;
-  while (step + 1 < tl.steps && t >= (tl.durations[step] ?? 0) && (build.all || tl.auto[step + 1])) {
-    t -= tl.durations[step] ?? 0;
+  const elapsed = Math.max(0, now - build.startedAt);
+  // Steps follow on on the engine's millisecond clock (DeckCraft 26367451 / d74fdc6c): step lengths are
+  // whole milliseconds, so the boundaries are added up exactly, and no nudge moves a moment onto an end.
+  let before = 0;
+  while (step + 1 < tl.steps && elapsed >= before + stepMs(tl, step) && (build.all || tl.auto[step + 1])) {
+    before += stepMs(tl, step);
     step++;
   }
+  const t = stepSeconds(elapsed, before);
   return { step, t, settled: t >= (tl.durations[step] ?? 0) + 0.05 };
+}
+
+/** Step `i`'s length in whole milliseconds (the engine schedules effects on whole milliseconds). */
+const stepMs = (tl: PreparedTimeline, i: number) => Math.round((tl.durations[i] ?? 0) * 1000);
+
+const f64 = new Float64Array(1);
+const i64 = new BigInt64Array(f64.buffer);
+/** The next double above (`dir` 1) or below (`dir` -1) a finite `x`. */
+function nextFloat(x: number, dir: 1 | -1): number {
+  if (x === 0) return dir * Number.MIN_VALUE;
+  f64[0] = x;
+  i64[0] += (x > 0) === (dir > 0) ? 1n : -1n;
+  return f64[0];
+}
+
+/**
+ * `elapsedMs` (on the clock of a run of steps) as seconds into a step that starts `beforeMs` in.
+ * At a scheduled millisecond it is exactly that millisecond on the step's clock, so an effect ends on
+ * its end; just before or after one it stays on that side of it, which a subtraction in seconds could
+ * round onto the boundary (DeckCraft d74fdc6c).
+ */
+export function stepSeconds(elapsedMs: number, beforeMs: number): number {
+  const ms = Math.round(elapsedMs);
+  const boundary = (ms - beforeMs) / 1000;
+  const local = (elapsedMs - beforeMs) / 1000;
+  if (elapsedMs === ms) return boundary;
+  return elapsedMs < ms ? Math.min(local, nextFloat(boundary, -1)) : Math.max(local, nextFloat(boundary, 1));
 }
 
 /** A click (next): the builds after it, or null when the slide has none left (go to the next slide). */

@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=553cbd8289f469733ff64d80eb17e0f3e1797b9f
+DECKCRAFT_SYNCED=abfafff02fcd41fd8309e722e228db94cfff71ff
 ```
 
-(DeckCraft `origin/main` on 2026-12-24, `553cbd82`.)
+(DeckCraft `origin/main` on 2026-12-27, `abfafff0`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -883,3 +883,52 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `7de4f9cb`, `8533f8c2`, `f4c3705c`; LightCast's UI is Korean), SECURITY.md (`54bbcbda`), SonarCloud / packaging
     (`1263edbb`, `be959b1c`), test / docs only (`f5501a04`, `0095f5b3`).
     No Rust changed; the wasm was not rebuilt. Tests: `tests/deckcraftSync23{Tables,Anim,Save,Find}.test.ts`.
+- `553cbd8..abfafff` (46 non-merge commits, several from October–November branches merged on 2026-12-27), v1.6.9:
+  - Ported, Outline view (`2bbfa3e2`, `7fdbcd48`, `8a000370`; in simplified form `015a4201`, `7ec78df6`, `41880036`,
+    `98d1dfb7`, `0f9c1747`, `0b7bf195`, `3189fd66`, `c24490d0`): editing a text box or the slide text in 개요 보기 no
+    longer drops `runs` / `paragraphs`. New `domain/outlineEdit.ts` (`matchOutline`, `editLineRuns`, `outlineText`,
+    `outlineElementPatch`, `outlineSlideTextPatch`, `outlineIndent`): old lines are matched onto new ones (same text and
+    level under the same heading, then anywhere, then at another level, then aligned in their gap by shared prefix and
+    suffix); unchanged lines keep their paragraph, edited lines keep paragraph and run formatting (typed text takes the
+    format before the edit point), inserted lines copy the paragraph above, emptied lines keep their format on an empty
+    run, and in a box with paragraphs leading tabs (Tab / Shift+Tab) set the level with an explicit `marginLeft` shifted
+    per level. DeckCraft's exchange rules between sections are not copied one for one; LightCast's outline does not move
+    slides. Not applicable: `c713fe4e` (CLI help text).
+  - Ported, animation timing (`ba19a1bb`, `4f0553f8`, `26367451`, `d74fdc6c`): the vendored
+    `engine/deckcraft/anim/src/timeline.rs` (identical to DeckCraft at `553cbd8`) now matches `d74fdc6c`, with its tests;
+    the wasm was rebuilt. LightCast's own clock had the same faults: `buildPosition` (모두 재생 and chained show steps)
+    counts step boundaries in whole milliseconds without the 1e-4 s nudge, new `stepSeconds` keeps either side of a
+    boundary (`domain/animations.ts`), and `timelineBars` sums in milliseconds; in a triggered sequence a shorter 이전 효과와
+    함께 effect no longer pulls the next 이전 효과 다음에 bar in (`domain/animTimeline.ts`).
+  - Slide show: `e259f941` already present (`useTransitionProgress` finishes at progress 1 and `TransitionLayer` clears the
+    previous slide). `efb17108`: pinch-zoom was already allowed (no `user-scalable=no`); a remote slide tile that fails to
+    draw now shows a placeholder instead of taking down the list (`ui/ThumbBoundary.tsx`, `views/RemoteView.tsx`); the
+    48-slide cap is not applicable (the remote has no cap, its slide list comes in chunks).
+  - Ported, slides and comments: 슬라이드 다시 사용 puts the reused slides in the section of the slide they follow, or the
+    first section at the start (`ac4198eb`: `joinSectionAt` in `domain/sections.ts`, `insertSlides(…, joinSection)` in
+    `ui/ppt/dialogsMore.tsx`); `3c58814a` not applicable (every LightCast slide is in a section). Reused slides keep their
+    comments, each following the copy of its shape, an anchor to no copied shape cleared (`a0145d81`: `cloneSlideObjects`
+    in `domain/editOps.ts`; before, reuse dropped comments). Already present: 복제 keeps shape ids, so anchors hold
+    (`a0145d81`, test added); `d8aad4a5` not applicable (no in-app slide clipboard; pasted decks come through importers);
+    Esc cancels a shape-creation drag (`35635928`, `cancelledPress('draw')`, test added).
+  - Pictures / PPTX / themes: `6a44ba15`, `85a7b2a2`, `16228701` already present (the svgBlip is the picture's media and is
+    written back as PNG + svgBlip; a rewritten bitmap replaces `mediaId`, so no stale SVG is written; `picture.original`
+    keeps the SVG); tests added. `.thmx` / `.pptx` themes are found by following relationships (`2247c1ec`: `_rels/.rels`
+    → theme part, a themeManager's `theme` relationship, or the first slide master's theme; file-name search is the
+    fallback; `readThemeFile`, `parseRels`, `resolveRelTarget`, `relEntry` in `io/themeFile.ts`); `59145e22`, `c66f1e2e`,
+    `b9e03cf5` ported as the matching reader rule (target as written first, then percent-decoded). 새 테마 색 만들기 fills a
+    missing or unreadable slot from the active scheme (`34dc0b01`: `themeColorsDraft` in `domain/themeStyles.ts`).
+  - Ported, render (`4cacee79`, `8242e410`): an audio clip's own picture is kept on import (`SlideElement.audioPicture`,
+    `io/drawingml.ts`), drawn without the speaker, saved in `.lcast` (`mediaIdsOf`) and written back as the cover; the
+    speaker shows when there is no picture or it cannot be drawn (`AudioObject` / `audioShowsSpeaker` in
+    `ui/SlideCanvas.tsx`).
+  - UI: Notes Page in Dark Mode keeps a white page and notes box (`880dd6b7`: `scripts/darkCss.mjs` skips `.notes-page`,
+    `dark.css` regenerated); 디자인 › 테마 tiles 112px so captions fit, 화면 전환 tiles already fit (`e33678e0`); the 수식
+    dialog says equations go in as plain text, the 맞춤법 검사 pane already showed no paths or jargon (`79c682d8`);
+    `ae6b0343` not applicable (no 녹화 tab or 카메오). Start-up failures (`a1045b40`, `1ff6b144`, `1713d01a`, `c6542c2c`,
+    `86089bd4`) ported to the Electron main process: the built-in server failing, the main page failing to load or its
+    process stopping before the window shows now close the start screen and show a plain Korean message, with graphics
+    driver advice only after the GPU process stopped (`electron/startFailure.mjs`, `electron/main.mjs`).
+  - Not applicable: Flatpak and DMG packaging (`29c207b6`, `1507c011`, `70a1c454`; LightCast uses electron-builder),
+    accesskit_macos (`fa8ec686`). Tests: `tests/deckcraftSync24{Outline,Anim,Slides,Pptx,Ui}.test.ts` and the anim crate's
+    new Rust tests.

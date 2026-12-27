@@ -9,7 +9,7 @@ import { sequence } from '../../domain/arrangement';
 import { resolveBackground } from '../../domain/autoBackground';
 import { uid } from '../../domain/lyrics';
 import { CANVAS_W } from '../../domain/canvas';
-import { sections } from '../../domain/sections';
+import { joinSectionAt, sections } from '../../domain/sections';
 import { withMaster } from '../../domain/master';
 import { applyFooter, DATE_FORMATS, rememberedDateFormat } from '../../domain/insertTools';
 import { RecordAudioDialog, ScreenCaptureDialog } from './captureDialogs';
@@ -38,10 +38,12 @@ const thumb = (ed: Ed, s: Slide, p: Presentation = ed.p!) => {
 };
 
 /** Slides inserted after the current one (Reuse Slides, Slides from Outline, Photo Album, Summary Zoom). */
-function insertSlides(ed: Ed, add: Slide[]) {
+function insertSlides(ed: Ed, list: Slide[], joinSection = false) {
   const p = ed.p;
-  if (!p || !add.length) return;
+  if (!p || !list.length) return;
   const at = ed.slide ? p.slides.findIndex((s) => s.id === ed.slide!.id) + 1 : p.slides.length;
+  // Reused slides join the section of the slide they follow (DeckCraft ac4198eb).
+  const add = joinSection ? joinSectionAt(p.slides, at, list) : list;
   const slides = [...p.slides];
   slides.splice(at, 0, ...(p.master?.elements.length ? add.map((s) => withMaster(s, p.master!.elements)) : add));
   ed.updatePres({ slides, ...(p.arrangementId ? { arrangementId: null } : {}) });
@@ -355,9 +357,9 @@ function ReuseDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const reuse = (list: Slide[]) => {
     if (!src || !ed.canEdit) return;
     insertSlides(ed, list.map((s) => ({
-      ...s, id: uid('s'), ...cloneSlideObjects(s), comments: undefined,
+      ...s, id: uid('s'), ...cloneSlideObjects(s),
       ...(keep ? { background: s.background ?? resolveBackground(s, src) ?? undefined } : { background: undefined, style: undefined }),
-    } as Slide)));
+    } as Slide)), true);
     ed.cmd.notify(`슬라이드 ${list.length}장을 넣었습니다`);
   };
   return (

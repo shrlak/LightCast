@@ -149,6 +149,8 @@ function DateTimeDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
 }
 
 // ── Insert › Equation ─────────────────────────────────────────────────────────────────────────
+/** Said in the 수식 dialog (DeckCraft 79c682d8): the equation goes in as a text box, not as a laid-out math object. */
+export const EQUATION_PLAIN_TEXT_NOTE = '수식은 분수·근호 같은 수식 서식 없이 일반 텍스트로 삽입됩니다.';
 function EquationDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const [v, setV] = useState('');
   const ok = () => {
@@ -158,6 +160,7 @@ function EquationDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   return (
     <Dialog title="수식" onClose={onClose} onOk={ok} okLabel="삽입" okDisabled={!v.trim() || !ed.slide || !ed.canEdit}>
       <p className="dlg-note">선형 형식으로 수식을 입력하세요. 예: a^2+b^2=c^2, sqrt, &lt;=, &gt;=, pi, +-</p>
+      <p className="dlg-note">{EQUATION_PLAIN_TEXT_NOTE}</p>
       <Field label="수식"><input value={v} autoFocus onChange={(e) => setV(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && v.trim()) ok(); }} /></Field>
       <div className="dlg-note">미리 보기: <span style={{ fontStyle: 'italic', fontFamily: 'serif', fontSize: 20 }}>{prettyEquation(v)}</span></div>
     </Dialog>

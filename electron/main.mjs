@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 // audience outputs and stage displays as native windows placed on your displays.
 import { app, BrowserWindow, desktopCapturer, clipboard, ipcMain, Menu, powerMonitor, safeStorage, screen, session, shell, dialog, systemPreferences } from 'electron';
 import { tileRects } from './windowTiles.mjs';
+import { goneReason, START_FAILURE_TITLE, startFailureMessage } from './startFailure.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -180,6 +181,22 @@ function showSplash() {
     splashDone = true;
     revealMain();
   }, 12000);
+}
+
+/** The graphics (GPU) process stopped before the main window was shown: named as the likely cause if the start then fails. */
+let gpuGoneBeforeReady = false;
+let startFailedOnce = false;
+/** A start that never opens a window says why instead of leaving the start screen up or quitting silently. */
+function startFailed(kind, detail) {
+  if (startFailedOnce) return;
+  startFailedOnce = true;
+  const message = startFailureMessage(kind, detail);
+  console.error(`[start] ${message}${detail?.log ? ` (${detail.log})` : ''}`);
+  splashWindow?.destroy();
+  splashWindow = null;
+  // The dialog keeps the app open until it is closed; the exit code still says the start failed.
+  if (!SMOKE) dialog.showErrorBox(START_FAILURE_TITLE, message);
+  app.exit(1);
 }
 
 /** Show the main window once it has loaded and the start screen has finished. */
@@ -387,6 +404,15 @@ function createMainWindow() {
       e.preventDefault();
       shell.openExternal(url);
     }
+  });
+  mainWindow.webContents.on('did-fail-load', (_e, code, description, url, isMainFrame) => {
+    // -3 (ERR_ABORTED) is a navigation replaced by another, not a failure.
+    if (!isMainFrame || code === -3 || mainReady || mainWindow?.isVisible()) return;
+    startFailed(gpuGoneBeforeReady ? 'gpu' : 'window', { message: '화면을 불러오지 못했습니다', log: `${code} ${description} ${url}` });
+  });
+  mainWindow.webContents.on('render-process-gone', (_e, details) => {
+    if (mainReady || mainWindow?.isVisible()) return;
+    startFailed(gpuGoneBeforeReady ? 'gpu' : 'window', { message: goneReason(details.reason), log: `renderer ${details.reason} ${details.exitCode}` });
   });
   mainWindow.once('ready-to-show', () => {
     if (SMOKE) return;
@@ -653,6 +679,12 @@ app.on('second-instance', () => {
   }
 });
 
+app.on('child-process-gone', (_e, details) => {
+  if (details.type !== 'GPU' || mainReady) return;
+  gpuGoneBeforeReady = true;
+  console.error(`[start] graphics process stopped: ${details.reason} ${details.exitCode}`);
+});
+
 app.whenReady().then(async () => {
   if (relaunching) return;
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(APP_ICON);
@@ -699,11 +731,7 @@ app.whenReady().then(async () => {
     await restartServer();
     syncTunnel();
   } catch (err) {
-    splashWindow?.destroy();
-    dialog.showErrorBox('LightCast could not start', err.code === 'EADDRINUSE'
-      ? `Port ${PORT} is already in use. Close the other program using it (or another LightCast) and try again.`
-      : String(err.message ?? err));
-    app.exit(1);
+    startFailed('server', { code: err.code, port: PORT, message: err.code === 'EADDRINUSE' ? '' : String(err.message ?? err) });
     return;
   }
   // Waking from sleep can leave cloudflared alive with a disconnected quick tunnel.
