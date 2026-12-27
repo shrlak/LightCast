@@ -70,7 +70,7 @@ describe('comments stay attached to the copies of their objects (a0145d81, d8aad
   });
   it('슬라이드 다시 사용 keeps the comments (before, it dropped them)', () => {
     const dialogs = readFileSync(join(__dirname, '../src/ui/ppt/dialogsMore.tsx'), 'utf8');
-    expect(dialogs).toMatch(/\.\.\.cloneSlideObjects\(s\),\n/);
+    expect(dialogs).toMatch(/\.\.\.cloneSlideObjects\(s\),\r?\n/);
     expect(dialogs).not.toMatch(/cloneSlideObjects\(s\), comments: undefined/);
   });
   it('already so: a duplicated slide (Ctrl+D, 선택한 슬라이드 복제, the pane menu) keeps its objects\' ids, so every anchor names an object of the copy', () => {
