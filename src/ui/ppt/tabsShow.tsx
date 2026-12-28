@@ -1,4 +1,5 @@
 // 디자인 · 전환 · 애니메이션 tabs.
+import { autoPreviewsTransition } from '../../domain/showTransition';
 import type { Background, SlideAnimation, Transition } from '../../domain/types';
 import { BACKGROUND_PRESETS, presetBackground } from '../../domain/defaults';
 import { swatchStyle } from '../backgroundSwatch';
@@ -230,15 +231,18 @@ export function TransitionsTab({ ed, onPreview }: { ed: Ed; onPreview: () => voi
   const cur = fxId(t);
   const info = cat.find((c) => c.id === cur);
   const soundFile = useRef<HTMLInputElement>(null);
-  const set = (patch: Partial<Transition>) => {
+  const set = (patch: Partial<Transition>, preview = false) => {
     if (!ed.slide) return;
     const base: Transition = ed.slide.transition ?? ed.p?.transition ?? { kind: 'cut', duration: 1 };
-    ed.updateSlide({ transition: patchTransition(base, patch) });
+    const next = patchTransition(base, patch);
+    ed.updateSlide({ transition: next });
+    // Picking a transition or an effect option plays it once, as PowerPoint does (DeckCraft f9e2910c).
+    if (preview && autoPreviewsTransition(next)) onPreview();
   };
   const pick = (id: string) => {
     if (id === 'none') return set({ kind: 'cut', duration: 1, option: undefined });
     const c = cat.find((x) => x.id === id);
-    set({ kind: `fx:${id}`, duration: c?.durationMs || 1000, option: c?.options[0]?.id });
+    set({ kind: `fx:${id}`, duration: c?.durationMs || 1000, option: c?.options[0]?.id }, true);
   };
   const groups = ['Subtle', 'Exciting', 'Dynamic Content'];
   const addSound = (f: File) => {
@@ -272,7 +276,7 @@ export function TransitionsTab({ ed, onPreview }: { ed: Ed; onPreview: () => voi
             </div>
           )} />
         </Gallery>
-        <DropButton big icon={RI.effectOptions} label="효과 옵션" disabled={!info?.options.length || !ed.canEdit} render={(close) => <>{info?.options.map((o) => <MenuItem key={o.id} label={optionLabel(o.label)} on={(t?.option ?? info.options[0].id) === o.id} onClick={() => { set({ option: o.id }); close(); }} />)}</>} />
+        <DropButton big icon={RI.effectOptions} label="효과 옵션" disabled={!info?.options.length || !ed.canEdit} render={(close) => <>{info?.options.map((o) => <MenuItem key={o.id} label={optionLabel(o.label)} on={(t?.option ?? info.options[0].id) === o.id} onClick={() => { set({ option: o.id }, true); close(); }} />)}</>} />
       </Group>
       <Group label="타이밍">
         <Col>

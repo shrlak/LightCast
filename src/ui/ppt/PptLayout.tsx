@@ -121,6 +121,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   const [backstage, setBackstage] = useState<false | BackstagePage>(false);
   const [find, setFind] = useState<null | 'find' | 'replace'>(null);
   const [preview, setPreview] = useState<null | 'transition' | 'animation'>(null);
+  /** Counts previews started, so a new pick restarts a preview that is still playing. */
+  const [previewRun, setPreviewRun] = useState(0);
   const [reading, setReading] = useState<false | { ids?: string[]; rehearse?: boolean }>(false);
   /** 번호 + Enter: the slide number being typed (forgotten a few seconds after the last digit). */
   const [jump, setJump] = useState('');
@@ -509,7 +511,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
     onReplace: () => setFind('replace'),
     onLink: () => setLinking(activeTextEditor()?.hasSelection() ? 'text' : 'object'),
     onComment: () => { setPane('comments'); setCommentDraft(true); },
-    onPreview: (w: 'transition' | 'animation') => setPreview(w),
+    onPreview: (w: 'transition' | 'animation') => { setPreview(w); setPreviewRun((n) => n + 1); },
     onOutline: () => cmd.setView(cmd.view === 'outline' ? 'normal' : 'outline'),
     onReading: () => setReading({}),
   };
@@ -624,7 +626,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
                     pickPicture={() => pickPictureFile(dispatch)} onPasteSlides={async (snap) => { if (!canPasteSlides()) return true; return (await pasteDeck(snap, { preferShapes: true })) !== 'none'; }} motionPaths onAddMedia={(m) => dispatch({ type: 'media/add', media: m })}
                     onLockedDelete={cmd.locked && state.live.slide?.id === slide.id ? () => cmd.notify(LOCK_MSG) : undefined}
                     onChange={(patch) => updateSlide(patch)} />
-                  {preview && <PlayPreview ed={ed} what={preview} onDone={() => setPreview(null)} />}
+                  {preview && <PlayPreview key={previewRun} ed={ed} what={preview} onDone={() => setPreview(null)} />}
                 </div>
               ) : (
                 <div className="ppt-empty">

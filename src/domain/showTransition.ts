@@ -47,3 +47,11 @@ export function drawnBuild(build: LiveBuild | null | undefined, live: Pick<LiveS
   if (build.step !== 0 || build.startedAt == null || build.startedAt !== live.transitionEnds || drawnEnd <= build.startedAt) return build;
   return { ...build, startedAt: drawnEnd };
 }
+
+/**
+ * Whether picking this transition (or one of its effect options) in 전환 plays its preview at
+ * once, as PowerPoint and DeckCraft do (f9e2910c, #1655): every transition but 없음.
+ */
+export function autoPreviewsTransition(t: { kind: string } | undefined): boolean {
+  return !!t && t.kind !== 'cut' && t.kind !== 'fx:none';
+}

@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=abfafff02fcd41fd8309e722e228db94cfff71ff
+DECKCRAFT_SYNCED=d65eca6538e956bf0a0ef92cb60ff084379e7271
 ```
 
-(DeckCraft `origin/main` on 2026-12-27, `abfafff0`.)
+(DeckCraft `origin/main` on 2026-12-28, `d65eca65`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -932,3 +932,20 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Not applicable: Flatpak and DMG packaging (`29c207b6`, `1507c011`, `70a1c454`; LightCast uses electron-builder),
     accesskit_macos (`fa8ec686`). Tests: `tests/deckcraftSync24{Outline,Anim,Slides,Pptx,Ui}.test.ts` and the anim crate's
     new Rust tests.
+- `abfafff..d65eca6` (14 non-merge commits, 2026-12-27 to 2026-12-28), v1.7.1:
+  - Ported, transitions (`f9e2910c`, #1655): picking a transition in 전환 (the gallery or 모든 화면 전환) or one of its 효과
+    옵션 plays its preview at once, as PowerPoint does; 없음 plays nothing, and a new pick restarts a preview that is still
+    playing (`autoPreviewsTransition` in `domain/showTransition.ts`, `TransitionsTab` in `ui/ppt/tabsShow.tsx`,
+    `PlayPreview key` in `PptLayout.tsx`). DeckCraft's Preferences switch is not added: PowerPoint has none for transitions.
+  - Ported, SmartArt 텍스트 창 (`d65eca65`, #3272): Tab no longer traps the keyboard. PowerPoint's keys stay (Tab demotes,
+    Shift+Tab promotes), but where the level cannot change (the first line, a line already one below the line above, a
+    top-level line on Shift+Tab) Tab moves the focus on; Alt+Shift+→ / ← demote and promote, except on macOS, where
+    Option+Shift+Arrow selects by word (new `domain/smartArtKeys.ts`, used by `SmartArtTextPane`). A line can no longer
+    be demoted two levels below the line above.
+  - Already so (test added): copies of slides stay in the section of the slide they follow (`dab6de98`, `aaca86fb`,
+    `d22cbf47`, `284ff982`, `7847c638`, `d124d03e`, `d179900c`): LightCast's 복제 copies one slide right after itself, in
+    its section. Not applicable: pasted slides joining a section (`14d92926`; no in-app slide clipboard), the Summary
+    Zoom slide joining the first section (`2b76abf8`; LightCast's 요약 확대/축소 slide gets its own 요약 section, as
+    PowerPoint's, before the sections it summarises, so the order holds), the command palette hiding automation queries
+    and the egui palette reset (`613893b5`, `46d8dcf6`; 설명 검색 lists only UI commands), the 언어 list highlight and
+    listbox state (`689277e4`; LightCast's 언어 dialog is a native select). Tests: `tests/deckcraftSync25.test.ts`.
