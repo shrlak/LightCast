@@ -83,6 +83,14 @@ export function TellMe({ ed, actions, tabs, ctx, go }: { ed: Ed; actions: Ribbon
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // A dialog that opens (by a shortcut, the status bar, or a command run from here) dismisses the box's list, so it
+  // never floats over the dialog (DeckCraft 613893b5: the palette closes when an overlay opens).
+  useEffect(() => {
+    if (!ed.dialog) return;
+    setOpen(false);
+    if (document.activeElement === input.current) input.current?.blur();
+  }, [ed.dialog]);
+
   const wake = () => { setOpen(true); if (!entries && !indexing) setIndexing(true); };
   const done = useCallback((e: CommandEntry[]) => { setEntries(keepKnown(known.current, e)); setIndexing(false); }, []);
 

@@ -47,6 +47,32 @@ export function joinSectionAt(slides: Slide[], at: number, add: Slide[]): Slide[
   return add.map((s) => (s.group === group ? s : { ...s, group, label: undefined }));
 }
 
+/**
+ * 슬라이드 복제 of the slides `ids` (DeckCraft dab6de98, 284ff982, 7847c638): the copies, in deck order, go as one run
+ * right after the last picked slide and all join that slide's section, as PowerPoint does, so every section stays
+ * one run. (Before, a copy after each source would have split a section in two; DeckCraft's "slide in no section"
+ * cases, aaca86fb and 7847c638, have no LightCast form: every slide is in a section.) A copy moved into another
+ * section drops its old part label. Ids not in `slides` are skipped; nothing picked leaves `slides` as is.
+ */
+export function duplicateSlides(slides: Slide[], ids: string[], newId: () => string): { slides: Slide[]; copies: Slide[] } {
+  const pick = new Set(ids);
+  const src = slides.filter((s) => pick.has(s.id));
+  if (!src.length) return { slides, copies: [] };
+  const last = slides.indexOf(src[src.length - 1]);
+  const group = slides[last].group;
+  const copies = src.map((s) => (s.group === group ? { ...s, id: newId() } : { ...s, id: newId(), group, label: undefined }));
+  return { slides: [...slides.slice(0, last + 1), ...copies, ...slides.slice(last + 1)], copies };
+}
+
+/**
+ * Slides pasted at `at` join the section of the slide they follow, the first section when they open the deck
+ * (DeckCraft 14d92926, d179900c); into an empty deck they all go into `fallback`. Their part labels are kept.
+ */
+export function pastedSlidesAt(slides: Slide[], at: number, add: Slide[], fallback: string): Slide[] {
+  const group = slides[at - 1]?.group ?? slides[at]?.group ?? fallback;
+  return add.map((s) => (s.group === group ? s : { ...s, group }));
+}
+
 /** [start, end) of the section holding slide `id`. */
 export function sectionRange(slides: Slide[], id: string): [number, number] | null {
   const i = slides.findIndex((s) => s.id === id);

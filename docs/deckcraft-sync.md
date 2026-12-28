@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=abfafff02fcd41fd8309e722e228db94cfff71ff
+DECKCRAFT_SYNCED=d65eca6538e956bf0a0ef92cb60ff084379e7271
 ```
 
-(DeckCraft `origin/main` on 2026-12-27, `abfafff0`.)
+(DeckCraft `origin/main` on 2026-12-28, `d65eca65`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -932,3 +932,31 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Not applicable: Flatpak and DMG packaging (`29c207b6`, `1507c011`, `70a1c454`; LightCast uses electron-builder),
     accesskit_macos (`fa8ec686`). Tests: `tests/deckcraftSync24{Outline,Anim,Slides,Pptx,Ui}.test.ts` and the anim crate's
     new Rust tests.
+- `abfafff..d65eca6` (14 non-merge commits, 2026-12-27 to 2026-12-28), v1.7.1:
+  - Sections (`dab6de98`, `aaca86fb`, `d22cbf47`, `284ff982`, `7847c638`, `d124d03e`): re-checked against LightCast's model
+    (a section is a run of one `group`, so every slide is in a section). Ported: 슬라이드 복제 (Ctrl+D, the slide-pane menu,
+    새 슬라이드 › 선택한 슬라이드 복제) now copies every picked slide, not only the current one; the copies, in deck order, go
+    as one run after the last picked slide and all join its section, so no section is split (`duplicateSlides` in
+    `domain/sections.ts`, `dupSlides` in `ui/ppt/PptLayout.tsx`, `Ed.duplicateSlides`); a copy moved into another section
+    drops its part label; ids not in the deck change nothing. Not applicable: the "slide in no section" cases (copies
+    staying in none, the Slide Sorter listing slides in no section last).
+  - Pasted slides (`14d92926`, `d179900c`): already joined the current slide's section; now `pastedSlidesAt` also uses the
+    slide before (or the first section) when there is no current slide, instead of starting a "붙여넣은 슬라이드" section.
+  - Summary Zoom (`2b76abf8`): already so; the summary slide opens its own 요약 section before the first part, as in
+    PowerPoint, and splits none (test added).
+  - Transitions (`f9e2910c`): picking a transition in the 전환 gallery or its ▾ menu, or a 효과 옵션, plays 미리 보기 by
+    itself (not for 없음), on a 설정 › 일반 › 편집 switch "전환 선택 시 자동으로 미리 보기" (default on;
+    `domain/transitionPreview.ts`, `TransitionsTab` in `ui/ppt/tabsShow.tsx`, `ui/SettingsModal.tsx`); a new pick while a
+    preview plays starts it over (`PlayPreview` keyed). Already so: the preview never changes the slide or advances.
+  - SmartArt 텍스트 창 (`d65eca65`): Tab / Shift+Tab no longer change the level; they move focus. Alt+Shift+← / → promote /
+    demote a line with its sub-points (not on macOS, where the pane's new 수준 올리기 / 수준 내리기 buttons do it), and focus
+    moves to the other button when one disables itself (`textPaneOutlineKey`, `outlineLine`, `focusAfterOutline` in
+    `ui/ppt/tabSmartArt.tsx`). The SmartArt insert dialog's textarea still takes Tab as a tab character.
+  - 언어 dialog (`689277e4`): the drop-down is now a list with `role="listbox"` and `role="option"` / `aria-selected` rows,
+    the selected row highlighted, Up / Down / Home / End, and the current language scrolled into view
+    (`LanguageDialog`, `languageStep` in `ui/ppt/reviewPanes.tsx`).
+  - Command palette (`613893b5`, `46d8dcf6`): LightCast's 검색 box (Tell Me) lists only ribbon buttons and named menu items,
+    so it has no internal commands to hide (guard test added); it now closes when a dialog opens while it is open
+    (`ui/ppt/TellMe.tsx`). DeckCraft's icon sheet has no LightCast form.
+  - Skipped: ROADMAP and parity docs. No Rust changed; the wasm was not rebuilt. Tests:
+    `tests/deckcraftSync25{Sections,Transitions,SmartArt,Ui}.test.ts`.

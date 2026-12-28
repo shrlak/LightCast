@@ -20,6 +20,7 @@ import { Big, Col, DropButton, Gallery, Group, MenuHead, MenuItem, MenuSep, RI, 
 import { openThemeColors, openThemeFonts, removeCustomColors, removeCustomFonts, restoreOpened, useCustomSchemes, useOpenedTheme } from './designTab';
 import { hasOpenedFonts, openedColorsApplied, openedFontsApplied, openedThemeApplied, showsInThemeGallery } from '../../domain/openedTheme';
 import { applyFontScheme, applyBackgroundStyle, backgroundStyles, colorsOf, customSchemeId, loadColorSchemes } from '../../domain/themeStyles';
+import { loadAutoPreviewTransitions, shouldAutoPreviewTransition } from '../../domain/transitionPreview';
 import { ANIMATION, ANIMATION_CLASS, ANIMATION_START, TRANSITION, TRANSITION_CATEGORY, animOptionLabel, optionLabel } from './ko';
 
 function MediaSwatch({ id, video }: { id: string; video: boolean }) {
@@ -235,10 +236,13 @@ export function TransitionsTab({ ed, onPreview }: { ed: Ed; onPreview: () => voi
     const base: Transition = ed.slide.transition ?? ed.p?.transition ?? { kind: 'cut', duration: 1 };
     ed.updateSlide({ transition: patchTransition(base, patch) });
   };
+  // DeckCraft f9e2910c: picking a transition or an effect option plays 미리 보기 (not for 없음).
+  const autoPreview = (id: string) => { if (ed.slide && ed.canEdit && shouldAutoPreviewTransition(id, loadAutoPreviewTransitions())) onPreview(); };
   const pick = (id: string) => {
     if (id === 'none') return set({ kind: 'cut', duration: 1, option: undefined });
     const c = cat.find((x) => x.id === id);
     set({ kind: `fx:${id}`, duration: c?.durationMs || 1000, option: c?.options[0]?.id });
+    autoPreview(id);
   };
   const groups = ['Subtle', 'Exciting', 'Dynamic Content'];
   const addSound = (f: File) => {
@@ -272,7 +276,7 @@ export function TransitionsTab({ ed, onPreview }: { ed: Ed; onPreview: () => voi
             </div>
           )} />
         </Gallery>
-        <DropButton big icon={RI.effectOptions} label="효과 옵션" disabled={!info?.options.length || !ed.canEdit} render={(close) => <>{info?.options.map((o) => <MenuItem key={o.id} label={optionLabel(o.label)} on={(t?.option ?? info.options[0].id) === o.id} onClick={() => { set({ option: o.id }); close(); }} />)}</>} />
+        <DropButton big icon={RI.effectOptions} label="효과 옵션" disabled={!info?.options.length || !ed.canEdit} render={(close) => <>{info?.options.map((o) => <MenuItem key={o.id} label={optionLabel(o.label)} on={(t?.option ?? info.options[0].id) === o.id} onClick={() => { set({ option: o.id }); close(); autoPreview(cur); }} />)}</>} />
       </Group>
       <Group label="타이밍">
         <Col>

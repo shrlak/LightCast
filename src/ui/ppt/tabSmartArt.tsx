@@ -6,7 +6,7 @@ import type { SlideElement } from '../../domain/types';
 import type { SmartArtNode } from '../../engine';
 import { putMedia } from '../../domain/media';
 import { uid } from '../../domain/lyrics';
-import { editSmartArt, normalizeNodes, relayoutSmartArt, smartArtOwner, syncTypedText, type OutlineOp, type SmartArtSpec } from '../../domain/smartArt';
+import { demoteNode, editSmartArt, normalizeNodes, promoteNode, relayoutSmartArt, smartArtOwner, syncTypedText, type OutlineOp, type SmartArtSpec } from '../../domain/smartArt';
 import { smartArtCatalog } from '../../engine';
 import type { Ed } from './editor';
 import { Big, Col, DropButton, Group, MenuHead, MenuItem, MenuSep, Small } from './ribbonParts';
@@ -129,10 +129,45 @@ export function SmartArtDesignTab({ ed }: { ed: Ed }) {
   );
 }
 
+/** Option+Shift+← / → selects by word on a Mac, so there the text pane leaves it to the field. */
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+
+type PaneKey = Pick<KeyboardEvent, 'key' | 'shiftKey' | 'altKey' | 'ctrlKey' | 'metaKey'>;
+
+/**
+ * The outline command a key press in a 텍스트 창 line runs, or null when the key is left to the browser (DeckCraft
+ * d65eca65, panels/smartart.rs `take_outline_shortcuts`). Tab and Shift+Tab are never taken, so they move focus to the
+ * next or previous control, out of the pane too, instead of trapping the keyboard. Alt+Shift+← promotes and
+ * Alt+Shift+→ demotes, except on a Mac, where Option+Shift+← / → is word-wise selection and the pane's buttons
+ * promote and demote; Ctrl or Cmd with the chord also leaves it to the field.
+ */
+export function textPaneOutlineKey(e: PaneKey, mac = MAC): 'promote' | 'demote' | null {
+  if (mac || !e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return null;
+  return e.key === 'ArrowLeft' ? 'promote' : e.key === 'ArrowRight' ? 'demote' : null;
+}
+
+/** Promote or demote line `i`, with its sub-points (as the ribbon's 수준 올리기 / 내리기); null when it cannot move. */
+export function outlineLine(nodes: SmartArtNode[], i: number, op: 'promote' | 'demote'): SmartArtNode[] | null {
+  return op === 'promote' ? promoteNode(nodes, i) : demoteNode(nodes, i);
+}
+
+/**
+ * The pane button that takes focus after 수준 올리기 / 수준 내리기 ran on line `i`: the other one, when the button just
+ * pressed can no longer act (Demote at the deepest level it may reach, Promote at the top level) and so is disabled
+ * and drops focus. Null while the pressed button stays enabled, or when the command changed nothing
+ * (DeckCraft d65eca65 `focus_after_activation`).
+ */
+export function focusAfterOutline(nodes: SmartArtNode[], i: number, op: 'promote' | 'demote'): 'promote' | 'demote' | null {
+  const after = outlineLine(nodes, i, op);
+  if (!after) return null;
+  return outlineLine(after, i, op) ? null : op === 'promote' ? 'demote' : 'promote';
+}
+
 /**
  * SmartArt 디자인 › 텍스트 창 as a side pane (DeckCraft's panels/smartart.rs, PowerPoint's "여기에 텍스트 입력"): the
- * graphic's outline, one line per shape. Typing changes the graphic at once; Enter adds a shape after, Tab moves a line
- * a level down and Shift+Tab up, Backspace on an empty line takes the shape out.
+ * graphic's outline, one line per shape. Typing changes the graphic at once; Enter adds a shape after, Backspace on an
+ * empty line takes the shape out. Tab and Shift+Tab move focus on, out of the pane too (DeckCraft d65eca65: the pane
+ * no longer traps the keyboard); Alt+Shift+← / → and the pane's 수준 올리기 / 수준 내리기 buttons change a line's level.
  */
 export function SmartArtTextPane({ ed }: { ed: Ed }) {
   const owner = smartArtOwner(ed.elements, ed.selEls);
@@ -144,8 +179,13 @@ export function SmartArtTextPane({ ed }: { ed: Ed }) {
   const spec = synced && { ...synced, nodes: synced.nodes.map((n, i) => (stored[i] && stored[i].text.trim() === n.text ? { ...n, text: stored[i].text } : n)) };
   const nodes = spec?.nodes ?? [];
   const [focus, setFocus] = useState<number | null>(null);
+  // The line the pane's buttons act on: the one last focused.
+  const [row, setRow] = useState(0);
+  const [buttonFocus, setButtonFocus] = useState<'promote' | 'demote' | null>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  const outlineButtons = useRef<Record<'promote' | 'demote', HTMLButtonElement | null>>({ promote: null, demote: null });
   useEffect(() => { if (focus !== null) { inputs.current[focus]?.focus(); setFocus(null); } }, [focus, nodes.length]);
+  useEffect(() => { if (buttonFocus) { outlineButtons.current[buttonFocus]?.focus(); setButtonFocus(null); } }, [buttonFocus]);
   const apply = (next: SmartArtNode[], at?: number) => {
     if (!owner || !ed.canEdit) return;
     const r = relayoutSmartArt(ed.elements, owner.id, { nodes: normalizeNodes(next.length ? next : [{ text: '', level: 0 }]) }, scheme);
@@ -153,6 +193,13 @@ export function SmartArtTextPane({ ed }: { ed: Ed }) {
     ed.setElements(() => r.elements);
     ed.setSel(r.ids);
     if (at !== undefined) setFocus(at);
+  };
+  const current = Math.min(row, Math.max(0, nodes.length - 1));
+  const outline = (i: number, op: 'promote' | 'demote', refocus: boolean) => {
+    const next = outlineLine(nodes, i, op);
+    if (!next) return;
+    if (!refocus) setButtonFocus(focusAfterOutline(nodes, i, op));
+    apply(next, refocus ? i : undefined);
   };
   const layoutName = spec ? SMARTART_LAYOUT[spec.kind]?.[0] ?? spec.kind : '';
   return (
@@ -166,11 +213,14 @@ export function SmartArtTextPane({ ed }: { ed: Ed }) {
               <li key={i} style={{ paddingLeft: 8 + n.level * 18 }}>
                 <span className="smartart-bullet">{n.level ? '–' : '•'}</span>
                 <input ref={(el) => { inputs.current[i] = el; }} value={n.text} aria-label={`도형 ${i + 1} 텍스트`} disabled={!ed.canEdit}
+                  onFocus={() => setRow(i)}
                   onChange={(e) => apply(nodes.map((x, k) => (k === i ? { ...x, text: e.target.value } : x)))}
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing) return;
-                    if (e.key === 'Enter') { e.preventDefault(); apply([...nodes.slice(0, i + 1), { text: '', level: n.level }, ...nodes.slice(i + 1)], i + 1); }
-                    else if (e.key === 'Tab') { e.preventDefault(); apply(nodes.map((x, k) => (k === i ? { ...x, level: Math.max(0, x.level + (e.shiftKey ? -1 : 1)) } : x)), i); }
+                    const op = textPaneOutlineKey(e);
+                    // Tab / Shift+Tab are not handled here: they move focus on, out of the pane too.
+                    if (op) { e.preventDefault(); outline(i, op, true); }
+                    else if (e.key === 'Enter') { e.preventDefault(); apply([...nodes.slice(0, i + 1), { text: '', level: n.level }, ...nodes.slice(i + 1)], i + 1); }
                     else if (e.key === 'Backspace' && !n.text && nodes.length > 1) { e.preventDefault(); apply(nodes.filter((_, k) => k !== i), Math.max(0, i - 1)); }
                     else if (e.key === 'ArrowDown' && i < nodes.length - 1) { e.preventDefault(); inputs.current[i + 1]?.focus(); }
                     else if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); inputs.current[i - 1]?.focus(); }
@@ -179,8 +229,14 @@ export function SmartArtTextPane({ ed }: { ed: Ed }) {
               </li>
             ))}
           </ul>
-          <button type="button" className="smartart-add" disabled={!ed.canEdit} onClick={() => apply([...nodes, { text: '', level: 0 }], nodes.length)}>＋ 도형 추가</button>
-          <p className="task-foot">{layoutName} — Enter: 새 도형 · Tab / Shift+Tab: 수준 내리기 / 올리기</p>
+          <div className="smartart-pane-buttons">
+            <button type="button" className="smartart-add" disabled={!ed.canEdit} onClick={() => apply([...nodes, { text: '', level: 0 }], nodes.length)}>＋ 도형 추가</button>
+            <button type="button" ref={(el) => { outlineButtons.current.promote = el; }} title={`도형 ${current + 1}의 수준을 올립니다`}
+              disabled={!ed.canEdit || !outlineLine(nodes, current, 'promote')} onClick={() => outline(current, 'promote', false)}>⇦ 수준 올리기</button>
+            <button type="button" ref={(el) => { outlineButtons.current.demote = el; }} title={`도형 ${current + 1}의 수준을 내립니다`}
+              disabled={!ed.canEdit || !outlineLine(nodes, current, 'demote')} onClick={() => outline(current, 'demote', false)}>⇨ 수준 내리기</button>
+          </div>
+          <p className="task-foot">{layoutName} — Enter: 새 도형 · {MAC ? '수준 올리기 / 내리기 단추' : 'Alt+Shift+← / →: 수준 올리기 / 내리기'} · Tab: 다음 컨트롤</p>
         </>
       )}
     </div>

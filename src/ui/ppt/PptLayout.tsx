@@ -27,6 +27,7 @@ import { SUNDAY_STEPS } from '../../domain/sunday/wizardSteps';
 import { AddToPlaylistMenu } from '../AddToPlaylist';
 import { isPdfSlide } from '../../domain/importedSlides';
 import { allSlidesHidden, toggleSlidesHidden } from '../../domain/slideEditing';
+import { duplicateSlides, pastedSlidesAt } from '../../domain/sections';
 import { animationBadges } from '../../domain/animations';
 import { canGroup, canUngroup, deleteSelection, groupSelection, orderSelection, pasteStyle, routeConnectors, ungroupSelection } from '../../domain/editOps';
 import { selectedEls, type Ed, type TableRange, type TaskPane, type DialogKind } from './editor';
@@ -121,6 +122,8 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   const [backstage, setBackstage] = useState<false | BackstagePage>(false);
   const [find, setFind] = useState<null | 'find' | 'replace'>(null);
   const [preview, setPreview] = useState<null | 'transition' | 'animation'>(null);
+  // Bumped on every preview request, so a transition picked while one plays starts the preview over (DeckCraft f9e2910c).
+  const [previewRun, setPreviewRun] = useState(0);
   const [reading, setReading] = useState<false | { ids?: string[]; rehearse?: boolean }>(false);
   /** 번호 + Enter: the slide number being typed (forgotten a few seconds after the last digit). */
   const [jump, setJump] = useState('');
@@ -251,6 +254,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
     canEdit,
     updateSlide: (patch) => { if (!canEdit && !('notes' in patch && Object.keys(patch).length === 1)) { if (p?.protected) cmd.notify(PROTECTED_MESSAGE); return; } updateSlide(patch); },
     updatePres: (patch) => { if (!p) return; if (p.protected) return cmd.notify(PROTECTED_MESSAGE); dispatch({ type: 'presentation/update', id: p.id, patch }); },
+    duplicateSlides: () => dupSlides(picked().map((r) => r.slide.id)),
     pasteSlides: async (opts) => { if (!canPasteSlides()) return true; return (await pasteDeck(null, opts)) !== 'none'; },
     setElements: (fn) => { if (!canEdit || !slide) return; const next = routeConnectors(fn(slide.elements ?? [])); updateSlide({ elements: next.length ? next : undefined }); },
     addElement: (el: SlideElement) => { if (!canEdit || !slide) return; updateSlide({ elements: [...(slide.elements ?? []), el] }); setSel([el.id]); },
@@ -296,9 +300,9 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
       addMedia: (m) => dispatch({ type: 'media/add', media: m }),
       notify: cmd.notify,
       insert: (imported) => {
-        const group = slide?.group ?? '붙여넣은 슬라이드';
-        const added = imported.map((s) => ({ ...s, group }));
+        // The pasted slides join the section of the slide they follow (DeckCraft 14d92926).
         const at = slide ? p.slides.indexOf(slide) + 1 : p.slides.length;
+        const added = pastedSlidesAt(p.slides, at, imported, '붙여넣은 슬라이드');
         const slides = [...p.slides];
         slides.splice(at, 0, ...added);
         updateSlides(slides);
@@ -373,15 +377,10 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
         else deleteSlides(picked());
         return;
       }
-      // ⌘/Ctrl+D duplicates the slide when no object is selected, as in PowerPoint's slide pane.
+      // ⌘/Ctrl+D duplicates the picked slides when no object is selected, as in PowerPoint's slide pane.
       if (mod && !e.altKey && e.key.toLowerCase() === 'd' && p && slide && !sel.length) {
         e.preventDefault();
-        const copy = { ...slide, id: uid('s') };
-        const slides = [...p.slides];
-        slides.splice(p.slides.indexOf(slide) + 1, 0, copy);
-        updateSlides(slides);
-        cmd.setSlideId(copy.id);
-        setMulti([]);
+        dupSlides(picked().map((r) => r.slide.id));
         return;
       }
       // Enter adds a blank slide after the current one (Enter on a focused button still presses it).
@@ -451,13 +450,23 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
   }, [cmd.view, zoom]);
 
   /** The slides the pane menu's 슬라이드 숨기기 row acts on: the selection when the menu opened on one of it. */
+  /** 슬라이드 복제: the copies go as one run after the last picked slide, in its section (DeckCraft dab6de98); the last copy becomes current. */
+  const dupSlides = (ids: string[]) => {
+    if (!p || !ids.length) return;
+    if (p.protected) return cmd.notify(PROTECTED_MESSAGE);
+    const { slides, copies } = duplicateSlides(p.slides, ids, () => uid('s'));
+    if (!copies.length) return;
+    updateSlides(slides);
+    cmd.setSlideId(copies[copies.length - 1].id);
+    setMulti([]);
+  };
   const hideTargets = (id: string) => { const rows = picked(); return rows.some((r) => r.slide.id === id) ? rows.map((r) => r.slide.id) : [id]; };
   const slideMenu = (id: string, action: 'dup' | 'up' | 'down' | 'skip' | 'live') => {
     if (!p) return;
     const i = p.slides.findIndex((s) => s.id === id);
     const s = p.slides[i];
     const slides = [...p.slides];
-    if (action === 'dup') slides.splice(i + 1, 0, { ...s, id: uid('s') });
+    if (action === 'dup') { dupSlides(hideTargets(id)); setMenu(null); return; }
     if (action === 'up' && i > 0) [slides[i - 1], slides[i]] = [slides[i], slides[i - 1]];
     if (action === 'down' && i < slides.length - 1) [slides[i + 1], slides[i]] = [slides[i], slides[i + 1]];
     if (action === 'skip') { updateSlides(toggleSlidesHidden(p.slides, hideTargets(id))); setMenu(null); return; }
@@ -509,7 +518,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
     onReplace: () => setFind('replace'),
     onLink: () => setLinking(activeTextEditor()?.hasSelection() ? 'text' : 'object'),
     onComment: () => { setPane('comments'); setCommentDraft(true); },
-    onPreview: (w: 'transition' | 'animation') => setPreview(w),
+    onPreview: (w: 'transition' | 'animation') => { setPreview(w); setPreviewRun((n) => n + 1); },
     onOutline: () => cmd.setView(cmd.view === 'outline' ? 'normal' : 'outline'),
     onReading: () => setReading({}),
   };
@@ -624,7 +633,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
                     pickPicture={() => pickPictureFile(dispatch)} onPasteSlides={async (snap) => { if (!canPasteSlides()) return true; return (await pasteDeck(snap, { preferShapes: true })) !== 'none'; }} motionPaths onAddMedia={(m) => dispatch({ type: 'media/add', media: m })}
                     onLockedDelete={cmd.locked && state.live.slide?.id === slide.id ? () => cmd.notify(LOCK_MSG) : undefined}
                     onChange={(patch) => updateSlide(patch)} />
-                  {preview && <PlayPreview ed={ed} what={preview} onDone={() => setPreview(null)} />}
+                  {preview && <PlayPreview key={previewRun} ed={ed} what={preview} onDone={() => setPreview(null)} />}
                 </div>
               ) : (
                 <div className="ppt-empty">
