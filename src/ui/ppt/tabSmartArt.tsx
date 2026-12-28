@@ -1,6 +1,7 @@
 // SmartArt 디자인 — the contextual tab PowerPoint (and DeckCraft's ribbon/smartart.rs, "Diagram Design") adds while
 // a SmartArt graphic is selected: 그래픽 만들기 (텍스트 창, 도형 추가, 수준 올리기/내리기, 그림 삽입), 레이아웃,
 // SmartArt 스타일 (색 변경, 스타일), 원래대로 (그래픽 원래대로, 변환) and 정렬.
+import { textPaneLevelKey } from '../../domain/smartArtKeys';
 import { useEffect, useRef, useState } from 'react';
 import type { SlideElement } from '../../domain/types';
 import type { SmartArtNode } from '../../engine';
@@ -170,7 +171,11 @@ export function SmartArtTextPane({ ed }: { ed: Ed }) {
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing) return;
                     if (e.key === 'Enter') { e.preventDefault(); apply([...nodes.slice(0, i + 1), { text: '', level: n.level }, ...nodes.slice(i + 1)], i + 1); }
-                    else if (e.key === 'Tab') { e.preventDefault(); apply(nodes.map((x, k) => (k === i ? { ...x, level: Math.max(0, x.level + (e.shiftKey ? -1 : 1)) } : x)), i); }
+                    else if (e.key === 'Tab' || (e.altKey && e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft'))) {
+                      // Tab / Shift+Tab (and Alt+Shift+→ / ←) change the level; where it cannot change, Tab moves the focus on (DeckCraft d65eca65).
+                      const act = textPaneLevelKey(e, nodes.map((x) => x.level), i, /Mac|iPhone|iPad/.test(navigator.platform));
+                      if (act) { e.preventDefault(); apply(nodes.map((x, k) => (k === i ? { ...x, level: x.level + (act === 'demote' ? 1 : -1) } : x)), i); }
+                    }
                     else if (e.key === 'Backspace' && !n.text && nodes.length > 1) { e.preventDefault(); apply(nodes.filter((_, k) => k !== i), Math.max(0, i - 1)); }
                     else if (e.key === 'ArrowDown' && i < nodes.length - 1) { e.preventDefault(); inputs.current[i + 1]?.focus(); }
                     else if (e.key === 'ArrowUp' && i > 0) { e.preventDefault(); inputs.current[i - 1]?.focus(); }
@@ -180,7 +185,7 @@ export function SmartArtTextPane({ ed }: { ed: Ed }) {
             ))}
           </ul>
           <button type="button" className="smartart-add" disabled={!ed.canEdit} onClick={() => apply([...nodes, { text: '', level: 0 }], nodes.length)}>＋ 도형 추가</button>
-          <p className="task-foot">{layoutName} — Enter: 새 도형 · Tab / Shift+Tab: 수준 내리기 / 올리기</p>
+          <p className="task-foot">{layoutName} — Enter: 새 도형 · Tab / Shift+Tab: 수준 내리기 / 올리기 (바꿀 수 없으면 다음 항목으로 이동)</p>
         </>
       )}
     </div>
