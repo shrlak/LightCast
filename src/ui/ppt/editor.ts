@@ -29,6 +29,8 @@ export interface Ed {
   play: (opts?: { ids?: string[]; rehearse?: boolean }) => void;
   dispatch: Dispatch<Action>;
   cmd: Commands;
+  /** 선택한 슬라이드 복제: every picked slide, the copies after the last one in its section (DeckCraft dab6de98). */
+  duplicateSlides?: () => void;
   /** Paste slides found on the clipboard after the current slide (one undo step); false when the clipboard has none. */
   pasteSlides?: (opts?: { preferShapes?: boolean; browserRead?: boolean }) => Promise<boolean>;
   p: Presentation | null;

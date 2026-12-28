@@ -10,6 +10,7 @@ import { FEATURES, loadFeatures, setFeature, type FeatureId } from '../domain/fe
 import { X32SettingsCard } from './X32SettingsCard';
 import type { X32Settings } from '../domain/x32';
 import { ImportedFontsManager } from './ppt/FontImport';
+import { AUTO_PREVIEW_TRANSITIONS_LABEL, loadAutoPreviewTransitions, setAutoPreviewTransitions } from '../domain/transitionPreview';
 
 export type SettingsPage = 'general' | 'outputs' | 'remote' | 'ai' | 'devices';
 
@@ -100,6 +101,7 @@ function Card({ title, hint, children }: { title: ReactNode; hint?: ReactNode; c
 function GeneralPage({ desk, onFeatures }: { desk: ReturnType<typeof useDesktopInfo>; onFeatures: () => void }) {
   const [on, setOn] = useState(loadFeatures);
   const toggle = (id: FeatureId, value: boolean) => { setFeature(id, value); setOn(loadFeatures()); onFeatures(); };
+  const [autoPreview, setAutoPreview] = useState(loadAutoPreviewTransitions);
   return (
     <>
       {desktop && (desk ? <DesktopUpdate info={desk.info} /> : <Loading />)}
@@ -107,6 +109,12 @@ function GeneralPage({ desk, onFeatures }: { desk: ReturnType<typeof useDesktopI
         <dl className="shortcut-list">
           {SHORTCUTS.map(([k, label]) => <div key={k}><dt><kbd>{k}</kbd></dt><dd>{label}</dd></div>)}
         </dl>
+      </Card>
+      <Card title="편집" hint="이 컴퓨터에서만 적용됩니다.">
+        <label className="settings-switch">
+          <span><b>{AUTO_PREVIEW_TRANSITIONS_LABEL}</b><small className="muted">전환 탭에서 화면 전환이나 효과 옵션을 고르면 바로 재생합니다.</small></span>
+          <input type="checkbox" checked={autoPreview} onChange={(e) => { setAutoPreviewTransitions(e.target.checked); setAutoPreview(e.target.checked); }} />
+        </label>
       </Card>
       <Card title="글꼴" hint="내 컴퓨터의 글꼴 파일을 가져오면 편집 화면과 모든 출력 화면에서 쓸 수 있습니다. 글꼴의 저작권 · 사용 허가를 확인하세요.">
         <ImportedFontsManager />

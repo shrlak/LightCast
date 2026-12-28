@@ -74,11 +74,11 @@ describe('comments stay attached to the copies of their objects (a0145d81, d8aad
     expect(dialogs).not.toMatch(/cloneSlideObjects\(s\), comments: undefined/);
   });
   it('already so: a duplicated slide (Ctrl+D, 선택한 슬라이드 복제, the pane menu) keeps its objects\' ids, so every anchor names an object of the copy', () => {
-    // LightCast's ids for objects are per slide; the copy is `{ ...slide, id: uid('s') }` at each of those sites.
-    const layout = readFileSync(join(__dirname, '../src/ui/ppt/PptLayout.tsx'), 'utf8');
+    // LightCast's ids for objects are per slide; every site copies through `duplicateSlides` (domain/sections.ts),
+    // which spreads the slide and gives only the slide a new id (see deckcraftSync25Sections.test.ts).
+    const sectionsSrc = readFileSync(join(__dirname, '../src/domain/sections.ts'), 'utf8');
     const ribbon = readFileSync(join(__dirname, '../src/ui/ppt/tabsMain.tsx'), 'utf8');
-    expect(layout).toContain("const copy = { ...slide, id: uid('s') };");
-    expect(layout).toContain("slides.splice(i + 1, 0, { ...s, id: uid('s') })");
+    expect(sectionsSrc).toContain('{ ...s, id: newId() }');
     expect(ribbon).toContain("insert(() => ({ ...slide, id: uid('s') }))");
     const copy: Slide = { ...src, id: 'copy' };
     for (const c of copy.comments!.filter((x) => x.elementId && src.elements!.some((e) => e.id === x.elementId))) {

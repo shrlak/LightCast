@@ -86,6 +86,16 @@ export function SpellingPane({ ed }: { ed: Ed }) {
 
 export const LANGUAGES: [string, string][] = [['ko-KR', '한국어'], ['en-US', '영어(미국)'], ['en-GB', '영어(영국)'], ['ja-JP', '일본어'], ['zh-CN', '중국어(간체)'], ['zh-TW', '중국어(번체)'], ['es-ES', '스페인어'], ['fr-FR', '프랑스어'], ['de-DE', '독일어']];
 
+/** The language Up / Down / Home / End moves to in the Language list (null: the key does not move it). */
+export function languageStep(current: string, key: string, tags: string[] = LANGUAGES.map(([v]) => v)): string | null {
+  const at = tags.indexOf(current);
+  if (key === 'Home') return tags[0];
+  if (key === 'End') return tags[tags.length - 1];
+  if (key === 'ArrowDown') return tags[at < 0 ? 0 : Math.min(at + 1, tags.length - 1)];
+  if (key === 'ArrowUp') return tags[at < 0 ? 0 : Math.max(at - 1, 0)];
+  return null;
+}
+
 /** Review › Language › Set Proofing Language: for the selected text boxes, or for all text. */
 export function LanguageDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const texty = ed.selEls.filter((e) => e.kind === 'text' || e.kind === 'shape' || e.kind === 'table');
@@ -93,6 +103,12 @@ export function LanguageDialog({ ed, onClose }: { ed: Ed; onClose: () => void })
   const [lang, setLang] = useState(first?.lang ?? ed.slide?.lang ?? 'ko-KR');
   const [noProof, setNoProof] = useState(!!(first?.noProof ?? ed.slide?.noProof));
   const [all, setAll] = useState(!texty.length);
+  // A language the list does not name (one from an imported file) is still shown, as its tag, so it stays visible and selected.
+  const [extra] = useState(() => (LANGUAGES.some(([v]) => v === lang) ? null : lang));
+  const rows: [string, string][] = extra ? [...LANGUAGES, [extra, extra]] : LANGUAGES;
+  // The list shows the current language when the dialog opens (once: the wheel may then scroll it away).
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, []);
   const ok = () => {
     const p = ed.p;
     if (!p) return;
@@ -103,9 +119,24 @@ export function LanguageDialog({ ed, onClose }: { ed: Ed; onClose: () => void })
   };
   return (
     <Dialog title="언어" onClose={onClose} onOk={ok} okDisabled={!ed.canEdit}>
-      <Field label="선택한 텍스트를 다음 언어로 표시">
-        <select value={lang} onChange={(e) => setLang(e.target.value)}>{LANGUAGES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
-      </Field>
+      <div className="dlg-field">
+        <span id="lang-list-label">선택한 텍스트를 다음 언어로 표시</span>
+        {/* A list, as in PowerPoint (DeckCraft 689277e4): the chosen language is highlighted and announced as selected. */}
+        <div ref={list} className="dlg-list lang-list" role="listbox" aria-labelledby="lang-list-label" tabIndex={0}
+          aria-activedescendant={`lang-opt-${lang}`}
+          onKeyDown={(e) => {
+            const next = languageStep(lang, e.key, rows.map(([v]) => v));
+            if (!next) return;
+            e.preventDefault();
+            setLang(next);
+            e.currentTarget.querySelector(`#lang-opt-${next}`)?.scrollIntoView?.({ block: 'nearest' });
+          }}>
+          {rows.map(([v, l]) => (
+            <button key={v} id={`lang-opt-${v}`} type="button" role="option" aria-selected={lang === v} tabIndex={-1}
+              className={lang === v ? 'on' : ''} onClick={() => setLang(v)}>{l}</button>
+          ))}
+        </div>
+      </div>
       <Check label="맞춤법 또는 문법 검사 안 함" checked={noProof} onChange={setNoProof} />
       <Check label="모든 텍스트에 적용 (프레젠테이션 전체)" checked={all} onChange={setAll} />
     </Dialog>
