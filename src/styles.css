@@ -2395,6 +2395,8 @@ body.gray-view .canvas-frame { filter: grayscale(1); }
 .smartart-lines input:focus { border-color: #2e9e66; outline: none; }
 .smartart-bullet { width: 10px; text-align: center; color: #605e5c; }
 .smartart-add { margin: 4px 12px; align-self: flex-start; }
+.smartart-pane-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 12px; align-items: center; }
+.smartart-pane-buttons .smartart-add { margin: 0; }
 
 /* 보기 › 슬라이드 마스터: the master and its layouts in the slide list */
 .master-left { overflow-y: auto; }

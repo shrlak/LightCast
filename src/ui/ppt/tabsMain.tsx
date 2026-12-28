@@ -78,7 +78,7 @@ export function NewSlideButton({ ed, big = true }: { ed: Ed; big?: boolean }) {
         )}
         </div>
         <MenuSep />
-        <MenuItem icon="⧉" label="선택한 슬라이드 복제" hint="Ctrl+D" disabled={!slide} onClick={() => { if (slide) insert(() => ({ ...slide, id: uid('s') })); close(); }} />
+        <MenuItem icon="⧉" label="선택한 슬라이드 복제" hint="Ctrl+D" disabled={!slide} onClick={() => { if (slide) { if (ed.duplicateSlides) ed.duplicateSlides(); else insert(() => ({ ...slide, id: uid('s') })); } close(); }} />
         <MenuItem icon="☰" label="개요에서 슬라이드…" disabled={!p} onClick={() => { ed.setDialog('outline'); close(); }} />
         <MenuItem icon="♻" label="슬라이드 다시 사용…" disabled={!p} onClick={() => { ed.setDialog('reuse'); close(); }} />
       </>
