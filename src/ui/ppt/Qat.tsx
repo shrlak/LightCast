@@ -2,7 +2,7 @@
 // Customize menu's checkboxes, a right-click on any ribbon button to add it, a right-click on a toolbar button
 // to remove or move it, and 기본값으로 다시 설정.
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
-import { QAT_COMMANDS, QAT_DEFAULTS, addQat, loadQat, moveQat, qatKey, qatLabel, qatShortcut, qatShortcutLabel, removeQat, saveQat, sameItem, toggleQat, type QatCommand, type QatItem } from '../../domain/qat';
+import { QAT_COMMANDS, QAT_DEFAULTS, addQat, loadQat, moveQat, qatKey, qatLabel, qatRunsInBackstage, qatShortcut, qatShortcutLabel, removeQat, saveQat, sameItem, toggleQat, type QatCommand, type QatItem } from '../../domain/qat';
 import { buttonLabel, findButton, groupOf } from './commandIndex';
 import { isTextField } from './canvasFocus';
 
@@ -53,6 +53,8 @@ export function QuickAccess({ items, setItems, run, enabled, press }: {
       const { items: list, run: doRun, enabled: on, press: doPress } = latest.current;
       const it = list[i];
       if (!it) return;
+      // 파일 (Backstage) hides the toolbar; only its own pages can be reached from it there.
+      if (document.querySelector('.backstage') && !qatRunsInBackstage(it)) return;
       e.preventDefault();
       if (it.kind === 'command') { if (on(it.id)) doRun(it.id); } else doPress(it);
     };

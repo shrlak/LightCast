@@ -191,6 +191,8 @@ function addChartElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideElement, 
     titleColor: text, legendColor: text, catAxisLabelColor: text, valAxisLabelColor: text, dataLabelColor: text,
     valGridLine: ch.gridlines === false ? { style: 'none' as const } : undefined,
     ...(ch.palette ? { chartColors: paletteColors(ch.palette, ch.series.length) } : {}),
+    // The chart area's border (c:chartSpace/c:spPr/a:ln), as it was read (DeckCraft 1518d24a).
+    ...(el.stroke && el.stroke !== 'transparent' ? { chartArea: { border: { color: hex(el.stroke), pt: (el.strokeWidth ?? 1.5) * 0.5 }, roundedCorners: false } } : {}),
   };
   const rows = Math.max(ch.categories.length, ...ch.series.map((sr) => sr.values.length));
   const labels = Array.from({ length: rows }, (_, i) => ch.categories[i] ?? '');

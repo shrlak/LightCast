@@ -272,11 +272,20 @@ export function TableElement({ el }: { el: SlideElement }) {
   );
 }
 
+/** The chart area's border (차트 영역 서식 › 테두리, DeckCraft 1518d24a): drawn inside the chart's frame, over the plot. */
+export function chartBorderCss(el: Pick<SlideElement, 'stroke' | 'strokeWidth' | 'w' | 'h'>): CSSProperties {
+  if (!el.stroke || el.stroke === 'transparent' || el.stroke === 'none') return {};
+  const w = el.strokeWidth ?? 1.5;
+  if (!(w > 0) || !(el.w > 0) || !(el.h > 0)) return {};
+  const sw = Math.min(w, el.w / 2, el.h / 2);
+  return { outline: `${sw}px solid ${el.stroke}`, outlineOffset: -sw };
+}
+
 export function ChartElement({ el }: { el: SlideElement }) {
   useEngineEpoch();
   if (!el.chart) return null;
   const svg = chartSvg({ ...el.chart, textColor: el.chart.textColor ?? el.color ?? '#ffffff' }, Math.round(el.w), Math.round(el.h), el.chart.scheme, drawnFamily(el.fontFamily));
-  const box: CSSProperties = { position: 'absolute', left: el.x, top: el.y, width: el.w, height: el.h, opacity: el.opacity ?? 1, transform: elementTransform(el), background: el.fill, filter: effects(el), ...effectCss(el) };
+  const box: CSSProperties = { position: 'absolute', left: el.x, top: el.y, width: el.w, height: el.h, opacity: el.opacity ?? 1, transform: elementTransform(el), background: el.fill, filter: effects(el), ...effectCss(el), ...chartBorderCss(el) };
   // The SVG is built by the engine, which escapes every label.
   return svg ? <div data-chart style={box} dangerouslySetInnerHTML={{ __html: svg }} /> : <div style={{ ...box, outline: '2px dashed #888' }} />;
 }

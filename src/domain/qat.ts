@@ -31,6 +31,13 @@ export const QAT_DEFAULTS: QatItem[] = [
   { kind: 'command', id: 'save' }, { kind: 'command', id: 'undo' }, { kind: 'command', id: 'redo' }, { kind: 'command', id: 'fromStart' },
 ];
 
+/**
+ * What the toolbar can still do while 파일 (Backstage) covers the window: go to its own pages. Everything else
+ * works on the open document behind it, so it waits until Backstage is closed (DeckCraft 791f87ca).
+ */
+export const QAT_IN_BACKSTAGE: readonly QatCommand[] = ['home', 'open'];
+export const qatRunsInBackstage = (i: QatItem) => i.kind === 'command' && QAT_IN_BACKSTAGE.includes(i.id);
+
 const KEY = 'lightcast.qat';
 
 export const qatKey = (i: QatItem) => (i.kind === 'command' ? `cmd:${i.id}` : `rb:${i.tab}›${i.group ?? ''}›${i.label}`);

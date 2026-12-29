@@ -233,3 +233,19 @@ export function chartLook(xml: MNode, theme: DmlTheme, pxPerPt: number): Pick<Ch
   };
 }
 
+
+/**
+ * The outer chart border (c:chartSpace/c:spPr/a:ln, PowerPoint's 차트 영역 서식 › 테두리) as the chart object's outline,
+ * in canvas pixels at `pxPerPt` (DeckCraft 1518d24a). A line set to 선 없음, or with no colour, is no border; a line
+ * without a width is PowerPoint's 0.75 pt.
+ */
+export function chartBorder(xml: MNode, theme: DmlTheme, pxPerPt: number): { stroke?: string; strokeWidth?: number } {
+  const space = find(xml, 'chartSpace')[0] ?? xml;
+  const ln = path(space, 'spPr', 'ln');
+  if (!ln || child(ln, 'noFill')) return {};
+  const color = colorIn(child(ln, 'solidFill'), theme)?.hex ?? colorIn(path(ln, 'gradFill', 'gsLst', 'gs'), theme)?.hex;
+  if (!color) return {};
+  const emu = Number(ln.attrs.w ?? 9525);
+  const pt = Number.isFinite(emu) && emu > 0 ? emu / 12700 : 0.75;
+  return { stroke: color, strokeWidth: Math.max(0.5, Math.round(pt * pxPerPt * 10) / 10) };
+}

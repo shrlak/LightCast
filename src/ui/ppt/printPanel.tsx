@@ -2,7 +2,8 @@
 // outline), the Slides range ("1-3, 5"), hidden slides, frame, colour (color / grayscale / black & white),
 // scale to fit — with a live preview. Printing goes through the browser's print dialog, which also
 // offers "Save as PDF".
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { printPreviewHeight, printPreviewScale } from '../../domain/printPreviewFit';
 import type { Presentation } from '../../domain/types';
 import { COLOR_LABEL, DEFAULT_PRINT, printPages, type ColorMode, type HandoutPerPage, type PrintOptions, type PrintWhat } from '../../domain/filePrint';
 import { printHtml } from '../printHtml';
@@ -77,14 +78,41 @@ export function PrintPanel({ ed, onMaster, onChords }: { ed: Ed; onMaster: () =>
       <div className="bs-print-preview">
         <h2>미리 보기{sel.pages.length ? ` · ${sel.pages.length}장` : ''}</h2>
         {o.what === 'outline' ? <p className="bs-note">개요는 슬라이드마다 텍스트와 노트를 한 페이지에 이어서 인쇄합니다.</p> : (
-          <div className={`page-preview print-preview ${o.landscape || o.what === 'slides' ? 'landscape' : ''}`}>
-            <div className="page-preview-inner">
-              <PrintPages ed={ed} mode={mode!} handout={p.handoutMaster} notes={p.notesMaster} o={o} limit={2} />
-            </div>
-          </div>
+          <FittedPreview landscape={o.landscape || o.what === 'slides'} watch={`${o.what}|${o.perPage}|${o.landscape}|${sel.pages.length}`}>
+            <PrintPages ed={ed} mode={mode!} handout={p.handoutMaster} notes={p.notesMaster} o={o} limit={2} />
+          </FittedPreview>
         )}
       </div>
       {running && mode && <PrintRun ed={ed} mode={mode} o={o} pdf={running === 'pdf'} dpi={pdfResolution(smaller)} onDone={() => setRunning(null)} />}
+    </div>
+  );
+}
+
+/**
+ * The preview box, as tall as the window leaves room for, with its first page scaled to fit it whole, both ways
+ * (DeckCraft 791f87ca). Until the page is measured the stylesheet's fixed scale applies.
+ */
+function FittedPreview({ landscape, watch, children }: { landscape: boolean; watch: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ h: number; scale: number | null }>(() => ({ h: printPreviewHeight(typeof window === 'undefined' ? 0 : window.innerHeight), scale: null }));
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const measure = () => {
+      const h = printPreviewHeight(window.innerHeight);
+      const page = el.querySelector<HTMLElement>('.print-page');
+      const scale = page ? printPreviewScale({ w: el.clientWidth, h }, { w: page.offsetWidth, h: page.offsetHeight }) : null;
+      setFit((f) => (f.h === h && f.scale === scale ? f : { h, scale }));
+    };
+    measure();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    ro?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => { ro?.disconnect(); window.removeEventListener('resize', measure); };
+  }, [watch, landscape]);
+  return (
+    <div ref={box} className={`page-preview print-preview ${landscape ? 'landscape' : ''}`} style={{ height: fit.h }}>
+      <div className="page-preview-inner" style={fit.scale ? { transform: `scale(${fit.scale})` } : undefined}>{children}</div>
     </div>
   );
 }

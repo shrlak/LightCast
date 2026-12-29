@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=d65eca6538e956bf0a0ef92cb60ff084379e7271
+DECKCRAFT_SYNCED=28d8cb941f6c330bcd67bcef0a93632717a86956
 ```
 
-(DeckCraft `origin/main` on 2026-12-28, `d65eca65`.)
+(DeckCraft `origin/main` on 2026-12-29, `28d8cb94`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -961,3 +961,22 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     (`ui/ppt/TellMe.tsx`). DeckCraft's icon sheet has no LightCast form.
   - Skipped: ROADMAP and parity docs. No Rust changed; the wasm was not rebuilt. Tests:
     `tests/deckcraftSync25{Sections,Transitions,SmartArt,Ui}.test.ts`.
+- `d65eca6..28d8cb9` (8 non-merge commits, 2026-12-28 to 2026-12-29), v1.7.3:
+  - 슬라이드 다시 사용 (`875e0899`): the copies' links to another slide of the source deck follow the copy when that slide is
+    reused in the same insert; a link to a slide not reused (클릭 / 마우스를 가져갈 때 actions, a Slide Zoom's slide) is
+    removed and a zoom's 확대/축소로 돌아가기 after such a slide is cleared; next / previous / web links stay. The status
+    message says how many links were removed (`domain/reuseLinks.ts`, `ReuseDialog` in `ui/ppt/dialogsMore.tsx`). A zoom
+    whose slide was not reused stays as its picture. DeckCraft's master / layout / list-style link handling has no
+    LightCast form: text-run links are web addresses only, and reused slides carry their master objects on the slide.
+  - Charts (`1518d24a`): the outer chart border (`c:chartSpace/c:spPr/a:ln`) is read on PPTX import into the chart
+    object's outline (`chartBorder` in `io/pptxChart.ts`; 선 없음 or no colour is none, no width is 0.75 pt), drawn inside
+    the chart's frame (`chartBorderCss` in `ui/EngineElements.tsx`) and saved as the chart area's line (`io/pptxExport.ts`).
+  - Text boxes (`4daa5f9d`): already so. A `txBox` whose `a:bodyPr` has no autofit element imports as 자동 맞춤 안 함
+    (`autoFit: false`) and keeps its size; text boxes drawn in LightCast store `'resize'` themselves (test added).
+  - 파일 › 인쇄 and the Quick Access Toolbar (`791f87ca`): the preview box takes the window's height (160–560 px) and its
+    first page is scaled to fit whole, both ways (`domain/printPreviewFit.ts`, `FittedPreview` in `ui/ppt/printPanel.tsx`;
+    a portrait page used to be cut off at the bottom). Backstage already covers the toolbar; its Alt+1…9 keys now run only
+    홈 and 열기 while Backstage is open (`qatRunsInBackstage` in `domain/qat.ts`), and those switch Backstage's page.
+  - Skipped: Linux package repository setup (`28d8cb94`), CI Harden-Runner egress (`d5c95346`), ACCESSIBILITY.md
+    (`b1698c3d`), roadmap and parity docs (`e7d16e6a`). No Rust changed; the wasm was not rebuilt. Tests:
+    `tests/deckcraftSync26.test.ts`.

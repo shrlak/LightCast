@@ -38,8 +38,8 @@ describe('reused slides join the section of the slide they follow (ac4198eb, 3c5
   });
   it('슬라이드 다시 사용 inserts through it', () => {
     const src = readFileSync(join(__dirname, '../src/ui/ppt/dialogsMore.tsx'), 'utf8');
-    const dialog = src.slice(src.indexOf('function ReuseDialog'), src.indexOf('function ReuseDialog') + 1200);
-    expect(dialog).toMatch(/\)\), true\);/);
+    const dialog = src.slice(src.indexOf('function ReuseDialog'), src.indexOf('function ReuseDialog') + 1600);
+    expect(dialog).toMatch(/insertSlides\(ed, [^;]+, true\);/);
     expect(src).toMatch(/joinSection \? joinSectionAt\(p\.slides, at, list\)/);
   });
 });

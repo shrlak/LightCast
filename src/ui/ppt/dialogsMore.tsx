@@ -25,6 +25,7 @@ import { SMARTART_CATEGORIES, SMARTART_LAYOUT, SMARTART_STYLE, smartArtColorLabe
 import type { DialogKind, Ed } from './editor';
 import { GridGuidesDialog, ViewZoomDialog } from './viewDialogs';
 import { cloneSlideObjects, selectionUnits } from '../../domain/editOps';
+import { relinkReusedSlides, reuseMessage } from '../../domain/reuseLinks';
 import { aspectLocked, fromCm, holdsTableOrChart, sizeUnit, toCm, type SizeSpec } from '../../domain/shapeOps';
 import { InsertDialogs } from './dialogsInsert';
 import { SlideSizeDialog, ThemeColorsDialog, ThemeFontsDialog } from './designTab';
@@ -356,11 +357,15 @@ function ReuseDialog({ ed, onClose }: { ed: Ed; onClose: () => void }) {
   const src = others.find((x) => x.id === from);
   const reuse = (list: Slide[]) => {
     if (!src || !ed.canEdit) return;
-    insertSlides(ed, list.map((s) => ({
-      ...s, id: uid('s'), ...cloneSlideObjects(s),
+    const ids = new Map(list.map((s) => [s.id, uid('s')] as const));
+    const copies = list.map((s) => ({
+      ...s, id: ids.get(s.id)!, ...cloneSlideObjects(s),
       ...(keep ? { background: s.background ?? resolveBackground(s, src) ?? undefined } : { background: undefined, style: undefined }),
-    } as Slide)), true);
-    ed.cmd.notify(`슬라이드 ${list.length}장을 넣었습니다`);
+    } as Slide));
+    // Links among the reused slides follow their copies; links to a slide left behind are removed (DeckCraft 875e0899).
+    const { slides, lost } = relinkReusedSlides(copies, ids);
+    insertSlides(ed, slides, true);
+    ed.cmd.notify(reuseMessage(list.length, lost));
   };
   return (
     <Dialog title="슬라이드 다시 사용" onClose={onClose} wide>
