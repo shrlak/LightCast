@@ -2122,7 +2122,7 @@ body[data-view='mixer'] { background: #15171b; overflow: auto; }
 .bs-opt input[aria-invalid="true"] { border-color: #a4262c; }
 .bs-print-links { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 6px; }
 .bs-print-preview { flex: 1; min-width: 320px; }
-.bs-print-preview .page-preview { height: 380px; }
+.bs-print-preview .page-preview { height: 380px; } /* FittedPreview (printPanel.tsx) sets the height and the page's scale from the window. */
 .print-slide.noframe { border: 0; }
 .print-page.slide-page.no-fit .print-slide { width: 78%; }
 /* View › Grayscale: the slide pictures in the editor, thumbnails, sorter, reading view and print. */

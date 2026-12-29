@@ -736,7 +736,7 @@ export function PptLayout({ state, dispatch, cmd }: Props) {
       {dialog && <Dialogs ed={ed} kind={dialog} onClose={() => setDialog(null)} />}
       {find && <FindReplaceDialog ed={ed} replace={find === 'replace'} onClose={() => setFind(null)} onReveal={() => setPaneReveal((n) => n + 1)} />}
       {reading && <ReadingView ed={ed} ids={reading.ids} rehearse={reading.rehearse} onClose={() => setReading(false)} />}
-      {backstage && <Backstage ed={ed} initial={backstage} onClose={() => setBackstage(false)} />}
+      {backstage && <Backstage key={backstage} ed={ed} initial={backstage} onClose={() => setBackstage(false)} />}
     </div>
   );
 }

@@ -22,7 +22,7 @@ import { stopsCss } from './odpGeometry';
 import { colorOf, EMU_PER_PX, fillFromNode, mergeStyle, nodeToElements, OFFICE_THEME, readDmlTheme, type DmlContext, type DmlTheme, type Inherit } from './drawingml';
 import { child, find, kids, local, parseMarkup, path, textOf, type MNode } from './markup';
 import { readTable } from './pptxTable';
-import { chartLook, deckScheme, readChart, readChartEx } from './pptxChart';
+import { chartBorder, chartLook, deckScheme, readChart, readChartEx } from './pptxChart';
 import { officeFont } from '../fonts';
 import { readAnimations, readMediaTiming, readTransition } from './pptxTiming';
 import { newReport, note, slideWarnings, type ImportReport } from './importReport';
@@ -512,7 +512,7 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
           if (!res) { note(report, '차트', 'dropped', n, '읽을 수 없는 차트 종류라서'); return null; }
           note(report, '차트', res.approximated.length ? 'approximated' : 'converted', n, res.approximated.length ? `편집 가능한 차트로 (${res.approximated.join(', ')} 제외)` : '편집 가능한 차트로');
           // The deck's own accents and the chart's text size, as PowerPoint draws it (2 px per point; scaleElement fits it).
-          return [{ id: uid('el'), kind: 'chart', ...base, chart: { ...res.chart, ...chartLook(xml!, theme, 2) } }];
+          return [{ id: uid('el'), kind: 'chart', ...base, ...chartBorder(xml!, theme, 2), chart: { ...res.chart, ...chartLook(xml!, theme, 2) } }];
         }
         const dgm = gd && gd.children.find((c) => local(c) === 'relIds');
         if (dgm) {
