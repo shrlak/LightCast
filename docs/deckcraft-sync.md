@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=28d8cb941f6c330bcd67bcef0a93632717a86956
+DECKCRAFT_SYNCED=4771b483835fa747492bade0a9544b691b710b35
 ```
 
-(DeckCraft `origin/main` on 2026-12-29, `28d8cb94`.)
+(DeckCraft `origin/main` on 2026-12-31, `4771b483`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -980,3 +980,19 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
   - Skipped: Linux package repository setup (`28d8cb94`), CI Harden-Runner egress (`d5c95346`), ACCESSIBILITY.md
     (`b1698c3d`), roadmap and parity docs (`e7d16e6a`). No Rust changed; the wasm was not rebuilt. Tests:
     `tests/deckcraftSync26.test.ts`.
+- `28d8cb9..4771b48` (23 non-merge commits, 2026-12-29 to 2026-12-31), v1.7.4:
+  - 발표자 보기 over 모든 슬라이드 (`f4be76ff`, #3360): 일시 중지 / 다시 설정, 검정 / 흰색 화면 and 모든 슬라이드 itself were
+    already live there (the grid covers only the slide pane; tests added). New: ◀ 이전, 다음 ▶, 확대 and the next-slide
+    preview are disabled while the grid is open (title: 모든 슬라이드 보기를 닫으면 사용할 수 있습니다), and the keys that need
+    the slide (다음, 이전, a slide number, Home / End, + / −, E) wait for the grid to close instead of moving the show behind
+    it; G / − again closes the grid, and Enter / Space on a slide in the grid presses only that slide. The same holds on the
+    audience screen's own grid, where 검정 / 흰색 화면 wait too (DeckCraft's `works_over_grid`: `worksOverGrid` and
+    `gridKey` in `domain/showScreen.ts`, used by `ui/ppt/PresenterView.tsx` and `views/OutputView.tsx`).
+  - Skipped: automation-roots file access (`1d801bbc`, `f1bf2db3`, `6659d520`, `76cac098`, `57838066`, `e03cac9e`,
+    `56a72569`, `14c3bf73`, `0eba3697`, `a461ff46`, `66e96de7`, `d8aa9376`, `bb7ae2c1`, `33d56381`, `5dfae7d2`; LightCast
+    has no automation file access), the deckcraft-web postMessage host bridge with its confirmed saves (`4771b483`; its
+    `Session::confirm_saved` / `save_origin` path runs only when the page keeps the file, `saves_to_page`, and the desktop
+    Save is unchanged; LightCast is Electron, keeps no saved/unsaved document state, and its engine has no
+    `recovery::instance_id`, so the wasm `std::process::id` fix does not apply either), nightly signer CI (`c2ba5db6`,
+    `dba399f6`, `f279e50a`, `fe772c64`, `6a3377d9`) and Linux postinst packaging (`930e440b`). No Rust changed; the wasm
+    was not rebuilt. Tests: `tests/deckcraftSync27Show.test.ts`.

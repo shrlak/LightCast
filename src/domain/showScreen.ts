@@ -221,6 +221,35 @@ export function arrowHidden(arrow: 'auto' | 'visible' | 'hidden', o: { awake: bo
   return arrow === 'auto' && !o.awake && o.pointer === 'arrow' && !o.menu && !o.zoomArm;
 }
 
+/**
+ * Whether a show key still does its work while 모든 슬라이드 보기 covers the slide in that window (DeckCraft's
+ * `works_over_grid`, f4be76ff): the grid covers the slide, not the timer, and the presenter's grid leaves the audience
+ * screen in view, so 검정 화면 / 흰색 화면 still work there. 모든 슬라이드 보기 (G / −) closes the grid; Esc is the grid's
+ * own. Moving, going to a slide, typing its number, zooming and clearing ink need the slide and wait for the grid to
+ * close. Classify with `showKey(key, '', { count })` (no number typed, the show not ended), so Space is 다음, not 쇼 마침.
+ */
+export function worksOverGrid(k: ShowKey, screen: 'presenter' | 'audience'): boolean {
+  switch (k.do) {
+    case 'all': case 'end': return true;
+    case 'black': case 'white': return screen === 'presenter';
+    default: return false;
+  }
+}
+
+/**
+ * A key pressed while 모든 슬라이드 보기 is open: 'pass' lets the show (or the window) have it, 'close' closes the grid
+ * (G / − again, as in DeckCraft), 'hold' does nothing — the key is kept from the show behind the grid. Enter or Space on a
+ * slide in the grid is 'press': the slide's own button takes it, and the show does not also move on.
+ */
+export function gridKey(e: { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; onButton?: boolean }, screen: 'presenter' | 'audience'): 'pass' | 'close' | 'hold' | 'press' {
+  if (e.ctrlKey || e.metaKey || e.altKey) return 'pass';
+  if (e.onButton && (e.key === 'Enter' || e.key === ' ')) return 'press';
+  const k = showKey(e.key, '', { count: 0 });
+  if (!k) return 'pass';
+  if (k.do === 'all') return 'close';
+  return worksOverGrid(k, screen) ? 'pass' : 'hold';
+}
+
 /** The window event that opens 모든 슬라이드 보기 in the presenter view. */
 export const SHOW_ALL_EVENT = 'lightcast:show-all-slides';
 

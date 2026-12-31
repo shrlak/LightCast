@@ -13,7 +13,7 @@ import { CaptionBand } from '../ui/ppt/captionTools';
 import { AllSlidesGrid, PointerSurface, ShowContextMenu, ShowHelp, ShowToolbar, pointerKey, useAwake, usePointerState, type ShowControl } from '../ui/ppt/showScreen';
 import { loadLibrary } from '../domain/persistence';
 import { showPages } from '../domain/live';
-import { arrowHidden, type ScreenAction } from '../domain/showScreen';
+import { arrowHidden, gridKey, type ScreenAction } from '../domain/showScreen';
 import { ShowWheel, wheelActions } from '../domain/showWheel';
 import { transitionPlaying } from '../domain/showTransition';
 import { drawnTransition } from '../domain/transitionClock';
@@ -78,6 +78,14 @@ export function OutputView() {
       if (e.key === 'F1') { e.preventDefault(); setHelp(true); return; }
       // Esc first cancels this screen's armed 슬라이드 확대 click (DeckCraft's Cancel) before it reaches the show.
       if (e.key === 'Escape' && psRef.current.zoomArm) { e.preventDefault(); psRef.current.setZoomArm(false); return; }
+      // While 모든 슬라이드 보기 is open on this screen (DeckCraft f4be76ff): G / − closes it, and the keys that need the
+      // slide (다음, 이전, a slide number, 확대, 검정 / 흰색 화면, E) wait for it to close instead of moving the show behind it.
+      if (allRef.current) {
+        const what = gridKey({ key: e.key, onButton: !!(e.target as Element | null)?.closest?.('.show-all button') }, 'audience');
+        if (what === 'press') return;
+        if (what === 'close') { e.preventDefault(); setAll(false); return; }
+        if (what === 'hold') { e.preventDefault(); return; }
+      }
       // 모든 슬라이드 보기 (G or −) opens on this screen.
       if ((e.key === 'g' || e.key === 'G' || (e.key === '-' && !latest.current?.zoom)) && !allRef.current) { e.preventDefault(); setAll(true); return; }
       // Every other key drives the show from the console, like PowerPoint's slide show window.
