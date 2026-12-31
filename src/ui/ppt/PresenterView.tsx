@@ -1,6 +1,6 @@
 import { useEffect, useState, type Dispatch } from 'react';
 import { liveActionFor } from '../../domain/showActions';
-import { SHOW_ALL_EVENT } from '../../domain/showScreen';
+import { SHOW_ALL_EVENT, gridKey } from '../../domain/showScreen';
 import { AllSlidesGrid, PointerSurface, ShowHelp, ShowToolbar, pointerKey, usePointerState, type ShowControl } from './showScreen';
 import { sendLaser } from './showTools';
 import { openOutput } from '../outputWindows';
@@ -87,6 +87,26 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, [ps.zoomArm, ps.setZoomArm]);
+  // While 모든 슬라이드 보기 is open (DeckCraft f4be76ff): G / − closes it, 검정 / 흰색 화면 and the timer still work, and
+  // the keys that need the slide (다음, 이전, a slide number, 확대, E) wait for the grid to close instead of moving the
+  // show behind it. Read in the capture phase, ahead of the console's own show keys.
+  useEffect(() => {
+    if (mode !== 'all') return;
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      // Typing in 슬라이드 편집 beside the grid is not a show key.
+      if (e.defaultPrevented || (t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName)) && !t.closest('[data-ime-sink]'))) return;
+      const onButton = !!(e.target as Element | null)?.closest?.('.show-all button');
+      const what = gridKey({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, altKey: e.altKey, onButton }, 'presenter');
+      if (what === 'pass') return;
+      e.stopImmediatePropagation();
+      if (what === 'press') return;
+      e.preventDefault();
+      if (what === 'close') setMode('slides');
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [mode]);
   // The laser follows this window's pointer onto the audience screens.
   useEffect(() => { if (ps.pointer !== 'laser') sendLaser(null); }, [ps.pointer]);
 
@@ -115,6 +135,9 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
   const editDispatch: Dispatch<Action> = (a) => dispatch(a.type === 'slide/update' && a.presentationId === editPres?.id && a.slideId === editSlide?.id ? { ...a, seq: target?.seq, sequenceLength: editPres ? sequence(editPres).length : 0 } : a);
   const editTheme = (editPres && lib.themes.find((t) => t.id === editPres.themeId)) || lib.themes[0];
   const editingLive = !!editSlide && editSlide.id === live.slide?.id;
+  // 이전, 다음 and 확대 need the slide: disabled while 모든 슬라이드 보기 covers it (DeckCraft f4be76ff).
+  const overGrid = mode === 'all' && !!p;
+  const needsSlide = overGrid ? '모든 슬라이드 보기를 닫으면 사용할 수 있습니다' : undefined;
 
   return (
     <div className="presenter pv">
@@ -126,8 +149,8 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
         <span className="pv-clock">{new Date(now).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' })}</span>
         <span className="pv-count">{live.ended ? '슬라이드 쇼 끝' : cursor ? `슬라이드 ${cursor.seq + 1}/${seqLen}` : '—'}</span>
         <span className="grow" />
-        <button type="button" className="pv-btn" title="이전 애니메이션 또는 슬라이드" onClick={c.prev}>◀ 이전</button>
-        <button type="button" className="pv-btn" title="다음 애니메이션 또는 슬라이드" onClick={c.next}>다음 ▶</button>
+        <button type="button" className="pv-btn" title={needsSlide ?? '이전 애니메이션 또는 슬라이드'} disabled={overGrid} onClick={c.prev}>◀ 이전</button>
+        <button type="button" className="pv-btn" title={needsSlide ?? '다음 애니메이션 또는 슬라이드'} disabled={overGrid} onClick={c.next}>다음 ▶</button>
         <button type="button" className="pv-btn" onClick={cmd.endShow}>쇼 마침</button>
       </header>
       {/* … then the show's buttons. After them, LightCast's own: 펜 · 레이저, 자막, 설교 시간, 슬라이드 편집, 청중 화면. */}
@@ -137,7 +160,7 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
         <button type="button" className={`pv-btn ${live.black ? 'on' : ''}`} aria-pressed={live.black} onClick={c.black}>{live.black ? '검정 화면 켬' : '검정 화면'}</button>
         <button type="button" className={`pv-btn ${live.white ? 'on' : ''}`} aria-pressed={!!live.white} onClick={c.white}>{live.white ? '흰색 화면 켬' : '흰색 화면'}</button>
         <button type="button" className={`pv-btn ${mode === 'all' ? 'on' : ''}`} aria-pressed={mode === 'all'} onClick={() => setMode(mode === 'all' ? 'slides' : 'all')}>{mode === 'all' ? '모든 슬라이드 켬' : '모든 슬라이드'}</button>
-        <button type="button" className={`pv-btn ${ps.zoomArm || live.zoom ? 'on' : ''}`} aria-pressed={ps.zoomArm || !!live.zoom} onClick={() => (live.zoom ? c.zoom(null) : ps.setZoomArm(!ps.zoomArm))}>{live.zoom ? '확대 끄기' : ps.zoomArm ? '확대할 곳 클릭' : '확대'}</button>
+        <button type="button" className={`pv-btn ${ps.zoomArm || live.zoom ? 'on' : ''}`} aria-pressed={ps.zoomArm || !!live.zoom} title={needsSlide} disabled={overGrid} onClick={() => (live.zoom ? c.zoom(null) : ps.setZoomArm(!ps.zoomArm))}>{live.zoom ? '확대 끄기' : ps.zoomArm ? '확대할 곳 클릭' : '확대'}</button>
         <span className="pv-sep" />
         <ShowToolbar className="pv-tools" penOnly penLabel={ps.pointer === 'laser' ? '레이저 포인터 켬' : ps.pointer === 'arrow' ? '펜 · 레이저 포인터' : '펜 켬'} c={c} ps={ps} nav={false} black={live.black} white={!!live.white} zoomed={!!live.zoom} onAll={() => setMode('all')} onHelp={() => setHelp(true)} />
         <button type="button" className={`pv-btn ${caps.on ? 'on' : ''}`} aria-label={caps.on ? '자막 끄기' : '자막 켜기'} aria-pressed={caps.on} onClick={() => toggleCaptions(cmd.notify)}>{caps.on ? '자막 끄기' : '자막 켜기'}</button>
@@ -165,7 +188,7 @@ export function PresenterView({ state, dispatch, cmd }: Props) {
           <div className="pv-next-label">다음</div>
           <div className="pv-next">
             {nextSlide && nextPres ? (
-              <button type="button" className="pv-next-btn" onClick={c.next} title="클릭하여 다음 슬라이드 표시">
+              <button type="button" className="pv-next-btn" onClick={c.next} disabled={overGrid} title={needsSlide ?? '클릭하여 다음 슬라이드 표시'}>
                 <SlideCanvas slide={slideAsEntered(nextSlide)} theme={nextTheme} background={resolveBackground(nextSlide, nextPres)} />
               </button>
             ) : <div className="pv-end">슬라이드 쇼 끝</div>}
