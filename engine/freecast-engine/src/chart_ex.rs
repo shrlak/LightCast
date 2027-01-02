@@ -266,7 +266,7 @@ pub(crate) fn radar(s: &mut String, r: &ChartReq, ink: &Ink, a: Area, filled: bo
     if r.gridlines {
         for k in 1..=ticks {
             let pts: String = (0..nn).map(|i| { let p = spoke(i, k as f64 / ticks as f64); format!("{}{} {}", if i == 0 { "M" } else { " L" }, n(p.0), n(p.1)) }).collect();
-            let _ = write!(s, r#"<path d="{} Z" fill="none" stroke="{}" stroke-opacity="0.25"/>"#, pts, tc);
+            let _ = write!(s, r#"<path d="{} Z" fill="none"{}/>"#, pts, crate::chart::major_grid_stroke(r, tc));
         }
     }
     for i in 0..nn {

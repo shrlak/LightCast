@@ -629,6 +629,42 @@ fn palettes_and_gridlines() {
 }
 
 #[test]
+fn major_gridlines_take_the_charts_own_line() {
+    // DeckCraft bd94d004, aaff7ad3, e11a2f2f: the value axis' gridlines use the imported line's colour, width and dash,
+    // a radar's gridline polygons too; unset, they stay the default (text colour at 25 %).
+    let base = json!({"kind": "column", "categories": ["a", "b"], "series": [{"name": "x", "values": [1, 5]}]});
+    let default = svg_of(base.clone());
+    let grids = count(&default, "stroke-opacity=\"0.25\"");
+    assert!(grids > 0);
+    let mut styled = base.clone();
+    styled["gridline"] = json!({"color": "#cbd5e1", "width": 2, "dash": "dash"});
+    let svg = svg_of(styled);
+    assert_eq!(count(&svg, r##"stroke="#cbd5e1" stroke-width="2" stroke-dasharray="8 6""##), grids, "every major gridline is styled");
+    assert_eq!(count(&svg, "stroke-opacity=\"0.25\""), 0);
+    // A colour that could not be read keeps the default colour, and still the width and dash.
+    let mut no_colour = base.clone();
+    no_colour["gridline"] = json!({"width": 4, "dash": "sysDot"});
+    assert_eq!(count(&svg_of(no_colour), r#"stroke-opacity="0.25" stroke-width="4" stroke-dasharray="4 4""#), grids);
+    // A hairline (width 0) is still drawn.
+    let mut hair = base.clone();
+    hair["gridline"] = json!({"color": "#ff0000", "width": 0});
+    assert_eq!(count(&svg_of(hair), r##"stroke="#ff0000" stroke-width="0.5""##), grids);
+    // Switched off, nothing is drawn whatever the line.
+    let mut off = base;
+    off["gridlines"] = json!(false);
+    off["gridline"] = json!({"color": "#ff0000"});
+    assert_eq!(count(&svg_of(off), "#ff0000"), 0);
+    // Horizontal bars and radar gridlines take it too.
+    let bar = svg_of(json!({"kind": "bar", "categories": ["a"], "series": [{"name": "x", "values": [3]}], "gridline": {"color": "#00aa00"}}));
+    assert!(count(&bar, r##"<line"##) > 0 && bar.contains(r##"stroke="#00aa00""##));
+    let radar = svg_of(json!({"kind": "radar", "categories": ["a", "b", "c"], "series": [{"name": "s", "values": [1, 2, 3]}], "gridline": {"color": "#00aa00", "dash": "dot"}}));
+    assert!(count(&radar, r##"fill="none" stroke="#00aa00" stroke-dasharray="1 2""##) > 0, "radar gridline polygons");
+    // A colour is escaped into the SVG.
+    let evil = svg_of(json!({"kind": "column", "categories": ["a"], "series": [{"name": "x", "values": [1]}], "gridline": {"color": "\"/><script>"}}));
+    assert!(!evil.contains("<script>"));
+}
+
+#[test]
 fn align_and_distribute_refuse_values_they_do_not_name() {
     let boxes = json!([{"id": "a", "x": 0, "y": 0, "w": 100, "h": 50}, {"id": "b", "x": 300, "y": 0, "w": 100, "h": 50}, {"id": "c", "x": 700, "y": 0, "w": 100, "h": 50}]);
     let err = |req: serde_json::Value| -> String { handle(&req).err().unwrap_or_else(|| panic!("{req} was not refused")) };

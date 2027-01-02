@@ -63,6 +63,10 @@ pub struct ChartReq {
     pub label_values: bool,
     #[serde(default = "yes")]
     pub gridlines: bool,
+    /// Major gridline styling of the primary value axis (`c:majorGridlines/c:spPr/a:ln`, DeckCraft bd94d004); unset: the
+    /// default gridlines (the text colour at 25 %, 1 px).
+    #[serde(default)]
+    pub gridline: Option<Gridline>,
     #[serde(default)]
     pub scheme: Option<String>,
     /// `colorful` (the accents in turn) or `monochrome1`..`monochrome6` (shades of one accent).
@@ -96,6 +100,58 @@ pub struct ChartReq {
     /// Stock: open-high-low-close boxes between the first and last series.
     #[serde(default)]
     pub up_down_bars: bool,
+}
+
+/// A major gridline's own line: colour (unset: the text colour at 25 %), width in canvas pixels (0: a hairline; unset:
+/// 1 px) and a DrawingML preset dash (`dash`, `sysDot`, `lgDashDot`…; anything else is solid).
+#[derive(Deserialize, Default, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Gridline {
+    #[serde(default)]
+    pub color: Option<String>,
+    #[serde(default)]
+    pub width: Option<f64>,
+    #[serde(default)]
+    pub dash: Option<String>,
+}
+
+/// An SVG stroke-dasharray for a DrawingML preset dash on a line `w` pixels wide (as LightCast's shape outlines draw them).
+pub(crate) fn dash_array(dash: &str, w: f64) -> Option<String> {
+    let units: &[f64] = match dash {
+        "sysDot" => &[1.0, 1.0],
+        "sysDash" => &[3.0, 1.0],
+        "dash" => &[4.0, 3.0],
+        "dashDot" => &[4.0, 2.0, 1.0, 2.0],
+        "lgDash" => &[8.0, 3.0],
+        "lgDashDot" => &[8.0, 3.0, 1.0, 3.0],
+        "lgDashDotDot" => &[8.0, 3.0, 1.0, 3.0, 1.0, 3.0],
+        "sysDashDot" => &[3.0, 1.0, 1.0, 1.0],
+        "sysDashDotDot" => &[3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
+        "dot" => &[1.0, 2.0],
+        _ => return None,
+    };
+    Some(units.iter().map(|u| n((u * w).max(0.1))).collect::<Vec<_>>().join(" "))
+}
+
+/// The stroke attributes of a major gridline of the value axis (DeckCraft `draw_major_gridline`): the chart's own line
+/// when it has one, else the default, the text colour `tc` at 25 %.
+pub(crate) fn major_grid_stroke(r: &ChartReq, tc: &str) -> String {
+    let Some(g) = r.gridline.as_ref() else {
+        return format!(r#" stroke="{tc}" stroke-opacity="0.25""#);
+    };
+    let mut out = match g.color.as_deref().filter(|c| !c.is_empty()) {
+        Some(c) => format!(r#" stroke="{}""#, esc(c)),
+        None => format!(r#" stroke="{tc}" stroke-opacity="0.25""#),
+    };
+    // A width of 0 is DrawingML's hairline: drawn thin, never hidden.
+    let w = g.width.filter(|w| w.is_finite()).map(|w| if w <= 0.0 { 0.5 } else { w.min(100.0) });
+    if let Some(w) = w {
+        let _ = write!(out, r#" stroke-width="{}""#, n(w.max(0.1)));
+    }
+    if let Some(d) = g.dash.as_deref().and_then(|d| dash_array(d, w.unwrap_or(1.0))) {
+        let _ = write!(out, r#" stroke-dasharray="{d}""#);
+    }
+    out
 }
 
 fn yes() -> bool {
@@ -832,12 +888,12 @@ fn draw_cart(s: &mut String, r: &ChartReq, ink: &Ink, area: Area, cart: Cart) {
             let p = val_pos(sec, v);
             if horizontal {
                 if r.gridlines {
-                    let _ = write!(s, r#"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{}" stroke-opacity="0.25"/>"#, n(p), n(ptop), n(p), n(pbottom), tc);
+                    let _ = write!(s, r#"<line x1="{}" y1="{}" x2="{}" y2="{}"{}/>"#, n(p), n(ptop), n(p), n(pbottom), major_grid_stroke(r, tc));
                 }
                 let _ = write!(s, r#"<text x="{}" y="{}" text-anchor="middle">{}</text>"#, n(p), n(pbottom + fs * 1.2), fmt_axis(v, pct));
             } else {
                 if r.gridlines && !sec {
-                    let _ = write!(s, r#"<line x1="{}" y1="{}" x2="{}" y2="{}" stroke="{}" stroke-opacity="0.25"/>"#, n(left), n(p), n(right), n(p), tc);
+                    let _ = write!(s, r#"<line x1="{}" y1="{}" x2="{}" y2="{}"{}/>"#, n(left), n(p), n(right), n(p), major_grid_stroke(r, tc));
                 }
                 if sec {
                     let _ = write!(s, r#"<text x="{}" y="{}">{}</text>"#, n(right + fs * 0.3), n(p + fs * 0.35), fmt_axis(v, pct));

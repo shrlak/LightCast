@@ -168,7 +168,10 @@ export function scaleElement(el: SlideElement, k: number, dx: number, dy: number
   if (el.textOutline) out.textOutline = { ...el.textOutline, width: s(el.textOutline.width)! };
   if (el.table) out.table = { ...el.table, rows: el.table.rows.map((row) => row.map((cell) => (cell.runs ? { ...cell, runs: cell.runs.map((l) => l.map(runs)) } : cell))), cols: el.table.cols.map((c) => s(c)!), heights: el.table.heights.map((h) => s(h)!), ...(el.table.margins ? { margins: el.table.margins.map((m) => s(m)!) as [number, number, number, number] } : {}) };
   if (el.tabStops) out.tabStops = el.tabStops.map((t) => ({ ...t, pos: s(t.pos)! }));
-  if (el.chart?.fontSize || el.chart?.titleSize) out.chart = { ...el.chart, ...(el.chart.fontSize ? { fontSize: s(el.chart.fontSize) } : {}), ...(el.chart.titleSize ? { titleSize: s(el.chart.titleSize) } : {}) };
+  if (el.chart?.fontSize || el.chart?.titleSize || el.chart?.gridline?.width) {
+    const g = el.chart.gridline;
+    out.chart = { ...el.chart, ...(el.chart.fontSize ? { fontSize: s(el.chart.fontSize) } : {}), ...(el.chart.titleSize ? { titleSize: s(el.chart.titleSize) } : {}), ...(g?.width ? { gridline: { ...g, width: s(g.width) } } : {}) };
+  }
   return out;
 }
 
@@ -508,7 +511,7 @@ export async function readPptxDeck(data: ArrayBuffer | Uint8Array, opts: DeckOpt
           const rel = part.rels.get(chartRef.attrs['r:id'] ?? '');
           const xml = rel ? part.parts.get(rel.target) : undefined;
           const isEx = /cx|chartex/i.test(chartRef.name) || /chartex/i.test(uri) || /chartEx/i.test(rel?.type ?? '');
-          const res = xml ? (isEx ? readChartEx(xml, theme) : readChart(xml, theme)) : null;
+          const res = xml ? (isEx ? readChartEx(xml, theme) : readChart(xml, theme, 2)) : null;
           if (!res) { note(report, '차트', 'dropped', n, '읽을 수 없는 차트 종류라서'); return null; }
           note(report, '차트', res.approximated.length ? 'approximated' : 'converted', n, res.approximated.length ? `편집 가능한 차트로 (${res.approximated.join(', ')} 제외)` : '편집 가능한 차트로');
           // The deck's own accents and the chart's text size, as PowerPoint draws it (2 px per point; scaleElement fits it).

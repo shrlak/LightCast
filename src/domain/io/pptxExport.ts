@@ -37,6 +37,36 @@ const H = 7.5;
 const PX = W / CANVAS_W; // inches per canvas pixel (4:3 slides, 10 × 7.5 in)
 
 const hex = (c: string | undefined, d = 'FFFFFF') => /#?([0-9a-f]{6})/i.exec(c ?? '')?.[1] ?? d;
+/**
+ * The value axis' major gridlines as pptxgenjs writes them (c:majorGridlines/c:spPr/a:ln): off is 선 없음, and an
+ * imported line keeps its colour, width (2 canvas px per point; a hairline is saved as ¼ pt) and preset dash, so a round
+ * trip keeps them (DeckCraft bd94d004). pptxgenjs takes only solid, dash and dot: a preset it does not know is written
+ * as the nearest of them and put back by `patchChartGridDash` when the file is written.
+ */
+export function gridLineOpts(ch: { gridlines?: boolean; gridline?: { color?: string; width?: number; dash?: string } }): { style: 'none' } | { color?: string; size?: number; style: 'solid' | 'dash' | 'dot' } | undefined {
+  if (ch.gridlines === false) return { style: 'none' };
+  const g = ch.gridline;
+  if (!g) return undefined;
+  const color = g.color && /#?[0-9a-f]{6}/i.test(g.color) ? hex(g.color) : undefined;
+  const size = g.width !== undefined && Number.isFinite(g.width) ? Math.max(0.25, Math.round(g.width * 50) / 100) : undefined;
+  return { ...(color ? { color } : {}), ...(size !== undefined ? { size } : {}), style: nativeGridDash(g.dash) };
+}
+
+/** The nearest dash pptxgenjs accepts for a DrawingML preset; `patchChartGridDash` then writes the preset itself. */
+const nativeGridDash = (dash: string | undefined): 'solid' | 'dash' | 'dot' => (!dash || dash === 'solid' ? 'solid' : /^(sys)?dot$/i.test(dash) ? 'dot' : 'dash');
+
+/**
+ * Writes a gridline's own preset dash (a:prstDash) into the chart part pptxgenjs wrote with its nearest dash: in the
+ * primary value axis' c:majorGridlines (the first c:valAx on the left, else the first with gridlines).
+ */
+export function patchChartGridDash(xml: string, dash: string): string {
+  const axes = [...xml.matchAll(/<c:valAx>[\s\S]*?<\/c:valAx>/g)];
+  const withGrid = axes.filter((m) => m[0].includes('<c:majorGridlines>'));
+  const ax = withGrid.find((m) => /<c:axPos val="l"\/>/.test(m[0])) ?? withGrid[0];
+  if (!ax || !/^[A-Za-z]+$/.test(dash)) return xml;
+  const patched = ax[0].replace(/(<c:majorGridlines>[\s\S]*?<a:prstDash val=")[A-Za-z]+("\/>)/, `$1${dash}$2`);
+  return xml.slice(0, ax.index) + patched + xml.slice(ax.index! + ax[0].length);
+}
 type Box = { x: number; y: number; w: number; h: number; rotate?: number };
 
 /** What each export still has to put into the shapes' XML (outline cap / join / compound, gradients, 3-D…; see shapeXml). */
@@ -176,7 +206,21 @@ function addTableElement(s: PptxGenJS.Slide, el: SlideElement, box: Box) {
 
 /** A chart goes as a native PowerPoint chart (an editable one of the same or a close type) or, for the Office 2016
  *  types PptxGenJS cannot write, as a picture of what is drawn on screen; `pptxPlan` says which. */
+/** A chart whose gridline dash pptxgenjs cannot say: its part, written with the nearest dash, gets the preset on write. */
+interface ChartDashPatch { file: string; dash: string }
+const chartDashPatches = new WeakMap<PptxGenJS, ChartDashPatch[]>();
+
 function addChartElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideElement, box: Box) {
+  // pptxgenjs keeps the slide's chart parts in `_relsChart`; the one a call adds is the chart just written.
+  const rels = (s as unknown as { _relsChart?: { fileName?: string }[] })._relsChart;
+  const before = rels?.length ?? 0;
+  addChartParts(pptx, s, el, box);
+  const dash = el.chart?.gridlines !== false ? el.chart?.gridline?.dash : undefined;
+  const file = rels && rels.length > before ? rels[rels.length - 1].fileName : undefined;
+  if (dash && dash !== nativeGridDash(dash) && file) chartDashPatches.set(pptx, [...(chartDashPatches.get(pptx) ?? []), { file: `ppt/charts/${file}`, dash }]);
+}
+
+function addChartParts(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideElement, box: Box) {
   const ch = el.chart!;
   const plan = pptxPlan(ch.kind);
   const text = hex(ch.textColor ?? el.color);
@@ -189,7 +233,7 @@ function addChartElement(pptx: PptxGenJS, s: PptxGenJS.Slide, el: SlideElement, 
   const common = {
     ...box, showLegend: ch.legend !== false, legendPos: 'b' as const, showTitle: !!ch.title, title: ch.title || undefined, showValue: !!ch.dataLabels,
     titleColor: text, legendColor: text, catAxisLabelColor: text, valAxisLabelColor: text, dataLabelColor: text,
-    valGridLine: ch.gridlines === false ? { style: 'none' as const } : undefined,
+    valGridLine: gridLineOpts(ch),
     ...(ch.palette ? { chartColors: paletteColors(ch.palette, ch.series.length) } : {}),
     // The chart area's border (c:chartSpace/c:spPr/a:ln), as it was read (DeckCraft 1518d24a).
     ...(el.stroke && el.stroke !== 'transparent' ? { chartArea: { border: { color: hex(el.stroke), pt: (el.strokeWidth ?? 1.5) * 0.5 }, roundedCorners: false } } : {}),
@@ -589,6 +633,7 @@ function patchOnWrite(pptx: PptxGenJS) {
   const media = mediaPatches.get(pptx) ?? [];
   const pictures = picturePatches.get(pptx) ?? [];
   const show = showPatches.get(pptx);
+  const chartDashes = chartDashPatches.get(pptx) ?? [];
   // Every write is patched: presentation.xml at least says its embedded fonts are whole faces (wholeFontFaces).
   const write = pptx.write.bind(pptx);
   const patched = async (props?: PptxGenJS.WriteProps) => {
@@ -603,6 +648,10 @@ function patchOnWrite(pptx: PptxGenJS) {
     await patchOleObjects(zip, oles);
     await patchMediaClips(zip, media);
     await patchPictures(zip, pictures);
+    for (const { file, dash } of chartDashes) {
+      const xml = await zip.file(file)?.async('string');
+      if (xml) zip.file(file, patchChartGridDash(xml, dash));
+    }
     const presProps = show && await zip.file('ppt/presProps.xml')?.async('string');
     if (show && presProps) zip.file('ppt/presProps.xml', writeShowPr(presProps, show));
     const asType = ({ nodebuffer: 'nodebuffer', arraybuffer: 'arraybuffer', uint8array: 'uint8array', base64: 'base64', binarystring: 'binarystring', blob: 'blob' } as const)[type as 'blob'] ?? 'blob';
