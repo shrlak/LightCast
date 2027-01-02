@@ -2,7 +2,7 @@
 // with their cached values and colours, title, legend, data labels and gridlines. Everything the
 // engine's chart cannot show (axis formats, trendlines, error bars, secondary styling) is listed in
 // `approximated` for the import report.
-import type { ChartData, ChartKind, ChartSeries, ChartSeriesKind } from '../../engine';
+import type { ChartData, ChartGridline, ChartKind, ChartSeries, ChartSeriesKind } from '../../engine';
 import { colorOf, type DmlTheme } from './drawingml';
 import { child, find, kids, local, path, textOf, type MNode } from './markup';
 
@@ -56,7 +56,7 @@ function effectiveLabels(own: MNode | null, group: MNode | null): MNode | null {
 }
 
 /** The chart of a c:chartSpace part; null when it holds no plot the engine can draw. */
-export function readChart(xml: MNode, theme: DmlTheme): ChartResult | null {
+export function readChart(xml: MNode, theme: DmlTheme, pxPerPt = 2): ChartResult | null {
   const chartEl = find(xml, 'chart')[0];
   const plot = child(chartEl, 'plotArea');
   if (!plot) return null;
@@ -146,7 +146,6 @@ export function readChart(xml: MNode, theme: DmlTheme): ChartResult | null {
   if (dLbls && shown.length < labelSets.length) approximated.push('계열별 데이터 레이블');
   // A pie labelled with its values (not percentages) shows them as PowerPoint does.
   const labelValues = shown.some((d) => isOn(child(d, 'showVal'))) && !shown.some((d) => isOn(child(d, 'showPercent')));
-  const grid = find(plot, 'majorGridlines').length > 0;
   const txColor = colorIn(find(xml, 'txPr').map((t) => find(t, 'solidFill')[0]).find(Boolean), theme)?.hex;
   const chart: ChartData = {
     kind: combo ? 'combo' : first, categories: cats.slice(0, n), series,
@@ -154,11 +153,56 @@ export function readChart(xml: MNode, theme: DmlTheme): ChartResult | null {
     legend: !!child(chartEl, 'legend'),
     ...(dLbls ? { dataLabels: true } : {}),
     ...(dLbls && labelValues ? { labelValues: true } : {}),
-    gridlines: grid,
+    ...majorGridlines(plot, theme, pxPerPt),
     textColor: txColor ?? theme.colors.tx1 ?? theme.colors.dk1,
     ...(child(plots[0], 'upDownBars') ? { upDownBars: true } : {}),
   };
   return { chart, approximated: [...new Set(approximated)] };
+}
+
+/**
+ * The primary value axis of a c:plotArea (DeckCraft aaff7ad3, e11a2f2f): of the c:valAx its chart groups use (each
+ * group's vertical one, l or r, when it has two, as a scatter chart does), the first not placed as a secondary axis
+ * (c:crosses max, or on the right or top); else the first used; else the first vertical value axis; else the last.
+ */
+export function primaryValAx(plot: MNode): MNode | null {
+  const axes = kids(plot, 'valAx');
+  const pos = (a: MNode) => child(a, 'axPos')?.attrs.val;
+  const vertical = (a: MNode) => pos(a) === 'l' || pos(a) === 'r';
+  const secondaryPlaced = (a: MNode) => child(a, 'crosses')?.attrs.val === 'max' || pos(a) === 'r' || pos(a) === 't';
+  const byId = new Map<string, MNode>();
+  for (const a of axes) { const id = child(a, 'axId')?.attrs.val; if (id !== undefined && !byId.has(id)) byId.set(id, a); }
+  const used = plot.children
+    .filter((g) => /Chart$/.test(local(g)))
+    .map((g) => { const own = kids(g, 'axId').map((a) => byId.get(a.attrs.val ?? '')).filter((a): a is MNode => !!a); return own.find(vertical) ?? own[0]; })
+    .filter((a): a is MNode => !!a);
+  return used.find((a) => !secondaryPlaced(a)) ?? used[0] ?? axes.find(vertical) ?? axes[axes.length - 1] ?? null;
+}
+
+const GRID_DASH = new Set(['dash', 'lgDash', 'sysDash', 'dot', 'sysDot', 'dashDot', 'lgDashDot', 'sysDashDot', 'lgDashDotDot', 'sysDashDotDot']);
+
+/**
+ * Whether a chart shows major gridlines, and how they are drawn (DeckCraft bd94d004, aaff7ad3, e11a2f2f): the primary
+ * value axis' c:majorGridlines/c:spPr/a:ln, its colour (a gradient's first stop; a colour that cannot be read, or a
+ * pattern, draws in the default colour and still keeps the line's width and dash), width (canvas pixels at
+ * `pxPerPt`; 0 is a hairline) and preset dash. A line set to 선 없음 (a:noFill) is no gridlines. A plot without a value axis (pie, doughnut) keeps
+ * any c:majorGridlines it lists.
+ */
+export function majorGridlines(plot: MNode, theme: DmlTheme, pxPerPt = 2): { gridlines: boolean; gridline?: ChartGridline } {
+  if (!kids(plot, 'valAx').length) return { gridlines: find(plot, 'majorGridlines').length > 0 };
+  const mg = child(primaryValAx(plot), 'majorGridlines');
+  if (!mg) return { gridlines: false };
+  const ln = path(mg, 'spPr', 'ln');
+  if (!ln) return { gridlines: true };
+  if (child(ln, 'noFill')) return { gridlines: false };
+  const g: ChartGridline = {};
+  const color = colorIn(child(ln, 'solidFill'), theme)?.hex ?? colorIn(path(ln, 'gradFill', 'gsLst', 'gs'), theme)?.hex;
+  if (color) g.color = color;
+  const emu = Number(ln.attrs.w);
+  if (ln.attrs.w !== undefined && Number.isFinite(emu) && emu >= 0) g.width = Math.round((emu / 12700) * pxPerPt * 100) / 100;
+  const dash = child(ln, 'prstDash')?.attrs.val;
+  if (dash && GRID_DASH.has(dash)) g.dash = dash;
+  return Object.keys(g).length ? { gridlines: true, gridline: g } : { gridlines: true };
 }
 
 const EX_KIND: Record<string, ChartKind> = { waterfall: 'waterfall', funnel: 'funnel', treemap: 'treemap', sunburst: 'sunburst', boxWhisker: 'boxWhisker', clusteredColumn: 'histogram', paretoLine: 'pareto', regionMap: 'column' };

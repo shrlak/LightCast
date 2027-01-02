@@ -7,10 +7,10 @@ LightCast (`engine/`) is built from DeckCraft's crates plus `engine/freecast-eng
 Last DeckCraft commit LightCast has been compared against and brought up to date with:
 
 ```
-DECKCRAFT_SYNCED=4771b483835fa747492bade0a9544b691b710b35
+DECKCRAFT_SYNCED=5cd454d0aa28015be27d60e14a7d46a175baa430
 ```
 
-(DeckCraft `origin/main` on 2026-12-31, `4771b483`.)
+(DeckCraft `origin/main` on 2026-12-31, `5cd454d0`.)
 
 ## The routine (run by a scheduled Claude session; also fine to run by hand)
 
@@ -996,3 +996,24 @@ rebuilt for it: `src/domain/metafile/` is a self-contained TypeScript reader tha
     `recovery::instance_id`, so the wasm `std::process::id` fix does not apply either), nightly signer CI (`c2ba5db6`,
     `dba399f6`, `f279e50a`, `fe772c64`, `6a3377d9`) and Linux postinst packaging (`930e440b`). No Rust changed; the wasm
     was not rebuilt. Tests: `tests/deckcraftSync27Show.test.ts`.
+- `4771b48..5cd454d` (8 non-merge commits, 2026-12-31), v1.7.5:
+  - Charts, major gridline styling (`bd94d004`, `ef3c29ff`, `aaff7ad3`, `f5a3ef22`, `e11a2f2f`, `d7b514fb`; #3321, #3330):
+    the primary value axis' `c:majorGridlines/c:spPr/a:ln` is read on PPTX import into `ChartData.gridline` (colour, width
+    in canvas pixels at 2 px per point, DrawingML preset dash; `majorGridlines` and `primaryValAx` in `io/pptxChart.ts`).
+    The axis is chosen as DeckCraft does: of the value axes the chart groups use (a group's vertical one first), the first
+    not placed as a secondary axis (`c:crosses max`, right or top), else the first used, the first vertical, the last. A
+    line set to 선 없음 is no gridlines (before, any `c:majorGridlines` anywhere in the plot, a category axis' or a noFill
+    one included, turned them on) and no line is kept, so 눈금선 switched back on draws them; an unreadable colour or a
+    pattern draws in the default colour and keeps the width and dash; a gradient uses its first stop. The engine draws
+    the line on the value axis' gridlines, horizontal bars included, and on a radar's gridline polygons
+    (`major_grid_stroke` / `dash_array` in `freecast-engine/src/chart.rs`, `chart_ex.rs` `radar`; width 0 is a hairline;
+    unset is the default, the text colour at 25 %). Imported widths scale with the slide (`scaleElement` in
+    `io/pptxDeck.ts`). LightCast's own addition, asked for in the sync brief: the PPTX export writes the line back
+    (`gridLineOpts` in `io/pptxExport.ts`: colour, width, dash; a preset pptxgenjs does not take, such as `sysDot` or
+    `lgDashDot`, is written as the nearest of solid / dash / dot and restored in the chart part on write by
+    `patchChartGridDash`), so a round trip keeps it. A line without a readable colour is saved in pptxgenjs' default grey.
+    DeckCraft's `chart.type` / `chart.options` clearing of a noFill line does not apply: LightCast never stores one. The
+    vendored `deckcraft/model` was not changed (LightCast's charts are `ChartReq`, not `dm::Chart`). The wasm was rebuilt.
+  - Skipped: the suite's egui design lint and `clippy.toml` (`17b7e4f1`, `9016a7f5`; LightCast's UI is React, not egui).
+  - Tests: `tests/deckcraftSync28Charts.test.ts`, `major_gridlines_take_the_charts_own_line` in
+    `freecast-engine/src/tests.rs`.

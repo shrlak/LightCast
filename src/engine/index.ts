@@ -278,9 +278,14 @@ export interface ChartSeries {
   /** Pie and doughnut: a slice's own colour (PPTX `c:dPt`) by point; null keeps the palette's. Slices and legend keys use it. */
   pointColors?: (string | null)[];
 }
+export interface ChartGridline { color?: string; width?: number; dash?: string }
 export interface ChartData {
   kind: ChartKind; title?: string; categories: string[]; series: ChartSeries[]; legend?: boolean; dataLabels?: boolean; textColor?: string;
   gridlines?: boolean;
+  /** Major gridline styling of the primary value axis (c:valAx/c:majorGridlines/c:spPr/a:ln, DeckCraft bd94d004): its
+   *  colour (unset: the default, the text colour at 25 %), width in canvas pixels (0: a hairline; unset: 1 px) and a
+   *  DrawingML preset dash (`dash`, `sysDot`…). Unset: the default gridlines. */
+  gridline?: ChartGridline;
   /** `colorful` (the theme accents in turn) or `monochrome1`..`monochrome6` (shades of one accent). */
   palette?: string;
   /** Waterfall: the points that are totals. */
